@@ -1,4 +1,4 @@
-"""校正と文書作成の AI（Ollama のモデル）の一覧。比較は evaluation/RESULTS.md。"""
+"""校正と文書作成の AI（Ollama のモデル）の一覧。比較は docs/accuracy.md。"""
 
 import system
 

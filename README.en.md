@@ -122,8 +122,8 @@ The installer picks a Gemma 4 model that fits your computer:
 
 | Memory | Model | Size |
 |---|---|---|
-| Mac with 34 GB or more | `gemma4:31b-nvfp4` | About 20 GB |
-| Mac with 16 to 33 GB | `gemma4:e4b-nvfp4` | About 10 GB |
+| Mac with 32 GB or more | `gemma4:31b-nvfp4` | About 20 GB |
+| Mac with 16 to 24 GB | `gemma4:e4b-nvfp4` | About 10 GB |
 | Windows GPU with 12 GB or more | `gemma4:12b` | About 8 GB |
 | Windows GPU with 8 GB | `gemma4:e4b` | About 7 GB |
 

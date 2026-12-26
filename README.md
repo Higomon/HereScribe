@@ -120,8 +120,8 @@ Claude Code や Codex に、このページのURLと「これをインストー�
 
 | メモリ | 初めに入る Gemma 4 | 大きさ |
 |---|---|---|
-| Mac 34GB以上 | `gemma4:31b-nvfp4` | 約20GB |
-| Mac 16〜33GB | `gemma4:e4b-nvfp4` | 約10GB |
+| Mac 32GB以上 | `gemma4:31b-nvfp4` | 約20GB |
+| Mac 16〜24GB | `gemma4:e4b-nvfp4` | 約10GB |
 | Windows GPU 12GB以上 | `gemma4:12b` | 約8GB |
 | Windows GPU 8GB | `gemma4:e4b` | 約7GB |
 
