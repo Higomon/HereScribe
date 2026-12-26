@@ -25,17 +25,14 @@ Other apps can also transcribe on your own computer, and one of them will suit y
 
 The descriptions of other apps come from their own documentation as of December 2026. Accuracy was compared with two other apps on short read speech only (see Accuracy below), not on meetings. For English, this app has only been checked with read speech and short synthetic audio, not real meetings.
 
-### Before you use it for confidential recordings
+### How recordings and text are handled
 
-Processing on your own Mac does not by itself satisfy a duty of confidentiality, the law, or your workplace rules. Check these first:
-
-- **Rules and consent:** whether recording, keeping the files on this Mac, and using this app are allowed by your workplace and agreed to by the people recorded
 - **Where audio goes:** after transcription, audio moves to a folder named 文字起こし済み inside **Downloads**, named by date, time and title. Change or turn this off under **Settings** → **Audio location**
-- **Encryption:** audio and text are stored unencrypted. FileVault, under **System Settings** → **Privacy & Security**, protects them if the Mac is lost or stolen. Decide whether to turn it on based on where you use the Mac and your workplace rules
+- **Encryption:** audio and text are stored unencrypted. The Mac’s own FileVault can protect them
 - **Deletion:** by default, notes stay until you delete them. You can have them deleted automatically, for example after 30 days, in the app's settings
 - **Where you save:** if you save or automatically export files to a Dropbox or iCloud folder, their contents go to the cloud
-- **AI agents:** do not let them read recordings or transcripts. They do see the file names of recordings, so keep personal names out of them
-- **Sending from a phone:** check that your workplace allows Tailscale. The original recording stays on the phone until you delete it
+- **AI agents:** they receive only the file names of recordings, never the audio or text
+- **Sending from a phone:** the original recording stays on the phone until you delete it
 
 ## Requirements
 
@@ -152,7 +149,7 @@ Set this up in **Settings → Automation**, in order: source, transcription, doc
 - **Notification**: when automatically imported recordings are finished, an email is sent through Gmail. It needs a Google app password. Choose a template and edit the subject and body; fields such as `{count}`, `{date}` and `{files}` are inserted with buttons. Audio and transcripts are never sent. Off by default
 - **Automatic export**: finished transcripts and documents are saved to a folder as text
 
-**Business/private split** separates a day-long recording into business, private and unsure files, and the other documents then use only the business part. The AI makes mistakes: check the business file for private talk before sharing it. You are responsible for making sure that recording is allowed where you are.
+**Business/private split** separates a day-long recording into business, private and unsure files, and the other documents then use only the business part. The AI makes mistakes: check the business file for private talk before sharing it.
 
 ## Using it from an AI agent (MCP)
 

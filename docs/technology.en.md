@@ -2,7 +2,7 @@
 
 [Back to the README](../README.en.md) | [日本語](technology.md)
 
-How a recording becomes a transcript and minutes, with the actual values used in the code (version 0.1.2).
+How a recording becomes a transcript and minutes, with the actual values used in the code (version 0.1.3).
 
 ## Overview
 

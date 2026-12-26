@@ -2,6 +2,8 @@
 
 [日本語](README.md) | **English**
 
+[![Latest version](https://img.shields.io/github/v/release/Higomon/HereScribe?label=version&color=ffe45c&labelColor=1d1d1f)](https://github.com/Higomon/HereScribe/releases/latest)
+
 **From recording to transcript to meeting minutes, all on your own computer.**
 
 ![A recording travels from a phone over an encrypted connection to a computer at home, then becomes a transcript and minutes](docs/images/en-flow-phone.png)
@@ -57,7 +59,7 @@ Open the file and wait while everything is installed. If you see a warning, foll
 
 ## Learn more
 
-- [More about HereScribe](docs/details.en.md) — How everything works, which computers can run it, and what to know before you start
+- [More about HereScribe](docs/details.en.md) — How everything works, which computers can run it, and how long it takes
 - [Technical details](docs/technology.en.md) — The processing steps, how the models work together, and the architecture
 - [User guide](docs/guide.en.md) — Settings, troubleshooting and uninstalling
 - [AI models](docs/models.en.md) — The AI models and how to change them

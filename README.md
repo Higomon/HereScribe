@@ -2,6 +2,8 @@
 
 **日本語** | [English](README.en.md)
 
+[![公開中の版](https://img.shields.io/github/v/release/Higomon/HereScribe?label=version&color=ffe45c&labelColor=1d1d1f)](https://github.com/Higomon/HereScribe/releases/latest)
+
 **録音から文字起こし、議事録まで。すべて自分のパソコンの中だけで。**
 
 ![スマホの録音が、暗号化された通信で自宅のパソコンに届き、文字起こしと議事録になる流れ](docs/images/ja-flow-phone.png)
@@ -57,7 +59,7 @@
 
 ## もっと詳しく
 
-- [HereScribeをもっと詳しく](docs/details.md) — 使い方の全体、必要なパソコン、使う前の注意
+- [HereScribeをもっと詳しく](docs/details.md) — 使い方の全体、必要なパソコン、処理時間の目安
 - [技術詳細](docs/technology.md) — 処理の流れ、AIの組み合わせ、ソフトの構成
 - [使い方と設定](docs/guide.md) — 設定、困ったとき、アンインストール
 - [AIの種類と変更方法](docs/models.md) — 使っているAIと変え方

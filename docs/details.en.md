@@ -122,10 +122,9 @@ These tests used recordings of people reading aloud. Lower error rates are bette
 
 The Mac and Windows tests used different methods, so you can't compare the results directly. See [how we measured speed and accuracy](accuracy.md) (in Japanese).
 
-## Before using HereScribe for confidential work
+## Good to know
 
-- **Consent and workplace rules.** Check that you have permission to record, store the audio on your computer and use HereScribe.
-- **Storage.** HereScribe saves audio and text without encrypting them. You can use your computer's disk encryption feature, FileVault on Mac or BitLocker on Windows. Check whether your export folder syncs to the cloud.
+- **Storage.** HereScribe saves audio and text without encrypting them. You can use your computer's disk encryption feature, FileVault on Mac or BitLocker on Windows.
 - **Network access.** HereScribe uses the internet to install the app, check for and download updates, get AI models, connect your phone and send optional email notifications.
 - **Personal use.** There are no shared workspaces or user accounts to manage.
 - **Accuracy.** Treat transcripts and minutes as drafts and check important details against the recording.
