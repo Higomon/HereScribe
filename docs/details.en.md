@@ -149,6 +149,7 @@ Some of these apps offer cloud AI as an option. Check their settings before usin
 
 | Guide | What it covers |
 |---|---|
+| [Technical details](technology.en.md) | Processing steps, how the models work together, speaker identification and architecture |
 | [User guide](guide.en.md) | How to import recordings, edit transcripts, change settings and troubleshoot problems |
 | [Windows setup](windows.md) (Japanese) | Hardware requirements, installation and what we've tested |
 | [AI models](models.en.md) | Which models are installed, how much space they need and how to switch |

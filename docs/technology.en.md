@@ -1,0 +1,176 @@
+# Technical details
+
+[Back to the README](../README.en.md) | [日本語](technology.md)
+
+How a recording becomes a transcript and minutes, with the actual values used in the code (version 0.1.2).
+
+## Overview
+
+```text
+Audio or video
+  |  ffmpeg: convert to 16 kHz mono 16-bit PCM
+  v
+Split      Silero VAD finds speech; cut at pauses into pieces of up to 28 s
+  |
+  +--> Whisper large-v3 ----+
+  +--> Qwen3-ASR 1.7B ------+  each model transcribes the same pieces
+  +--> Parakeet (Japanese) -+
+  v
+Correct    Gemma 4 (Ollama) compares the candidates and writes one text
+  |
+  v
+Check      compare the text with the candidates; restore or flag lost speech
+  |
+  v
+Speakers   match voices (pyannote + CAM++) to the text using word timings
+  |
+  v
+Note ----> summary, minutes, or your own format
+```
+
+Everything runs on the same computer. Processing never sends recordings or text to an outside service.
+
+## 1. Splitting the audio
+
+Given a long recording as is, speech models tend to invent sentences during silence or cut sentences in half. HereScribe finds the speech first.
+
+| Step | What happens |
+|---|---|
+| Find speech | Silero VAD (ONNX) with a low threshold of 0.1, so quiet voices are kept |
+| Recheck quiet parts | Anything that looks silent for 10 s or more is checked again in 30 s blocks with the volume evened out |
+| Skip long silence | Gaps of 10 s or more are not transcribed; 3 s is kept on each side |
+| Cut | Pauses are found at a threshold of 0.35. The cut goes in the middle of the longest pause 10–28 s in (preferring the later half), or at 28 s if there is none |
+
+The 28 s limit keeps each piece inside Whisper's 30 s window.
+
+## 2. Transcribing with up to three models
+
+Models with different designs make different mistakes, so one often catches words another misses.
+
+| Model | Design | On Mac | On Windows |
+|---|---|---|---|
+| Whisper large-v3 | Encoder-decoder | mlx-whisper (GPU) | faster-whisper, float16 (GPU) |
+| Qwen3-ASR 1.7B | LLM with audio input | mlx-audio, bf16 (GPU) | qwen-asr, bfloat16 (GPU) |
+| Parakeet TDT-CTC 0.6B ja | Transducer / CTC, Japanese only | mlx-audio (GPU) | sherpa-onnx, int8 (CPU) |
+
+- **Each model runs in its own process**, one after another, and frees its memory when done. On Windows, Parakeet uses the CPU and runs alongside the GPU models.
+- **One failure does not stop the job.** A failed batch is retried piece by piece, and the text is made from whichever models succeeded.
+- **Whisper loops:** text from one piece is never passed to the next (`condition_on_previous_text=False`). On Windows, a piece with a compression ratio above 2.4 is transcribed again with rising temperatures.
+- **Batching on Windows:** depending on free GPU memory, Whisper takes 4 or 16 pieces at a time and Qwen3-ASR takes 8 or 24.
+- Without a correction model, only Whisper is used.
+
+## 3. Correcting with a local LLM
+
+For each piece, Gemma 4 receives up to three candidates plus 180 characters of context on each side, and writes the most plausible single text. Temperature is 0 and the context length is 32,768 tokens.
+
+The LLM's answer is not simply trusted:
+
+| Possible error | Safeguard |
+|---|---|
+| Phrases Whisper writes during silence, such as "Thanks for watching" | Removed when only Whisper produced them |
+| Endless repetition | Long runs of five or more repeats are cut to one |
+| Invented text | An answer longer than 1.5 times the longest candidate plus 40 characters is rejected, and Whisper's text is used |
+| Lost speech | The check described below |
+| The LLM stops responding | After three failures in a row, correction stops and the remaining pieces keep the recognized text |
+
+### Checking for lost speech
+
+The corrected text is compared with every candidate, character by character (`difflib.SequenceMatcher`). Gaps of at least 8 characters in Japanese or 12 in English count. Fillers and spelling variations do not.
+
+- **Heard by two or more models:** correction is retried once with an instruction to keep the speech. If it is still missing, it is put back directly.
+- **Heard by only one model:** it is left out of the text and marked "Possibly missing" for you to check against the recording, because it may have been invented from noise.
+
+### Effect
+
+Error rates on 120 read sentences per language from the public FLEURS dataset, with the same sentences and scoring.
+
+| | Japanese | English |
+|---|---|---|
+| Whisper large-v3 alone | 5.1% | 5.9% |
+| Several models plus correction | **3.0%** | **4.3%** |
+
+See [accuracy](accuracy.md) (Japanese) for the conditions, confidence intervals and reference results from real meetings.
+
+## 4. Dictionary
+
+Your dictionary is **not given to the speech models**. When it was, they sometimes wrote dictionary words that nobody had said.
+
+1. The LLM is told to use a registered spelling only to fix a word that sounds the same or nearly the same.
+2. "Wrong → right" pairs are then replaced mechanically, longest first, once only, so replacements never chain.
+
+Redoing a section transcribes only the pieces that contain it, compares the result with the current text and shows the differences. Nothing changes until you accept.
+
+## 5. Identifying speakers
+
+1. **Segmentation** — pyannote segmentation 3.0 finds who-is-speaking turns.
+2. **Voice features** — 3D-Speaker CAM++ turns each voice into a vector.
+3. **Clustering** — similar voices are grouped. The threshold goes from 0.6 (up to 15 minutes) to 0.7 (60 minutes or more).
+4. **Merging** — groups with a cosine similarity of 0.7 or more are merged and kept within the speaker limit. If you give the number of speakers, that is used.
+5. **Matching to text** — word timings come from Whisper's cross-attention. The text is split where a change of voice coincides with the end of a sentence.
+
+- Uncertain parts are labelled "Unknown speaker".
+- Recordings of roughly 3 hours or more are analyzed in 2-hour parts and matching voices are joined, because memory use grows with the square of the length.
+- Voice features are used only during processing and are not saved in the note.
+- If speaker identification fails, the text is still saved.
+
+## 6. Summaries, minutes and your own formats
+
+- Text of up to 11,000 characters goes to the LLM in one request, together with the format.
+- Longer text is split between utterances, the points the format needs are extracted from each part, and this repeats until the result fits.
+- Times cited in a document are checked against the transcript. **Times that do not appear there are removed.**
+
+## 7. Speed and memory
+
+- Recordings are processed one at a time; the rest wait in a queue.
+- Speaker identification (CPU) runs alongside transcription (GPU) when at least 4 CPU cores and enough memory are free: 32 GB on a Mac with correction, 12 GB on Windows or without correction.
+- Otherwise the steps run one after another, using the same method.
+
+| One hour of audio (M5 Max, 64 GB) | Time |
+|---|---|
+| Speakers on one core, after transcription | 8 min 57 s |
+| Speakers on several cores, during transcription | **6 min 23 s** |
+
+## 8. Architecture
+
+```text
+Browser --> server.py --> jobs.py --> worker.py (one process per job)
+            127.0.0.1     storage,    |-- asr_engine.py (one process per model)
+                          queue       |-- speakers.py   (separate process)
+                                      +-- Ollama        (127.0.0.1)
+```
+
+| Part | Details |
+|---|---|
+| Server | Python 3.12 standard library, no web framework (segno is used only to draw QR codes) |
+| Interface | HTML, CSS and JavaScript, with nothing loaded from a CDN |
+| Storage | No database. One folder per note. The original transcript is kept separately from your edits |
+| Mac and Windows | Differences are confined to `engines_*.py` (models), `system_*.py` (OS features) and `ollama_*.py` |
+| Dependencies | Versions pinned in `uv.lock` |
+| Models | Revision and SHA-256 pinned; a file that does not match is not used |
+| Updates | Ed25519 signature and SHA-256 verified; if the new version does not start, the previous one is restored |
+
+### Network protection
+
+- The server listens only on `127.0.0.1`, never on your local network.
+- Phone connections are encrypted and relayed by Tailscale, and accepted only from the owner's registered devices.
+- Ollama is also reached only at `127.0.0.1`. Proxy settings are ignored and cloud models are refused.
+- Browser requests are checked by Host, Origin, Sec-Fetch-Site and a custom header. A CSP blocks the page from contacting other sites.
+
+See [security](SECURITY.md) (Japanese) for the threats considered and what is not protected.
+
+## Limits
+
+- Overlapping speech, distant microphones and noise increase errors in both the text and the speaker labels.
+- If several models mishear something the same way, correction cannot fix it and it is not flagged.
+- There is no live transcription, because the whole recording is examined before it is split.
+
+## Source code
+
+| Topic | File |
+|---|---|
+| Splitting, running the models, correction | [app/asr.py](../app/asr.py) |
+| Model back ends | [app/engines_mac.py](../app/engines_mac.py), [app/engines_windows.py](../app/engines_windows.py) |
+| Lost-speech check | [app/dropped.py](../app/dropped.py) |
+| Speakers and matching to text | [app/diarize.py](../app/diarize.py), [app/speakers.py](../app/speakers.py), [app/align.py](../app/align.py) |
+| Documents | [app/reports.py](../app/reports.py) |
+| Phone connection | [app/remote.py](../app/remote.py) |
