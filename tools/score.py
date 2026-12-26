@@ -1,6 +1,6 @@
 """文字起こしの採点。本文は表示せず、数字だけを出す（詳しい表示では、録音の中の時刻も出す）。
 
-    python evaluation/score.py 正解.txt 文字起こし.txt [ja|en]
+    python tools/score.py 正解.txt 文字起こし.txt [ja|en]
 
 正解の ［ ］ は注記、／ は発言の切り替わり、[0:00:00] だけの行は時刻として扱う。
 """
