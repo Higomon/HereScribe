@@ -1220,6 +1220,12 @@ function setupAuto(){
   // ここで作った書式は、そのまま自動作成に使う。
   const edited=(kind,fresh)=>fresh?setDocuments([...chosen,kind]):show();
   $('addFormat').onclick=()=>editFormat(null,documentLanguage(),edited);
+  // 同じ名前の機器が並んでも見分けられるように、大きさと最新の録音を添える。
+  const aboutRecorder=d=>[
+    d.bytes>=1e9?(d.bytes/1e9).toFixed(0)+' GB':(d.bytes/1e6).toFixed(0)+' MB',
+    t('録音')+' '+d.count+t('件'),
+    t('最新')+' '+new Date(d.latest*1000).toLocaleDateString(locale,{month:'numeric',day:'numeric'})+' '+clock(d.latest)
+  ].join(' ・ ');
   const show=async()=>{
     clearTimeout(timer);
     try{
@@ -1231,7 +1237,7 @@ function setupAuto(){
         shown=tag;
         $('autoRecorders').replaceChildren(
           ...r.recorders.map(d=>row(d.name,d.connected?t('接続中'):t('登録済み'),t('解除'),()=>act({action:'remove',id:d.id}),true)),
-          ...r.found.map(d=>row(d.name,t('録音')+' '+d.count+t('件'),t('登録'),()=>promptAction(t('このレコーダーを登録しますか？'),d.name,t('次の録音から自動で文字起こし。いま入っている録音は、登録後に選択'),t('登録'),()=>act({action:'add',id:d.id}),true))));
+          ...r.found.map(d=>row(d.name,aboutRecorder(d),t('登録'),()=>promptAction(t('このレコーダーを登録しますか？'),d.name+'　'+aboutRecorder(d),t('次の録音から自動で文字起こし。いま入っている録音は、登録後に選択'),t('登録'),()=>act({action:'add',id:d.id}),true))));
         if(!r.recorders.length&&!r.found.length){
           const li=node('li',''),text=node('div','');
           text.append(node('b','',t('ボイスレコーダー')),node('small','',t('USBで接続すると、登録ボタンを表示')));

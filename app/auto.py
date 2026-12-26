@@ -36,11 +36,13 @@ POLL = 2
 RETRY = 60  # 空き不足などのときに、もう一度試すまでの秒数
 INBOX_POLL = 5
 SETTLE = 4  # 見張るフォルダでは、書き込みがこの秒数止まってから取り込む
+SOUND = jobs.FORMATS - {kind[1:] for kind in jobs.VIDEO_FORMATS}  # レコーダーからは音声だけ
 MAX_FILES = 50_000
 NO_INBOX = "見張るフォルダを読めません。つなぎ直すか、選び直してください。"
 NO_FOLDER = "保存先のフォルダが見つかりません。つなぎ直すか、選び直してください。"
 OWN_FOLDER = "文字起こし済みの音声の保存先です。別のフォルダを選んでください。"
 NO_ERASE = "レコーダーの録音を削除できません。書き込み禁止になっていないか確かめてください。"
+TWINS = "同じ番号の機器が2台あり、見分けられません。1台だけを接続してください。"
 WAITING = "空き容量が足りません。空きしだい、続きを取り込みます。"
 lock = threading.RLock()
 choosing = threading.Lock()
@@ -95,12 +97,27 @@ def refresh_mounts():
     return fresh
 
 
+def places():
+    """識別子 → 場所。同じ識別子が 2 台つながっていれば、どちらか分からないので、どちらも使わない。"""
+    keys = list(mounted.values())
+    return {key: path for path, key in mounted.items() if key and keys.count(key) == 1}
+
+
+def still(source, mount):
+    """いまもその機器か。見回りの間に、同じ場所へ別の機器が差し替えられることがある。"""
+    if system.volume_id(mount) == source["id"]:
+        return True
+    with lock:
+        mounted.pop(mount, None)  # 次の見回りで調べ直す
+    return False
+
+
 def mark_of(path, mount, info):
     text = f"{path.relative_to(mount)}\n{info.st_size}\n{int(info.st_mtime)}"
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:24]
 
 
-def recordings(mount):
+def recordings(mount, kinds=SOUND):
     """(印, 場所, 大きさ, 録音の時刻)。印は場所・大きさ・日時から作り、ファイル名は保存しない。"""
 
     def stop(error):
@@ -112,7 +129,7 @@ def recordings(mount):
         names[:] = [n for n in names if n not in (audio_place.NAME, audio_place.WORKING)]  # 自分で移した音声。取り込むと、終わりなく繰り返す
         for name in sorted(files):
             path = Path(folder, name)
-            if name.startswith(".") or path.suffix.lower()[1:] not in jobs.FORMATS or path.is_symlink():
+            if name.startswith(".") or path.suffix.lower()[1:] not in kinds or path.is_symlink():
                 continue
             info = path.stat()
             if info.st_size:
@@ -210,7 +227,7 @@ def collect(source, folder, settle=0):
     recorder = source is not state["inbox"]
     with lock:
         seen = set(source["seen"])
-    rows = [row for row in recordings(folder) if row[0] not in seen]
+    rows = [row for row in recordings(folder, SOUND if recorder else jobs.FORMATS) if row[0] not in seen]
     if not recorder and source.get("airdrop"):
         rows = [row for row in rows if system.airdropped(row[1])]
     groups = recorder_parts.chains(rows, folder) if recorder else [[row] for row in rows]
@@ -220,6 +237,8 @@ def collect(source, folder, settle=0):
         with lock:
             if jobs.shutdown.is_set() or not in_use(source):
                 return False
+        if recorder and not still(source, folder):
+            return False
         if settle and time.monotonic() - arrived.setdefault(mark, time.monotonic()) < settle:
             continue
         before, short = len(jobs.items), recorder and too_short(source, group)
@@ -268,10 +287,15 @@ def watch():
         known = {r["id"]: r for r in state["recorders"]}
         due = [
             (known[key], path)
-            for path, key in mounted.items()
+            for key, path in places().items()
             if key in known and retry.get(key, float("inf")) <= now
         ]
+        twins = known.keys() & (set(mounted.values()) - places().keys())
+        if twins or problems["recorder"] == TWINS:
+            problems["recorder"] = TWINS if twins else ""
     for recorder, path in due:
+        if not still(recorder, path):
+            continue
         retry.pop(recorder["id"], None)
         try:
             left, problem = collect(recorder, path), ""
@@ -289,11 +313,13 @@ def watch():
 def set_clocks():
     """つながっているレコーダーの時刻を合わせる。"""
     with lock:
-        known = {r["id"] for r in state["recorders"]}
-        places = [path for path, key in mounted.items() if state["clock"] and key in known]
-        for gone in set(adjusted) - set(places):
+        there = places() if state["clock"] else {}
+        work = [(r, there[r["id"]]) for r in state["recorders"] if r["id"] in there]
+        for gone in set(adjusted) - {path for _, path in work}:
             del adjusted[gone]
-    for path in places:
+    for recorder, path in work:
+        if not still(recorder, path):
+            continue
         if time.monotonic() >= adjusted.get(path, 0):
             adjusted[path] = time.monotonic() + ADJUST
             try:
@@ -321,11 +347,11 @@ def erase():
     オンにした後に取り込んだものだけ。印（場所・大きさ・日時）と中身が取り込んだときと同じで、手元に音声があるときに限る。
     """
     with lock:
-        places = {key: path for path, key in mounted.items() if key}
+        found = places()
         work = [
-            (r, places[r["id"]], {m: e["job"] for m, e in r.get("log", {}).items() if e.get("erase")})
+            (r, found[r["id"]], {m: e["job"] for m, e in r.get("log", {}).items() if e.get("erase")})
             for r in state["recorders"]
-            if state.get("erase") and r["id"] in places and time.monotonic() >= erasing.get(r["id"], 0)
+            if state.get("erase") and r["id"] in found and time.monotonic() >= erasing.get(r["id"], 0)
         ]
     for recorder, mount, marks in work:
         with jobs.lock:
@@ -344,6 +370,8 @@ def erase():
                 if path and (j.get("parts") or audio_files.fingerprint(path, jobs.shutdown) == j.get("audioFingerprint")):
                     with jobs.lock:
                         if jobs.shutdown.is_set() or not state.get("erase") or jobs.items.get(j["id"]) is not j or j["state"] == "deleting":
+                            return
+                        if not still(recorder, mount):
                             return
                         path.unlink()
                     glances.pop(mount, None)
@@ -506,7 +534,7 @@ def run():
 def view():
     with lock:
         known = {r["id"] for r in state["recorders"]}
-        places = {key: path for path, key in mounted.items() if key}
+        there = places()
         out = dict(
             folder=state["folder"],
             synced=bool(state["folder"]) and config.in_cloud(state["folder"]),
@@ -514,7 +542,7 @@ def view():
             titles=state["titles"],
             clock=state["clock"],
             erase=state.get("erase", False),
-            clockable=any(k in known and recorder_clock.supported(p) for k, p in places.items()),
+            clockable=any(k in known and recorder_clock.supported(p) for k, p in there.items()),
             documents=[p["kind"] for p in state["documents"]],
             inbox=state["inbox"]["path"] if state["inbox"] else "",
             airdrop=bool(state["inbox"] and state["inbox"].get("airdrop")) if system.AIRDROP else None,
@@ -525,29 +553,30 @@ def view():
             problems=dict(problems),
             taken=taken,
             recorders=[
-                dict(id=r["id"], name=r["name"], connected=r["id"] in places)
+                dict(id=r["id"], name=r["name"], connected=r["id"] in there)
                 for r in state["recorders"]
             ],
         )
     found = []
-    for key, path in places.items():
+    for key, path in there.items():
         if key not in known:
             try:
-                count = len(recordings(path))
+                rows, total = recordings(path), shutil.disk_usage(path).total
             except PermissionError:
                 out["problem"] = out["problems"]["recorder"] = system.DENIED
                 continue
             except OSError:
                 continue
-            if count:  # 録音の入っていない外付けディスクは出さない。
-                found.append(dict(id=key, name=system.volume_name(path), count=count))
+            if rows:  # 録音の入っていない外付けディスクは出さない。
+                latest = max(titles.recorded(row[1].name) or row[3] for row in rows)
+                found.append(dict(id=key, name=system.volume_name(path), count=len(rows), bytes=total, latest=latest))
     return dict(out, found=found)
 
 
 def add(key, old):
     """レコーダーを登録する。いま入っている録音は、頼まれたときだけ取り込む。"""
     with lock:
-        path = next((p for p, k in mounted.items() if k and k == key), None)
+        path = places().get(key)
         if not path or any(r["id"] == key for r in state["recorders"]):
             return False
     seen = [] if old else [row[0] for row in recordings(path)]
@@ -577,9 +606,9 @@ def recorded():
     取り込みの記録に、ファイル名は残さない。名前は、レコーダーの中かノートから出す。ノートを消せば、名前も消える。
     """
     with lock:
-        places = {key: path for path, key in mounted.items() if key}
+        found = places()
         sources = [
-            (r["id"], places.get(r["id"]), set(r["seen"]), dict(r.get("log", {}))) for r in state["recorders"]
+            (r["id"], found.get(r["id"]), set(r["seen"]), dict(r.get("log", {}))) for r in state["recorders"]
         ]
     with jobs.lock:
         notes = {j["id"]: (j.get("original", j["name"]), j["size"]) for j in jobs.items.values() if j["state"] != "deleting"}
@@ -622,11 +651,12 @@ def fetch(mark=None):
         if r["here"] and (r["state"] == "new" if mark is None else r["id"] == mark and r["state"] in ("new", "failed", "short")):
             wanted.setdefault(r["recorder"], set()).add(r["id"])
     if mark is not None:  # 分かれて保存された録音は、1 つ選べば続きも一緒に取り込む
-        places = {key: path for path, key in dict(mounted).items()}
+        with lock:
+            there = places()
         for key, marks in wanted.items():
             new = {r["id"] for r in recorded() if r["recorder"] == key and r["state"] in ("new", "failed", "short")}
-            rows = [row for row in inside(places[key]) if row[0] in new] if key in places else []
-            for group in recorder_parts.chains(rows, places.get(key, "")):
+            rows = [row for row in inside(there[key]) if row[0] in new] if key in there else []
+            for group in recorder_parts.chains(rows, there.get(key, "")):
                 found = {row[0] for row in group}
                 marks |= found if found & marks else set()
     with lock:
@@ -791,7 +821,7 @@ def set_airdrop(on):
 
 def set_inbox(folder, airdrop=False):
     """見張るフォルダを決める。いま入っている録音は取り込まない。"""
-    inbox = dict(path=folder, airdrop=airdrop, seen=[r[0] for r in recordings(folder)]) if folder else None
+    inbox = dict(path=folder, airdrop=airdrop, seen=[r[0] for r in recordings(folder, jobs.FORMATS)]) if folder else None
     with lock:
         state["inbox"] = inbox
         arrived.clear()

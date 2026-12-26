@@ -58,7 +58,10 @@ class Auto(unittest.TestCase):
         sound(self.recorder / ".Trashes/gone.wav")
         auto.watch()
         self.assertEqual(self.names(), [])  # 登録するまで、何も取り込まない
-        self.assertEqual(auto.view()["found"], [dict(id=ID, name="IC RECORDER", count=1)])
+        found = auto.view()["found"][0]
+        self.assertEqual((found["id"], found["name"], found["count"]), (ID, "IC RECORDER", 1))
+        self.assertAlmostEqual(found["latest"], (self.recorder / "VOICE/old.wav").stat().st_mtime)
+        self.assertIn("bytes", found)
         self.assertFalse(auto.add("other", False))
         self.assertTrue(auto.add(ID, False))
         auto.watch()
@@ -75,6 +78,40 @@ class Auto(unittest.TestCase):
         sound(self.recorder / "VOICE/later.wav")
         self.reconnect()
         self.assertEqual(self.names(), ["new.wav"])
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_only_the_registered_device_and_only_sound(self):
+        ids = {self.recorder: ID}
+        with patch.object(system, "volume_id", lambda p: ids.get(p, "")):
+            auto.watch()
+            auto.add(ID, False)
+            sound(self.recorder / "VOICE/movie.mp4")
+            (self.recorder / "VOICE/memo.txt").write_text("x")
+            stick = self.root / "volumes/IC RECORDER 1"
+            ids[stick] = "OTHER"
+            sound(stick / "stick.wav")
+            self.reconnect()
+            self.assertEqual(self.names(), [])  # 動画・文書と、登録していない機器
+            self.assertEqual([d["id"] for d in auto.view()["found"]], ["OTHER"])
+
+            # 見回りの間に、同じ場所へ別の機器が差し替えられた
+            sound(self.recorder / "VOICE/swapped.wav")
+            auto.retry[ID] = 0
+            ids[self.recorder] = "SWAPPED"
+            auto.set_erase(True)
+            auto.watch()
+            self.assertEqual(self.names(), [])
+            self.assertTrue((self.recorder / "VOICE/swapped.wav").exists())
+
+            # 同じ番号の機器が 2 台
+            ids.update({self.recorder: ID, stick: ID})
+            self.reconnect()
+            self.assertEqual(self.names(), [])
+            self.assertEqual(auto.view()["problems"]["recorder"], auto.TWINS)
+            shutil.rmtree(stick)
+            auto.watch()
+            self.assertEqual(self.names(), ["swapped.wav"])
+            self.assertEqual(auto.view()["problems"]["recorder"], "")
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_finished_recording_is_erased_only_when_asked(self):

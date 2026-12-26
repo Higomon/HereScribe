@@ -14,11 +14,21 @@
 - 👆 **Easy.** Send a recording from your phone or plug in your voice recorder. You can get an email when it's done.
 - 🎯 **Accurate.** In our tests with English read aloud, about 4 words in 100 were wrong. That's about a quarter fewer mistakes than Whisper, a widely used speech recognition AI, made on its own.
 - ✏️ **Simple to fix.** Add a word to your glossary and redo only the parts you choose. Changes are shown in color.
+- 📝 **Your own templates.** Draft minutes, reports, clinic notes or anything else in the format you need.
+- 💾 **Easy to back up.** Save the audio, transcript and documents of a note in one file, and import it again whenever you need it.
 - 🎁 **Free.** No sign-up and no monthly fee.
 
-| See every change in color | Turn it into minutes |
+## See it in action
+
+| 1. Add a recording | 2. Wait (it shows the time left) |
 |---|---|
-| ![Red strikethrough marks the original wording and yellow highlights the new text](docs/images/en-redo.png) | ![Meeting minutes generated from the transcript](docs/images/en-minutes.png) |
+| ![Choosing a recording and starting the transcription](docs/images/en-step1.png) | ![Progress and estimated finish time](docs/images/en-step2.png) |
+| **3. See who said what** | **4. Turn it into minutes** |
+| ![Transcript separated by speaker](docs/images/en-step3.png) | ![Example of meeting minutes](docs/images/en-step4.png) |
+
+| Fix only the parts you choose | Create your own templates |
+|---|---|
+| ![Red strikethrough marks the original wording and yellow highlights the new text](docs/images/en-redo.png) | ![Editing a template for a clinic note draft](docs/images/en-format.png) |
 
 ## Get started
 

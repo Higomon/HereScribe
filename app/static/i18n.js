@@ -236,7 +236,7 @@ const EN={
   'フォルダを選ぶ':'Choose folder',
   '業務の概要・振り返り・ToDo':'Business overview, review, to do','私用の概要・振り返り・ToDo':'Private overview, review, to do',
   '次にすること・担当・期限':'Tasks, owners, deadlines','業務・私用・要確認に分ける':'Split into business, private, unsure',
-  '登録済み':'Registered','録音':'Recordings:','登録':'Register','このレコーダーを登録しますか？':'Register this recorder?','登録する':'Register',
+  '登録済み':'Registered','最新':'Latest:','録音':'Recordings:','登録':'Register','このレコーダーを登録しますか？':'Register this recorder?','登録する':'Register',
   // 画面の固定の文
   'HereScribe':'HereScribe','受付状況を確認中':'Checking status','このMacの中で処理':'Processed on this Mac','外部送信なし':'Nothing leaves it',
   '音声・動画をドロップ、または選択':'Drop or choose audio or video','MP3・M4A・WAV・MKV・MP4・MOV など':'MP3, M4A, WAV, MKV, MP4, MOV and more','音声・動画を選ぶ':'Choose audio or video',
@@ -298,7 +298,7 @@ const SERVER={
   'macOS がレコーダーの読み取りを止めています。「システム設定」→「プライバシーとセキュリティ」→「ファイルとフォルダ」で、「HereScribe」に「リムーバブルボリューム」を許可してください。':'macOS is blocking access to the recorder. In System Settings, open Privacy & Security, then Files & Folders, and allow Removable Volumes for 「HereScribe」.',
   'レコーダーの録音を削除できません。書き込み禁止になっていないか確かめてください。':'Could not delete recordings from the recorder. Check that it is not write-protected.',
   '見張るフォルダを読めません。つなぎ直すか、選び直してください。':'The watched folder cannot be read. Reconnect it or choose another.','保存先のフォルダが見つかりません。つなぎ直すか、選び直してください。':'The folder for results was not found. Reconnect it or choose another.',
-  '保存先のフォルダに書き込めません。空き容量と許可を確かめてください。':'Cannot write to the folder for results. Check free space and permissions.','空き容量が足りません。空きしだい、続きを取り込みます。':'Not enough free space. The rest will be imported when there is room.',
+  '保存先のフォルダに書き込めません。空き容量と許可を確かめてください。':'Cannot write to the folder for results. Check free space and permissions.','同じ番号の機器が2台あり、見分けられません。1台だけを接続してください。':'Two devices have the same ID, so they cannot be told apart. Connect only one of them.','空き容量が足りません。空きしだい、続きを取り込みます。':'Not enough free space. The rest will be imported when there is room.',
   'Ollama に接続できません。':'Cannot connect to Ollama.','Ollama の応答を読めません。':'The response from Ollama could not be read.','モデル名が正しくありません。':'The model name is not valid.','外部に送信するモデルは使えません。':'Models that send data outside cannot be used.','校正を中断しました。':'Correction was stopped.',
   'AI の回答が途中で切れました。別のモデルでお試しください。':'The AI\'s answer was cut off. Try another model.','本文が空のため、文書を作れません。':'The transcript is empty, so no document can be created.','本文が長すぎて、文書にまとめられませんでした。':'The transcript is too long to turn into a document.',
   'おすすめ。GPU 12 GB から。約 8 GB':'Recommended. Needs a 12 GB GPU. About 8 GB',
