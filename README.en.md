@@ -10,45 +10,59 @@
 
 ## Why HereScribe
 
-- 🔒 **Private.** Your audio and text are never sent to a cloud AI, so it suits confidential work.
-- 👆 **Easy.** Send a recording from your phone or plug in your voice recorder. You can get an email when it's done.
-- 🎯 **Accurate.** In our tests with English read aloud, about 4 words in 100 were wrong. That's about a quarter fewer mistakes than Whisper, a widely used speech recognition AI, made on its own.
-- ✏️ **Simple to fix.** Add a word to your glossary and redo only the parts you choose. Changes are shown in color.
-- 📝 **Your own templates.** Draft minutes, reports, clinic notes or anything else in the format you need.
-- 💾 **Easy to back up.** Save the audio, transcript and documents of a note in one file, and import it again whenever you need it.
-- 🎁 **Free.** No sign-up and no monthly fee.
+<p>
+<img src="docs/images/en-feature-1.png" width="830" alt="Recordings stay on your computer. Every AI model runs locally, so it suits confidential work.">
+</p>
+
+<p>
+<img src="docs/images/en-feature-2.png" width="412" alt="Plug in or send. Connect a recorder or use your phone. Get an email when it is done.">
+<img src="docs/images/en-feature-3.png" width="412" alt="4 errors per 100 words. Measured on read speech. About a quarter fewer than Whisper alone.">
+</p>
+
+<p>
+<img src="docs/images/en-feature-4.png" width="412" alt="Redo only what is wrong. Add a word to your dictionary and redo that part. Changes are shown in color.">
+<img src="docs/images/en-feature-5.png" width="412" alt="Your own formats. Minutes, reports, clinic note drafts, or any template you write.">
+</p>
+
+<p>
+<img src="docs/images/en-feature-6.png" width="412" alt="One-file backup. Save audio, transcript and documents together. Import them again anytime.">
+<img src="docs/images/en-feature-7.png" width="412" alt="Free. No sign-up, no monthly fee, no limit on transcription minutes.">
+</p>
 
 ## See it in action
 
-| 1. Add a recording | 2. Wait (it shows the time left) |
-|---|---|
-| ![Choosing a recording and starting the transcription](docs/images/en-step1.png) | ![Progress and estimated finish time](docs/images/en-step2.png) |
-| **3. See who said what** | **4. Turn it into minutes** |
-| ![Transcript separated by speaker](docs/images/en-step3.png) | ![Example of meeting minutes](docs/images/en-step4.png) |
+<p>
+<img src="docs/images/en-step1.png" width="412" alt="1. Add a recording and start the transcription">
+<img src="docs/images/en-step2.png" width="412" alt="2. Wait. Progress and the estimated finish time are shown">
+</p>
 
-| Fix only the parts you choose | Create your own templates |
-|---|---|
-| ![Red strikethrough marks the original wording and yellow highlights the new text](docs/images/en-redo.png) | ![Editing a template for a clinic note draft](docs/images/en-format.png) |
+<p>
+<img src="docs/images/en-step3.png" width="412" alt="3. See who said what. A transcript separated by speaker">
+<img src="docs/images/en-step4.png" width="412" alt="4. Turn it into minutes with decisions and actions">
+</p>
+
+<p>
+<img src="docs/images/en-card-redo.png" width="412" alt="Fix only the parts you choose. Red strikethrough marks the original wording and yellow highlights the new text">
+<img src="docs/images/en-card-format.png" width="412" alt="Create your own templates. Editing a template for a clinic note draft">
+</p>
 
 ## Get started
 
-| Mac | Windows (experimental) |
-|---|---|
-| **[Download](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg)** | **[Download](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe)** |
-| M-series chip and at least 16 GB of memory (64 GB recommended) | NVIDIA graphics card with at least 8 GB of its own memory |
+<p>
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg"><img src="docs/images/en-get-mac.png" width="412" alt="Download for Mac. M-series chip, 16 GB of memory or more (64 GB recommended)"></a>
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe"><img src="docs/images/en-get-windows.png" width="412" alt="Download for Windows (experimental). NVIDIA graphics card with 8 GB of its own memory or more"></a>
+</p>
 
 Open the file and wait while everything is installed. If you see a warning, follow the [installation steps](docs/details.en.md#install-herescribe).
 
 ## Learn more
 
-| Topic | Guide |
-|---|---|
-| How everything works, which computers can run it, and what to know before you start | [More about HereScribe](docs/details.en.md) |
-| The processing steps, how the models work together, and the architecture | [Technical details](docs/technology.en.md) |
-| Settings, troubleshooting and uninstalling | [User guide](docs/guide.en.md) |
-| The AI models and how to change them | [AI models](docs/models.en.md) |
-| How we measured accuracy and speed, including real meetings | [Accuracy and speed](docs/accuracy.md) (Japanese) |
-| How your recordings are protected | [Security and privacy](docs/SECURITY.md) (Japanese) |
+- [More about HereScribe](docs/details.en.md) — How everything works, which computers can run it, and what to know before you start
+- [Technical details](docs/technology.en.md) — The processing steps, how the models work together, and the architecture
+- [User guide](docs/guide.en.md) — Settings, troubleshooting and uninstalling
+- [AI models](docs/models.en.md) — The AI models and how to change them
+- [Accuracy and speed](docs/accuracy.md) (Japanese) — How we measured accuracy and speed, including real meetings
+- [Security and privacy](docs/SECURITY.md) (Japanese) — How your recordings are protected
 
 Want to dictate and see your words as you speak? We recommend [OpenWhispr](https://github.com/OpenWhispr/openwhispr).
 

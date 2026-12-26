@@ -10,47 +10,59 @@
 
 ## 特徴
 
-| 特徴 | 内容 |
-|:--|:--|
-| 🔒 **秘密厳守** | 録音も文字も外のAIに送信なし。守秘義務のある仕事向け |
-| 👆 **かんたん** | 録音を送るか、レコーダーをつなぐだけ。終わればメールでお知らせ |
-| 🎯 **正確** | 朗読の実測で、誤りは100文字に約3文字。広く使われる音声認識AI「Whisper」だけの場合より約4割少ない |
-| ✏️ **直しも楽** | 言葉を辞書に登録し、選んだ所だけやり直し。変わった箇所は色で表示 |
-| 📝 **自由な書式** | 議事録・報告書・カルテの下書きなど、自分のテンプレートで作成 |
-| 💾 **バックアップ** | 録音・文字・議事録を1つのファイルに保存。あとから読み込んで復元 |
-| 🎁 **無料** | 利用者登録も月額料金もなし |
+<p>
+<img src="docs/images/ja-feature-1.png" width="830" alt="録音も文字も、外に出さない。AIはすべて自分のパソコンの中で動作。守秘義務のある仕事向け">
+</p>
+
+<p>
+<img src="docs/images/ja-feature-2.png" width="412" alt="つなぐだけ、送るだけ。レコーダーをつなぐか、スマホから送信。終わったらメールでお知らせ">
+<img src="docs/images/ja-feature-3.png" width="412" alt="誤りは100文字に約3文字。朗読での実測。音声認識AI「Whisper」だけの場合より約4割少ない">
+</p>
+
+<p>
+<img src="docs/images/ja-feature-4.png" width="412" alt="間違いは、そこだけやり直し。言葉を辞書に登録して再文字起こし。変わった箇所は色で表示">
+<img src="docs/images/ja-feature-5.png" width="412" alt="書式は自由自在。議事録、報告書、カルテの下書き。自分のテンプレートも登録">
+</p>
+
+<p>
+<img src="docs/images/ja-feature-6.png" width="412" alt="丸ごとバックアップ。録音・文字・議事録を1つのファイルに。あとから読み込んで復元">
+<img src="docs/images/ja-feature-7.png" width="412" alt="無料。利用者登録なし。月額料金なし。文字起こしの時間制限もなし">
+</p>
 
 ## 実際の画面
 
-| ① 録音を入れる | ② 待つ（残り時間を表示） |
-|---|---|
-| ![録音を選び、「文字起こしを開始」を押す画面](docs/images/ja-step1.png) | ![進み具合と終了予定の時刻が出る画面](docs/images/ja-step2.png) |
-| **③ 誰が何を話したか分かる** | **④ 議事録に** |
-| ![話者ごとに分かれた文字起こし](docs/images/ja-step3.png) | ![議事録の例](docs/images/ja-step4.png) |
+<p>
+<img src="docs/images/ja-step1.png" width="412" alt="1. 録音を入れる。「文字起こしを開始」を押す画面">
+<img src="docs/images/ja-step2.png" width="412" alt="2. 待つ。進み具合と終了予定の時刻が出る画面">
+</p>
 
-| 間違いは、選んだ所だけやり直し | カルテなど、自分の書式も作れる |
-|---|---|
-| ![元の文は赤い取り消し線、新しい文は黄色で表示](docs/images/ja-redo.png) | ![カルテの下書きの書式を作る画面](docs/images/ja-format.png) |
+<p>
+<img src="docs/images/ja-step3.png" width="412" alt="3. 誰が何を話したか分かる。話者ごとに分かれた文字起こし">
+<img src="docs/images/ja-step4.png" width="412" alt="4. 議事録になる。決定事項、担当と期限の例">
+</p>
+
+<p>
+<img src="docs/images/ja-card-redo.png" width="412" alt="間違いは、選んだ所だけやり直し。元の文は赤い取り消し線、新しい文は黄色で表示">
+<img src="docs/images/ja-card-format.png" width="412" alt="カルテなど、自分の書式も作れる。カルテの下書きの書式を作る画面">
+</p>
 
 ## はじめる
 
-| Mac | Windows（試験版） |
-|---|---|
-| **[ダウンロード](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg)** | **[ダウンロード](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe)** |
-| Mシリーズのチップ、メモリ16GB以上（おすすめは64GB） | NVIDIA製のグラフィックボード（専用メモリ8GB以上） |
+<p>
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg"><img src="docs/images/ja-get-mac.png" width="412" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a>
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe"><img src="docs/images/ja-get-windows.png" width="412" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
+</p>
 
 開いて待つだけで、必要なものがすべて入る。警告が出たときは [インストールの手順](docs/details.md#インストール) へ。
 
 ## もっと詳しく
 
-| 知りたいこと | ページ |
-|---|---|
-| 使い方の全体、必要なパソコン、使う前の注意 | [HereScribeをもっと詳しく](docs/details.md) |
-| 処理の流れ、AIの組み合わせ、ソフトの構成 | [技術詳細](docs/technology.md) |
-| 設定、困ったとき、アンインストール | [使い方と設定](docs/guide.md) |
-| 使っているAIと変え方 | [AIの種類と変更方法](docs/models.md) |
-| 正確さと速さの測り方。実際の会議での結果 | [精度の測り方](docs/accuracy.md) |
-| 録音と文字の守り方 | [安全の仕組み](docs/SECURITY.md) |
+- [HereScribeをもっと詳しく](docs/details.md) — 使い方の全体、必要なパソコン、使う前の注意
+- [技術詳細](docs/technology.md) — 処理の流れ、AIの組み合わせ、ソフトの構成
+- [使い方と設定](docs/guide.md) — 設定、困ったとき、アンインストール
+- [AIの種類と変更方法](docs/models.md) — 使っているAIと変え方
+- [精度の測り方](docs/accuracy.md) — 正確さと速さの測り方。実際の会議での結果
+- [安全の仕組み](docs/SECURITY.md) — 録音と文字の守り方
 
 話した言葉をその場で文字にしたいなら、[OpenWhispr](https://github.com/OpenWhispr/openwhispr) がおすすめ。
 
