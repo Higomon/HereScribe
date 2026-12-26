@@ -74,7 +74,11 @@ class Moves:
 def swap(plan, moves):
     root, stage, home = Path(plan["root"]), Path(plan["stage"]), Path(plan["home"])
     (stage / "old").mkdir()
-    pairs = [(root / new.name, stage / "old" / new.name, new) for new in sorted((stage / "new").iterdir())]
+    names = {p.name for p in (stage / "new").iterdir()}
+    gone = [p for p in sorted(root.iterdir()) if p.name not in names and p != stage]
+    for now in gone:  # 新しい版でなくなったもの
+        moves.move(now, stage / "old" / now.name)
+    pairs = [(root / name, stage / "old" / name, stage / "new" / name) for name in sorted(names)]
     if (home / "venv.new").is_dir():
         pairs.append((home / "venv", home / "venv.old", home / "venv.new"))
     for now, old, new in pairs:

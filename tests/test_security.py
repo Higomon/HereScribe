@@ -204,7 +204,7 @@ class Outside(unittest.TestCase):
             for path in folder.rglob("*"):
                 if path.suffix in (".py", ".js", ".html", ".go", ".mod", ".sum"):
                     self.assertIsNone(names.search(path.read_text()), path)
-        self.assertIsNone(names.search((support.ROOT / "config.example.toml").read_text()))
+        self.assertIsNone(names.search((support.ROOT / "app/config.example.toml").read_text()))
         lock = (support.ROOT / "uv.lock").read_text()
         for name in re.findall(r'^name = "(.+)"', lock, re.M):
             self.assertIsNone(names.search(name), name)

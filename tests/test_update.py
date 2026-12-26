@@ -125,6 +125,7 @@ class Switch(unittest.TestCase):
             folder.mkdir(parents=True)
         (home / "jobs/note").write_text("keep")
         (root / "app/v").write_text("1")
+        (root / "old-file").write_text("1")
         (stage / "new/app/v").write_text("2")
         (home / "venv/v").write_text("1")
         (home / "venv.new/v").write_text("2")
@@ -142,6 +143,7 @@ class Switch(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual((home / "jobs/note").read_text(), "keep")
         self.assertFalse(stage.exists() or (home / "venv.old").exists() or (home / "venv.new").exists())
+        self.assertEqual((root / "old-file").exists(), not works)  # 新しい版にないものは残さず、戻すときは戻す
         return (root / "app/v").read_text(), (home / "venv/v").read_text(), (home / "update-failed").exists()
 
     def test_swaps(self):

@@ -17,7 +17,7 @@ import winreg
 # AppData の Local は、OneDrive に同期されない。ほかのアカウントから読めないように、install.ps1 が閉じる。
 HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "HereScribe"
 INSTALLER = "install.ps1"
-STARTER = "start.cmd"
+STARTER = "scripts/start.cmd"
 SKIP = ("System Volume Information", "$RECYCLE.BIN")
 STOP_SIGNALS = (signal.SIGBREAK, signal.SIGTERM)  # 窓を閉じたときは SIGBREAK が届く
 SYSTEM = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"

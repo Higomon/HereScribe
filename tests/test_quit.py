@@ -25,7 +25,7 @@ class Quit(unittest.TestCase):
             (home / "models/ready").touch()
             with socket.create_server(("127.0.0.1", 0)) as s:
                 port = s.getsockname()[1]
-            text = (support.ROOT / "config.example.toml").read_text(encoding="utf-8")
+            text = (support.ROOT / "app/config.example.toml").read_text(encoding="utf-8")
             (home / "config.toml").write_text(re.sub(r"(?m)^#? ?port *=.*$", "", text) + f"\nport = {port}\n", encoding="utf-8")
             code = (
                 "import runpy, sys; sys.path.insert(0, 'app'); import config, system; "

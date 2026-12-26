@@ -8,7 +8,8 @@ param([switch]$WithOllama, [switch]$Check, [switch]$NoShortcut)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-Set-Location -LiteralPath $PSScriptRoot
+$Program = Split-Path $PSScriptRoot
+Set-Location -LiteralPath $Program
 $HomeDir = if ($env:HERESCRIBE_HOME) { $env:HERESCRIBE_HOME } else { Join-Path $env:LOCALAPPDATA 'HereScribe' }
 $UvVersion = '0.12.19'
 $UvSha = '6dbb02d79e419522f1c500f0adb1cddcff0cda7d59b0d66ea7f5e3b4a1b2f5f0'
@@ -65,7 +66,7 @@ Invoke-Step "$HomeDir を、本人だけが読める設定にできません。"
 }
 & icacls.exe (Join-Path $HomeDir '*') /reset /T /C /Q | Out-Null
 $Config = Join-Path $HomeDir 'config.toml'
-if (-not (Test-Path $Config)) { Copy-Item config.example.toml $Config }
+if (-not (Test-Path $Config)) { Copy-Item app\config.example.toml $Config }
 
 '[1/4] プログラムの部品（約 3 GB）'
 $Uv = Join-Path $HomeDir 'bin\uv.exe'
@@ -107,5 +108,5 @@ else {
 
 '[4/4] 動作の確認'
 Invoke-App 'selftest.py'
-if (-not $NoShortcut) { Invoke-App 'make_launcher.py' $PSScriptRoot }
+if (-not $NoShortcut) { Invoke-App 'make_launcher.py' $Program }
 '導入が終わりました。'

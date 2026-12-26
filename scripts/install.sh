@@ -3,10 +3,10 @@
 # Homebrew は要らない。管理者のパスワードも使わない（Ollama を新しく入れるときだけ、
 # Ollama 自身が ollama コマンドの登録のために一度求める）。途中で止まったら、同じコマンドをもう一度実行する。
 #
-#   ./install.sh                文字起こしだけ
-#   ./install.sh --with-ollama  AI による校正と文書作成も使えるようにする
+#   scripts/install.sh                文字起こしだけ
+#   scripts/install.sh --with-ollama  AI による校正と文書作成も使えるようにする
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 REPO="$PWD"
 HOME_DIR="${HERESCRIBE_HOME:-$HOME/Library/Application Support/HereScribe}"
 UV_VERSION=0.12.19
@@ -18,7 +18,7 @@ with_ollama=
 case "${1:-}" in
   "") ;;
   --with-ollama) with_ollama=1 ;;
-  *) stop "使い方: ./install.sh [--with-ollama]" ;;
+  *) stop "使い方: scripts/install.sh [--with-ollama]" ;;
 esac
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || stop "Apple シリコンの Mac が必要です。"
 [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || stop "macOS 14 以降が必要です。"
@@ -42,7 +42,7 @@ if [ ! -f "$HOME_DIR/models/ready" ]; then
     echo "・AI のモデル（約 $ai GB）まで入れるには、空きが足りないかもしれません。足りなければ、文字起こしまで入れたところで止まります。"
 fi
 chmod 700 "$HOME_DIR"
-[ -e "$HOME_DIR/config.toml" ] || cp config.example.toml "$HOME_DIR/config.toml"
+[ -e "$HOME_DIR/config.toml" ] || cp app/config.example.toml "$HOME_DIR/config.toml"
 
 echo "[1/4] プログラムの部品"
 UV="$HOME_DIR/bin/uv"
@@ -68,7 +68,7 @@ if [ -n "$with_ollama" ]; then
   "$PYTHON" -IB app/setup_ollama.py
 else
   "$PYTHON" -IB app/setup_ollama.py --no-disk-cache
-  echo "とばしました。校正と文書作成も使うときは ./install.sh --with-ollama を実行します。"
+  echo "とばしました。校正と文書作成も使うときは scripts/install.sh --with-ollama を実行します。"
 fi
 
 echo "[4/4] 動作の確認"

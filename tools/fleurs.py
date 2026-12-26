@@ -1,6 +1,6 @@
 """公開されている音声（Google FLEURS、CC BY 4.0）で認識の精度を測る。
 
-    python evaluation/fleurs.py ja FLEURSのフォルダ [文の数 [とばす文の数 [まとめるAI …]]]
+    python tools/fleurs.py ja FLEURSのフォルダ [文の数 [とばす文の数 [まとめるAI …]]]
 
 フォルダには data/ja_jp（英語は data/en_us）の test.tsv と audio/test.tar.gz を置く。取り寄せは自分で行う。
 文の番号が小さい順に 1 文 1 回ずつ選び、0.8 秒の無音をはさんで 1 本の録音にし、アプリと同じ処理に通す。

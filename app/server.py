@@ -1,7 +1,7 @@
 """この Mac の Web 画面の受付。
 
 127.0.0.1 以外では待ち受けない。外からは Tailscale を通した登録済みの端末だけが届く
-（remote.py、SECURITY.md）。
+（remote.py、docs/SECURITY.md）。
 """
 
 import argparse

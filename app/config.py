@@ -1,4 +1,4 @@
-"""設定と保存場所。値の説明は config.example.toml にある。"""
+"""設定と保存場所。値の説明は、隣の config.example.toml にある。"""
 
 import os
 from pathlib import Path

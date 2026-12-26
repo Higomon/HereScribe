@@ -17,7 +17,7 @@ NVIDIA の GPU がある Windows PC でも動きます。画面、機能、ノ�
 | 8 GB | `gemma4:e4b`（誤りが増えます） | 使用量からの計算 |
 | 8 GB 未満、NVIDIA 以外 | 使えません | 導入の前に止まります |
 
-GPU のない PC は、処理する側にはなれません。処理する Mac か PC がほかにあれば、そこへ録音を送り、結果を見るのには使えます（[くわしい説明の「スマホから送る」](docs/guide.md#スマホから送る)）。
+GPU のない PC は、処理する側にはなれません。処理する Mac か PC がほかにあれば、そこへ録音を送り、結果を見るのには使えます（[くわしい説明の「スマホから送る」](guide.md#スマホから送る)）。
 
 ## 導入
 
@@ -40,7 +40,7 @@ curl.exe -fsSL -o "$env:TEMP\install-windows.ps1" https://github.com/Higomon/Her
 デスクトップの「HereScribe」をダブルクリックします。消しても、録音と文字起こしは消えません。スタートメニューから開け、「設定」の「デスクトップのアイコン」で置き直せます。窓を出さずに裏で動くので、ブラウザを閉じても処理は続きます。終えるときは「設定」のいちばん下の「HereScribeを終了」を押します。
 
 - 設定と保存先：`%LOCALAPPDATA%\HereScribe`
-- AI エージェント（MCP）：`claude mcp add --scope user herescribe -- cmd /c "%LOCALAPPDATA%\HereScribe\program\mcp.cmd"`
+- AI エージェント（MCP）：`claude mcp add --scope user herescribe -- cmd /c "%LOCALAPPDATA%\HereScribe\program\scripts\mcp.cmd"`
 - 消すとき：`%LOCALAPPDATA%\HereScribe`、スタートメニューとデスクトップの「HereScribe」を捨てます
 
 ## Mac 版との違い

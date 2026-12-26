@@ -16,7 +16,7 @@ import subprocess
 HOME = Path.home() / "Library/Application Support/HereScribe"
 CURL = "/usr/bin/curl"
 INSTALLER = "install.sh"
-STARTER = "start.command"
+STARTER = "scripts/start.command"
 SKIP = ()  # 録音を探すときに見ないフォルダ
 STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM)
 DENIED = (

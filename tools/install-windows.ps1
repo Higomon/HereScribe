@@ -27,7 +27,7 @@ if ($Own) { Remove-Item $Zip }
 if (Test-Path $Program) { Rename-Item $Program 'program.old' }
 Rename-Item "$Program.new" 'program'
 if (Test-Path "$Program.old") { Remove-Item -Recurse -Force "$Program.old" }
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Program 'install.ps1') -WithOllama
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Program 'scripts\install.ps1') -WithOllama
 if ($LASTEXITCODE) { exit 1 }
-if (-not $env:HERESCRIBE_NO_OPEN) { & explorer.exe (Join-Path $Program 'start.cmd') }
+if (-not $env:HERESCRIBE_NO_OPEN) { & explorer.exe (Join-Path $Program 'scripts\start.cmd') }
 exit 0

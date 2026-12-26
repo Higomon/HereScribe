@@ -28,7 +28,7 @@ Windows では、下の「Windows への導入」に進みます。
 
 ## Windows への導入（試験版）
 
-NVIDIA の GPU（メモリ 8 GB 以上）がある PC だけが対象です。手順と違いは [WINDOWS.md](WINDOWS.md) にあります。
+NVIDIA の GPU（メモリ 8 GB 以上）がある PC だけが対象です。手順と違いは [docs/windows.md](docs/windows.md) にあります。
 
 1. PowerShell で次を、出力をファイルに残してバックグラウンドで動かす。始めに、使える PC かを調べます
 
@@ -48,7 +48,7 @@ NVIDIA の GPU（メモリ 8 GB 以上）がある PC だけが対象です。�
 導入が終わってからの作業です。Mac とスマホに Tailscale が入っていて、同じアカウントで使えることが前提です。入っていなければ、先に利用者に入れてもらいます（<https://tailscale.com/download>）。次のコマンドを実行してください。
 
 ```bash
-"$HOME/Library/Application Support/HereScribe/program/connect-device.sh"
+"$HOME/Library/Application Support/HereScribe/program/scripts/connect-device.sh"
 ```
 
 1 回で 1 段進み、JSON を 1 行出します。
@@ -64,8 +64,8 @@ NVIDIA の GPU（メモリ 8 GB 以上）がある PC だけが対象です。�
 導入が終わったら、自分に登録するかを利用者に聞き、よければ実行します。使えるのは、次に開いた会話からです。
 
 ```bash
-claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/mcp.sh"   # Claude Code
-codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/program/mcp.sh"                 # Codex
+claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"   # Claude Code
+codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"                 # Codex
 ```
 
 ## 終わったら利用者に伝えること

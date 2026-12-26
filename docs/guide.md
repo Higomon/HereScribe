@@ -17,7 +17,8 @@
 
 | したいこと | 候補 |
 |---|---|
-| 会議中に、その場で文字を見たい | [Meetily](https://github.com/Zackriya-Solutions/meetily) |
+| 話した言葉を、どのアプリにもその場で入力したい（音声入力） | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** |
+| 会議中に、その場で文字を見たい | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)**、[Meetily](https://github.com/Zackriya-Solutions/meetily) |
 | Linux や、NVIDIA の GPU がない Windows で使いたい | [Vibe](https://github.com/thewh1teagle/vibe) |
 | 家族や職場の複数人で使い、共有したい | [Speakr](https://github.com/murtaza-nasir/speakr) |
 | 日本語と英語以外の録音を文字にしたい | [TranscriptionSuite](https://github.com/homelab-00/TranscriptionSuite) |
@@ -38,7 +39,7 @@ Mac の中で処理しても、それだけで守秘義務や法令、職場の�
 ## 必要なもの
 
 - Apple シリコンの Mac、**メモリ 16 GB 以上**、macOS 14 以降
-- または、NVIDIA の GPU（GPU メモリ 8 GB 以上）がある Windows PC（試験版）。導入と違いは [WINDOWS.md](../WINDOWS.md) にあります。以下は Mac の説明です
+- または、NVIDIA の GPU（GPU メモリ 8 GB 以上）がある Windows PC（試験版）。導入と違いは [windows.md](windows.md) にあります。以下は Mac の説明です
 - できることは、Mac のメモリで変わります。`install.sh` が取り寄せの前に調べて表示し、合う AI を選びます。「設定」の「校正・文書のAI」でも確かめられます
 
   | Mac のメモリ | 文字起こし | AI による校正と文書作成 | 1 件の長さの目安 |
@@ -59,7 +60,7 @@ Mac の中で処理しても、それだけで守秘義務や法令、職場の�
 
 デスクトップの「HereScribe」をダブルクリックすると、ブラウザで画面が出ます。アイコンを消しても、録音と文字起こしは消えません。Spotlight で「HereScribe」と検索すれば開け、「設定」の「デスクトップのアイコン」で置き直せます。デスクトップを iCloud などで同期していると、ほかの Mac にも現れることがありますが、そちらでは開けません。録音をドロップして「文字起こしを開始」を押してください。窓を出さずに裏で動くので、ブラウザを閉じても処理は続きます。終えるときは「設定」のいちばん下の「HereScribeを終了」を押します。
 
-画面を閉じてしまったときは、もう一度「HereScribe」を開きます。URL を直接入力しても使えません（[SECURITY.md](../SECURITY.md)）。
+画面を閉じてしまったときは、もう一度「HereScribe」を開きます。URL を直接入力しても使えません（[SECURITY.md](SECURITY.md)）。
 
 ### 話者が 1 人にまとまったとき、多すぎるとき
 
@@ -104,7 +105,7 @@ Mac の中で処理しても、それだけで守秘義務や法令、職場の�
 | TranscriptionSuite 1.3.10（Whisper large-v3） | 5.1%（4.0〜6.2） | 5.9%（4.8〜7.1） |
 | mojiroku（標準） | 5.0%（4.0〜6.1） | 5.8%（4.7〜6.9） |
 
-最初の表の朗読は公開データ（FLEURS）の各 200 文で、誰でも測り直せます。会議は、人が全編を確認していない原稿との食い違いなので、参考値です。**会議では、朗読よりずっと誤りが増えます。** ほかの AI との比較、測り方、限界は [evaluation/RESULTS.md](../evaluation/RESULTS.md) にあります。
+最初の表の朗読は公開データ（FLEURS）の各 200 文で、誰でも測り直せます。会議は、人が全編を確認していない原稿との食い違いなので、参考値です。**会議では、朗読よりずっと誤りが増えます。** ほかの AI との比較、測り方、限界は [accuracy.md](accuracy.md) にあります。
 
 ## 実際の録音での注意
 
@@ -139,7 +140,7 @@ Mac とスマホに Tailscale が入っていて、同じアカウントで使�
 - つないだ端末は、Mac の「スマホ・PC」に、名前と最後に使った時刻付きで並びます。1 台ずつ解除できます
 - スマホをなくしたときは、「設定」の「スマホ・PC」で解除します。どれか分からなければ「すべて解除してオフ」を押します
 
-URL は `http://（Mac の Tailscale での名前）/` です。打つときは `http://` から打ちます（名前だけだと、ブラウザが検索します）。ブラウザに「安全ではありません」と出ることがありますが、証明書を使っていないという意味で、通信は Tailscale が暗号化しています。証明書を使わないのは、名前が公開の記録に残り、消せないためです。**スマホの Tailscale はオンのまま使ってください。** 仕組みと注意は [SECURITY.md](../SECURITY.md) にあります。
+URL は `http://（Mac の Tailscale での名前）/` です。打つときは `http://` から打ちます（名前だけだと、ブラウザが検索します）。ブラウザに「安全ではありません」と出ることがありますが、証明書を使っていないという意味で、通信は Tailscale が暗号化しています。証明書を使わないのは、名前が公開の記録に残り、消せないためです。**スマホの Tailscale はオンのまま使ってください。** 仕組みと注意は [SECURITY.md](SECURITY.md) にあります。
 
 結果は AI によるものです。人名・数字・決定事項は録音で確かめてください。
 
@@ -173,8 +174,8 @@ URL は `http://（Mac の Tailscale での名前）/` です。打つときは 
 登録しておくと、「この録音を文字起こしして、議事録も作って」と頼むだけで、人の操作なしに最後まで進みます。HereScribeが動いていなければ、自動で起動します。使っているほうを 1 回だけ実行してください。
 
 ```bash
-claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/mcp.sh"   # Claude Code
-codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/program/mcp.sh"                 # Codex
+claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"   # Claude Code
+codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"                 # Codex
 ```
 
 | 道具 | できること |
@@ -212,7 +213,7 @@ MCP には、音声や本文を渡す道具がありません。ただし、エ�
 
 ## 設定と保存先
 
-設定は `~/Library/Application Support/HereScribe/config.toml` です。各行の説明は [config.example.toml](../config.example.toml) にあります。録音、結果、モデル、Python も同じフォルダに入ります。Ollama だけは別です。
+設定は `~/Library/Application Support/HereScribe/config.toml` です。各行の説明は [config.example.toml](../app/config.example.toml) にあります。録音、結果、モデル、Python も同じフォルダに入ります。Ollama だけは別です。
 
 音声、文字起こし、文書は、自分で削除するまで残ります。「設定」の「自動削除」で、「30日で消す」などを音声とノートそれぞれに選べます。音声には容量の上限も決められ、上限の 80% など、決めた割合を超えると古い順に消します（文字起こし前の音声は消しません）。使っている容量もそこに出ます。変えるとすぐに消えるものがあるときは、数を見せて確かめます。
 

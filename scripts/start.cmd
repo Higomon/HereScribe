@@ -9,8 +9,8 @@ if not exist "%HOME_DIR%\venv\Scripts\pythonw.exe" (
   exit /b 1
 )
 if not "%~1"=="" goto here
-start "" "%HOME_DIR%\venv\Scripts\pythonw.exe" -X utf8 -IB "%~dp0app\server.py" --background
+start "" "%HOME_DIR%\venv\Scripts\pythonw.exe" -X utf8 -IB "%~dp0..\app\server.py" --background
 exit /b 0
 :here
 chcp 65001 >nul
-"%HOME_DIR%\venv\Scripts\python.exe" -X utf8 -IB "%~dp0app\server.py" %*
+"%HOME_DIR%\venv\Scripts\python.exe" -X utf8 -IB "%~dp0..\app\server.py" %*

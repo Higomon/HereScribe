@@ -224,8 +224,8 @@ Apple M5 Max（メモリ 64 GB）と、一部は M3 Ultra（256 GB）。どち�
 
 ```bash
 V=~/Library/Application\ Support/HereScribe/venv/bin/python
-"$V" evaluation/fleurs.py ja FLEURSのフォルダ 100 0 gemma4:31b-nvfp4     # 1 組目
-"$V" evaluation/fleurs.py ja FLEURSのフォルダ 100 100 gemma4:31b-nvfp4   # 2 組目
+"$V" tools/fleurs.py ja FLEURSのフォルダ 100 0 gemma4:31b-nvfp4     # 1 組目
+"$V" tools/fleurs.py ja FLEURSのフォルダ 100 100 gemma4:31b-nvfp4   # 2 組目
 ```
 
-手元の録音と正解の原稿があれば、`evaluation/score.py` で採点できます。本文は表示しません。文字は、記号・空白・全角半角の違いを除いて比べます。漢字とかなの書き分けの違いは、誤りに数えます。
+手元の録音と正解の原稿があれば、`tools/score.py` で採点できます。本文は表示しません。文字は、記号・空白・全角半角の違いを除いて比べます。漢字とかなの書き分けの違いは、誤りに数えます。

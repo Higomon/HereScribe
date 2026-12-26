@@ -25,7 +25,7 @@ main() {
   if [ -d "$home/program" ]; then mv "$home/program" "$home/program.old"; fi
   mv "$home/program.new" "$home/program"
   rm -rf "$home/program.old"
-  "$home/program/install.sh" --with-ollama </dev/null
+  "$home/program/scripts/install.sh" --with-ollama </dev/null
   [ -n "${HERESCRIBE_NO_OPEN:-}" ] || open "$HOME/Applications/HereScribe.app"
 }
 

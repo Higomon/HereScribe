@@ -17,7 +17,8 @@ Other apps can also transcribe on your own computer, and one of them will suit y
 
 | What you want | Try |
 |---|---|
-| See the text live during a meeting | [Meetily](https://github.com/Zackriya-Solutions/meetily) |
+| Dictate into any app as you speak | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** |
+| See the text live during a meeting | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)**, [Meetily](https://github.com/Zackriya-Solutions/meetily) |
 | Use Linux, or Windows without an NVIDIA GPU | [Vibe](https://github.com/thewh1teagle/vibe) |
 | Use it with several people and share notes | [Speakr](https://github.com/murtaza-nasir/speakr) |
 | Transcribe languages other than Japanese and English | [TranscriptionSuite](https://github.com/homelab-00/TranscriptionSuite) |
@@ -39,7 +40,7 @@ Processing on your own Mac does not by itself satisfy a duty of confidentiality,
 ## Requirements
 
 - A Mac with Apple silicon, **16 GB of memory or more**, running macOS 14 or later
-- Or a Windows PC with an NVIDIA GPU (8 GB of GPU memory or more). This is experimental. See [WINDOWS.md](../WINDOWS.md) (in Japanese). The rest of this page is about the Mac
+- Or a Windows PC with an NVIDIA GPU (8 GB of GPU memory or more). This is experimental. See [windows.md](windows.md) (in Japanese). The rest of this page is about the Mac
 - What you can do depends on the memory of your Mac. `install.sh` checks it before downloading anything and picks an AI model that fits. You can also see it in the app under **Settings** → **AI for text**
 
   | Memory | Transcription | AI correction and documents | Longest single recording |
@@ -60,7 +61,7 @@ Processing on your own Mac does not by itself satisfy a duty of confidentiality,
 
 Double-click 「HereScribe」 (HereScribe) on your desktop, and the app appears in your browser. Deleting the icon does not delete any recordings or transcripts: search for 「HereScribe」 in Spotlight to open the app, and turn on **Desktop icon** in Settings to put it back. If your desktop syncs through iCloud, the icon may also show up on your other Macs, but it will not work there. Use the gear (Settings) at the top right to switch the language. Drop in a recording and press **Start transcription**. The app runs in the background without a window, so processing continues even if you close the browser. To quit, choose **Quit HereScribe** at the bottom of Settings.
 
-If you close the browser page, open 「HereScribe」 again. Typing the URL directly does not work; [SECURITY.md](../SECURITY.md) (in Japanese) explains why.
+If you close the browser page, open 「HereScribe」 again. Typing the URL directly does not work; [SECURITY.md](SECURITY.md) (in Japanese) explains why.
 
 ### When several speakers are shown as one, or there are too many
 
@@ -105,7 +106,7 @@ We also compared other apps that run on a Mac, using the same read speech: 120 s
 | TranscriptionSuite 1.3.10 (Whisper large-v3) | 5.1% (4.0–6.2) | 5.9% (4.8–7.1) |
 | mojiroku (default) | 5.0% (4.0–6.1) | 5.8% (4.7–6.9) |
 
-In the first table, read speech is 200 sentences per language from the public FLEURS dataset, so anyone can repeat it. The meeting figures compare against a draft made by another AI and not fully checked by a person. **Expect far more errors in meetings than in read speech.** Other models, the method and the limits are in [evaluation/RESULTS.md](../evaluation/RESULTS.md) (in Japanese).
+In the first table, read speech is 200 sentences per language from the public FLEURS dataset, so anyone can repeat it. The meeting figures compare against a draft made by another AI and not fully checked by a person. **Expect far more errors in meetings than in read speech.** Other models, the method and the limits are in [docs/accuracy.md](accuracy.md) (in Japanese).
 
 ## What to expect from real recordings
 
@@ -158,8 +159,8 @@ Set this up in **Settings → Automation**, in order: source, transcription, doc
 Register it once, and you can say "Transcribe this recording and write the minutes" without touching the app. The app is started if it is not running.
 
 ```bash
-claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/mcp.sh"   # Claude Code
-codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/program/mcp.sh"                 # Codex
+claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"   # Claude Code
+codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"                 # Codex
 ```
 
 The tools are `transcribe`, `status`, `create_document` and `save`. Neither the audio nor the text is given to the agent: it only gets the progress and the paths of the saved files. It does see the recording's file name, and if you let it open the saved files, their contents are sent to an external AI. It cannot delete anything. `automation` and `configure_automation` read and change the automation settings.

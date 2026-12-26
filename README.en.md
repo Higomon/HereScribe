@@ -4,25 +4,53 @@
 
 **Private transcription for one.** From recording to meeting minutes, all on your own Mac or PC.
 
-![HereScribe showing a transcript with speakers](docs/en-note.png)
+HereScribe was inspired by [Rimo](https://rimo.app/), a paid transcription service in Japan. The goal is to do the same kind of work entirely on your own computer. This project is not connected with Rimo, and we have not compared their performance.
+
+**This is a beta (0.1.0).** Everything from transcription to documents works, but it needs more testing with long real meetings and on computers with less memory.
+
+![HereScribe showing a transcript with speakers](docs/images/en-note.png)
 
 ## Features
 
-- **Your audio and text stay with you.** No cloud AI. Made for work that must stay private, such as health care, law and counseling
-- **Send audio home safely from anywhere.** Your phone sends recordings to your Mac or PC at home or work over encrypted [Tailscale](https://tailscale.com/). All processing happens there
-- **Made for one person.** Just your own computer and your own phone. No sharing and no user accounts to manage
-- **Accurate.** An AI model compares up to three speech recognizers and corrects the text
-- **Speakers and synced playback.** See who said what, and listen again to any part
-- **Summaries, minutes and reports.** You can add your own formats
-- **Automatic import.** From AirDrop, voice recorders, or a folder you choose
-- **Free.** No sign-up and no monthly fee
-- **English and Japanese.** For both recordings and the screen
+- **Your audio and text stay with you.** Nothing is sent to a cloud AI. HereScribe is made for work that must stay private, such as health care, law and counseling.
+- **Send audio home safely from anywhere.** Your phone sends recordings to your Mac or PC at home or work over encrypted [Tailscale](https://tailscale.com/). All processing happens there.
+- **Accurate.** Up to three speech recognizers listen to the same audio. An AI model then compares their results and corrects the text.
+- **Fix only the parts that are wrong.** Add names and special terms to your glossary, choose the parts with mistakes, and transcribe just those parts again. **Every change is shown in color**, and you choose which ones to keep.
+- **Speakers and synced playback.** See who said what, and click any part to hear it again.
+- **Summaries, minutes and reports.** Use the built-in formats or write your own.
+- **Automatic import.** Connect a voice recorder, use AirDrop, or put files in a folder you choose.
+- **Email when it is done.** For recordings that were imported automatically, HereScribe can send you a message through Gmail, with a link to the note if you like. It never includes the audio or the text.
+- **Choose your own AI model.** Correction and documents use [Ollama](https://ollama.com/), and you can change the model in Settings.
+- **Made for one person.** It is just your own computer and your own devices. There is no sharing, and there are no user accounts to manage.
+- **Free.** No sign-up and no monthly fee.
+- **English and Japanese.** For both recordings and the screen.
 
-| Notes | Minutes |
+## Screens
+
+| Transcribe only the chosen parts again | Minutes |
 |---|---|
-| ![List of notes](docs/en-home.png) | ![Minutes](docs/en-minutes.png) |
+| ![Changes shown in color](docs/images/en-redo.png) | ![Minutes](docs/images/en-minutes.png) |
 
 The meeting in these pictures is made up.
+
+## How it works
+
+| Where you are | What you do | What happens next |
+|---|---|---|
+| **Away from home** | Choose a recording on your phone and send it | It goes to your Mac at home over Tailscale, is transcribed and corrected, and you read the result on your phone |
+| **With a voice recorder** | Plug it into your Mac | New recordings are imported and transcribed, minutes are written, and **you get an email** |
+| **With your iPhone nearby** | Send the recording with AirDrop | It is transcribed, minutes are written, and **you get an email** |
+| **At your Mac** | Drop an audio or video file on the page | It is transcribed and corrected, and you check it on the screen |
+
+Automatic documents and email are off until you turn them on in Settings, under Automation. You register a voice recorder once, the first time you connect it.
+
+What happens to each recording:
+
+```mermaid
+flowchart LR
+  A[Recording] --> B[Up to 3 speech recognizers] --> C[AI compares and corrects] --> D[Speakers] --> E[Note] --> F[Summary and minutes]
+  E --> G[Add terms to the glossary] --> H[Redo only the chosen parts] --> E
+```
 
 ## Install
 
@@ -57,7 +85,7 @@ The warning appears because this app is not registered with Apple's paid develop
 2. If a blue warning appears, click "More info", then "Run anyway"
 3. Click "Install". HereScribe opens when it is done
 
-The warning appears because the file has no paid signature. More in [WINDOWS.md](WINDOWS.md) (Japanese).
+The warning appears because the file has no paid signature. More in [docs/windows.md](docs/windows.md) (Japanese).
 
 ### Let an AI agent do it
 
@@ -78,6 +106,31 @@ When a new version is out, a message appears at the top of the screen. Just clic
 - "Recommended" was tested. "Minimum" is an estimate and was not tested on a real machine
 - With less memory, a smaller AI model is used and there are more errors
 
+## Models
+
+Every model runs on your own computer.
+
+| Job | Default | Can you change it? |
+|---|---|---|
+| Speech recognition 1 | Whisper large-v3 | No |
+| Speech recognition 2 | Qwen3-ASR 1.7B | No |
+| Speech recognition 3 (Japanese only) | Parakeet TDT-CTC 0.6B ja | No |
+| Telling speakers apart | pyannote segmentation 3.0 and 3D-Speaker CAM++ | No |
+| **Correction, summaries and minutes** | **Gemma 4 in Ollama** (see below) | **Yes** |
+
+The installer picks a Gemma 4 model that fits your computer:
+
+| Memory | Model | Size |
+|---|---|---|
+| Mac with 34 GB or more | `gemma4:31b-nvfp4` | About 20 GB |
+| Mac with 16 to 33 GB | `gemma4:e4b-nvfp4` | About 10 GB |
+| Windows GPU with 12 GB or more | `gemma4:12b` | About 8 GB |
+| Windows GPU with 8 GB | `gemma4:e4b` | About 7 GB |
+
+To use another model, open Settings and choose the AI for text. Models on the list download by themselves when you select them, and you can add any other local Ollama model by name. You can also pick a different model for a single recording or document. Ollama's cloud models are blocked, because they would send your text outside.
+
+Error rates and speed for each model are in [docs/accuracy.md](docs/accuracy.md) (Japanese).
+
 ## Measured performance
 
 | Tested on | Time for 1 hour of audio | Error rate (Japanese) | Error rate (English) |
@@ -91,7 +144,7 @@ When a new version is out, a message appears at the top of the screen. Just clic
 - **Real meetings have more errors.** For reference, two Japanese meetings had 19% and 33%
 - Whisper large-v3 alone on the same audio: 5.1% in Japanese and 5.9% in English
 
-Methods and limits: [evaluation/RESULTS.md](evaluation/RESULTS.md) (Japanese).
+Methods and limits: [docs/accuracy.md](docs/accuracy.md) (Japanese).
 
 ## Use it away from home
 
@@ -109,10 +162,22 @@ Methods and limits: [evaluation/RESULTS.md](evaluation/RESULTS.md) (Japanese).
 - **Confidential work.** Check that recording and this app fit your workplace rules, and that people agree
 - **When it uses the network.** Installing, checking for updates, getting AI models, connecting your phone, and email notices if you turn them on
 
+## When another app fits better
+
+| What you want | Try |
+|---|---|
+| Dictate into any app as you speak | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** |
+| See the text live during a meeting | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [Meetily](https://github.com/Zackriya-Solutions/meetily) |
+| Use Linux, or Windows without an NVIDIA GPU | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [Vibe](https://github.com/thewh1teagle/vibe) |
+| Work with several people and share notes | [Speakr](https://github.com/murtaza-nasir/speakr) |
+| Transcribe other languages | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [TranscriptionSuite](https://github.com/homelab-00/TranscriptionSuite) |
+
+Some of these can also use cloud AI, so check their settings before you use them for private recordings.
+
 ## More
 
 - [Guide: how to use it, settings, troubleshooting](docs/guide.en.md)
-- [Security](SECURITY.md) (Japanese)
+- [Security](docs/SECURITY.md) (Japanese)
 
 ## License
 

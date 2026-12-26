@@ -6,4 +6,4 @@ if not exist "%HOME_DIR%\venv\Scripts\python.exe" (
   echo Run install.ps1 first. 1>&2
   exit /b 1
 )
-"%HOME_DIR%\venv\Scripts\python.exe" -X utf8 -IB "%~dp0app\mcp.py"
+"%HOME_DIR%\venv\Scripts\python.exe" -X utf8 -IB "%~dp0..\app\connect.py"

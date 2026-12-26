@@ -25,11 +25,8 @@ sys.path.insert(0, str(ROOT / "app"))
 import signature
 
 SECRET = Path(os.environ.get("HERESCRIBE_KEY") or Path.home() / ".config/herescribe-release/signing.key")
-FILES = (
-    "AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE", "README.md", "README.en.md", "SECURITY.md", "WINDOWS.md",
-    "config.example.toml", "connect-device.cmd", "connect-device.sh", "install.ps1", "install.sh",
-    "mcp.cmd", "mcp.sh", "pyproject.toml", "start.cmd", "start.command", "uv.lock",
-)
+FILES = ("AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE", "README.md", "README.en.md", "pyproject.toml", "uv.lock")
+FOLDERS = ("app", "docs", "scripts")
 
 
 def make_key():
@@ -52,9 +49,14 @@ def version():
 
 def pack(path):
     """同じ中身なら、いつ作っても同じ zip になるようにする。"""
-    app = sorted(p for p in (ROOT / "app").rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.name != ".DS_Store")
+    inside = sorted(
+        p
+        for folder in FOLDERS
+        for p in (ROOT / folder).rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts and p.name != ".DS_Store" and p.parent.name != "images"
+    )
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in [*(ROOT / name for name in FILES), *app]:
+        for p in [*(ROOT / name for name in FILES), *inside]:
             info = zipfile.ZipInfo(p.relative_to(ROOT).as_posix(), (2020, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = (0o100755 if p.suffix in (".sh", ".command") else 0o100644) << 16
