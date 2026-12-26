@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HereScribe</title>
+<link rel="stylesheet" href="./app.css"><link rel="icon" href="./icon.png"><link rel="apple-touch-icon" href="./icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HereScribe">
+<script src="./i18n.js" defer></script>
+<script src="./notes.js" defer></script>
+<script src="./redo.js" defer></script>
+<script src="./formats.js" defer></script>
+<script src="./app.js" defer></script>
+<svg class="icons" aria-hidden="true"><defs>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V5q0-1 1-1h6l3 3h7q1 0 1 1v3M2 19l3-8h17l-3 9H3Z"/></symbol>
+<symbol id="delete" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8Z" fill="currentColor"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M4 16v5h16v-5M12 3v12m-5-5 5 5 5-5"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="backArrow" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+<symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 6v12m8-12v12" stroke-width="4"/></symbol>
+<symbol id="pencil" viewBox="0 0 24 24"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+<symbol id="undo" viewBox="0 0 24 24"><path d="M4 10h10a6 6 0 0 1 0 12M9 5l-5 5 5 5"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="speakerOn" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12"/></symbol>
+<symbol id="speakerOff" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 10l5 5m0-5-5 5"/></symbol>
+<symbol id="gearIcon" viewBox="0 0 24 24"><path d="M12 15.200a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400ZM19.400 13.500l1.900 1.500-1.900 3.300-2.300-.9a7.500 7.500 0 0 1-2.500 1.500l-.4 2.400H9.800l-.4-2.400a7.500 7.500 0 0 1-2.500-1.500l-2.300.9L2.700 15l1.900-1.500a7.600 7.600 0 0 1 0-3L2.700 9l1.900-3.300 2.300.9a7.500 7.500 0 0 1 2.500-1.500l.4-2.400h4.400l.4 2.400a7.500 7.500 0 0 1 2.500 1.500l2.300-.9L21.300 9l-1.900 1.500a7.600 7.600 0 0 1 0 3Z"/></symbol>
+<symbol id="chipIcon" viewBox="0 0 24 24"><path d="M7 7h10v10H7ZM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4"/></symbol>
+<symbol id="bookIcon" viewBox="0 0 24 24"><path d="M12 6q-3-2-8-2v14q5 0 8 2 3-2 8-2V4q-5 0-8 2Zm0 0v14"/></symbol>
+<symbol id="screenIcon" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></symbol><symbol id="pageMenu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol><symbol id="share" viewBox="0 0 24 24"><path d="M12 15V3M8 6.500 12 2.500l4 4M8.500 10H6v11h12V10h-2.500"/></symbol><symbol id="addIcon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.500v7M8.500 12h7"/></symbol><symbol id="menuDots" viewBox="0 0 24 24"><path stroke-width="3" d="M12 5.500v.1M12 12v.1M12 18.500v.1"/></symbol><symbol id="pointDown" viewBox="0 0 24 24"><path d="M12 3v17M5 13l7 7 7-7"/></symbol><symbol id="phoneIcon" viewBox="0 0 24 24"><path d="M8 2.500h8q1.500 0 1.500 1.500v16q0 1.500-1.500 1.500H8q-1.500 0-1.500-1.500V4Q6.500 2.500 8 2.500ZM11 18.500h2"/></symbol>
+<symbol id="autoIcon" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 12a8 8 0 0 1-14 5l-2-2m0 5v-5h5"/></symbol>
+<symbol id="updateIcon" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-1.6 5.8M20 5v6h-6"/></symbol><symbol id="clockIcon" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4.500V12l3 2"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6ZM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></symbol>
+<symbol id="recorderIcon" viewBox="0 0 24 24"><path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0ZM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/></symbol>
+<symbol id="folderIcon" viewBox="0 0 24 24"><path d="M3 7q0-2 2-2h4l2 2.500h8q2 0 2 2V17q0 2-2 2H5q-2 0-2-2Z"/></symbol>
+<symbol id="docIcon" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6m-6 4h6"/></symbol>
+<symbol id="trayIcon" viewBox="0 0 24 24"><path d="M12 4v10m-4-4 4 4 4-4M4 15v5h16v-5"/></symbol>
+<symbol id="checkIcon" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+<symbol id="alertIcon" viewBox="0 0 24 24"><path d="M12 6v7m0 4.500v.1"/></symbol>
+<symbol id="peopleIcon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.300a6.500 6.500 0 0 1 3.500 5.700"/></symbol>
+<symbol id="plusIcon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="dots" viewBox="0 0 24 24"><path d="M5.500 12h.1M12 12h.1M18.500 12h.1"/></symbol>
+</defs></svg>
+<header><div class="wrap bar"><h1>HereScribe</h1><div class="privacy" id="speechPrivacy"><svg class="i"><use href="#lock"/></svg><b>このMacの中で処理</b><small>外部送信なし</small></div><button id="menuOpen" aria-haspopup="dialog" aria-label="設定" title="設定"><svg class="i"><use href="#gearIcon"/></svg></button><div class="loadLine"><b id="availability" role="status">受付状況を確認中</b><span id="counts"></span></div></div></header>
+<main class="wrap">
+<p id="connection" role="alert"></p>
+<div id="updateLine" hidden><b id="updateLineName" role="status"></b><button id="updateNow">更新</button><button id="updateSkip" aria-label="閉じる"><svg class="i"><use href="#close"/></svg></button><progress max="100" aria-label="更新の進み具合"></progress></div>
+<div id="llmLine" hidden><b id="llmLineName"></b><small id="llmLineLeft"></small><button id="llmLineOpen">詳しく</button><progress max="100" aria-label="AIのダウンロードの進み具合"></progress></div>
+<div id="speechRoute">
+<div id="drop">
+<div id="empty">
+<button id="choose" aria-describedby="capacity"><span id="dropTitle">音声・動画をドロップ、または選択</span><span id="tapTitle">音声・動画を選ぶ</span><small id="audioLimits">MP3・M4A・WAV・MKV・MP4・MOV など</small><svg class="i" aria-hidden="true"><use href="#plusIcon"/></svg></button>
+</div>
+<div id="selected" hidden>
+<div class="fileLine">
+<h3 id="filename" tabindex="-1"></h3><small id="fileSize"></small>
+<div class="fileOptions"><div id="fileEdit"><button id="clear" title="選択を取り消す" aria-label="選択を取り消す"><svg class="i"><use href="#close"/></svg></button></div>
+<button id="nextFile" hidden>次を選ぶ</button></div>
+</div>
+<p id="videoInfo" hidden>最初の音声だけを取り出し、受け取った動画はすぐに削除します。</p>
+<audio id="audio" preload="metadata" hidden></audio>
+<div id="previewPlayer">
+<button id="previewPlay" aria-label="再生" disabled><svg class="i"><use href="#go"/></svg></button>
+<time id="elapsed">0:00</time>
+<div class="timeline">
+<canvas id="wave" aria-hidden="true"></canvas>
+<input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="音声の再生位置" disabled>
+</div>
+<time id="duration">–:––</time>
+<button id="mute" aria-label="消音"><svg class="i"><use href="#speakerOn"/></svg></button>
+<select id="previewSpeed" aria-label="再生速度"><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+</div>
+<p id="previewError" role="status" hidden>このブラウザでは試聴できません。文字起こしは開始できます。</p>
+</div>
+<div id="options" hidden>
+<label class="option"><span>録音の言語</span>
+<select id="language" autocomplete="off"><option value="ja">日本語</option><option value="en">English</option></select></label>
+<label class="option"><span>話者数</span>
+<select id="cap" autocomplete="off"><option value="8" selected>自動（最大8人）</option></select></label>
+<label class="option"><span>まとめるAI</span>
+<select id="corrector" autocomplete="off" aria-describedby="correctorHint"><option value="">使わない（Whisperのみ）</option></select></label>
+<div id="attachment" class="option">
+<span>用語辞書</span>
+<div id="dictStatus" role="status">
+<label id="useSaved" hidden><input type="checkbox" id="useTerms" checked><b id="savedCount"></b></label>
+<b id="attachedName" hidden></b>
+</div>
+<button id="attachFile" title="テキスト形式の辞書（.txt）" aria-label="辞書を選ぶ"><span id="attachText"></span><svg class="i" aria-hidden="true"><use href="#chev"/></svg></button>
+<button id="editFile" hidden>確認・編集</button>
+<button id="detachFile" hidden>外す</button>
+</div>
+<small id="correctorHint" hidden></small>
+</div>
+<div id="run" hidden><button id="start" class="primary">文字起こしを開始</button>
+<div id="taskPane" hidden role="group" aria-label="文字起こしの進み具合">
+<div class="taskDetail">
+<div class="taskLine"><b id="taskState" role="status"></b><b id="taskPercent"></b></div>
+<progress id="taskBar" max="100" aria-label="文字起こしの進捗"></progress>
+<small id="taskETA"></small>
+</div>
+<div id="resultTools" hidden>
+<button id="resultCopy">全文コピー</button><button id="resultTxt">TXTで保存</button>
+</div>
+<button id="taskDelete" class="trash" hidden>削除</button><button id="taskAction" hidden></button>
+</div></div>
+</div>
+</div>
+<p id="capacity" hidden></p>
+<input type="file" id="pick" multiple hidden accept="audio/*,video/mp4,video/quicktime,video/x-matroska,video/webm,video/3gpp,.mp4,.mov,.mkv,.webm,.3gp,.wma,.caf,.txt">
+<input type="file" id="dictFile" hidden accept=".txt">
+<div id="notice" role="status" aria-live="polite" popover="manual"></div>
+<div class="listTitle"><h3>ノート一覧 <b id="total">0</b></h3>
+<label id="find" hidden><svg class="i"><use href="#search"/></svg><input type="search" id="filter" placeholder="ファイル名で検索" aria-label="ファイル名で検索"></label>
+<button id="importNote">ノートを取り込む</button>
+<input type="file" id="noteFile" accept=".voicenote" hidden></div>
+<p id="none">作成したノートがここに並びます。</p>
+<p id="nothing" hidden>該当するノートはありません。</p>
+<div id="list"></div>
+</main>
+<dialog id="menu" class="panel" aria-labelledby="menuTitle">
+<div class="fileHead"><h2 id="menuTitle" tabindex="-1">設定</h2><button id="menuClose" aria-label="閉じる"><svg class="i"><use href="#close"/></svg></button></div>
+<h3>取り込み</h3>
+<div class="group rows">
+<button id="remoteOpen" aria-haspopup="dialog"><svg class="i"><use href="#phoneIcon"/></svg><b>スマホ・PC</b><span id="nowRemote"></span><svg class="i go"><use href="#chev"/></svg></button>
+<button id="flowOpen" aria-haspopup="dialog"><svg class="i"><use href="#recorderIcon"/></svg><b>自動化</b><span id="nowFlow"></span><svg class="i go"><use href="#chev"/></svg></button>
+</div>
+<h3>文字起こし</h3>
+<div class="group rows">
+<button id="dictionary" aria-haspopup="dialog"><svg class="i"><use href="#bookIcon"/></svg><b>用語辞書</b><span id="nowDictionary"></span><svg class="i go"><use href="#chev"/></svg></button>
+<button id="llmOpen" aria-haspopup="dialog"><svg class="i"><use href="#chipIcon"/></svg><b>校正・文書のAI</b><span id="nowLlm"></span><svg class="i go"><use href="#chev"/></svg></button>
+</div>
+<h3>保存</h3>
+<div class="group rows">
+<button id="audioOpen" aria-haspopup="dialog"><svg class="i"><use href="#folderIcon"/></svg><b>音声の保存先</b><span id="nowAudio"></span><svg class="i go"><use href="#chev"/></svg></button>
+<button id="folderOpen" aria-haspopup="dialog"><svg class="i"><use href="#trayIcon"/></svg><b>自動書き出し</b><span id="nowFolder"></span><svg class="i go"><use href="#chev"/></svg></button>
+<button id="keepOpen" aria-haspopup="dialog"><svg class="i"><use href="#clockIcon"/></svg><b>自動削除</b><span id="nowKeep"></span><svg class="i go"><use href="#chev"/></svg></button>
+</div>
+<div id="iconGroup" class="group rows"><label class="switchRow" id="iconRow"><svg class="i"><use href="#screenIcon"/></svg><b>デスクトップのアイコン</b><input type="checkbox" role="switch" id="iconOn"></label>
+<button id="homeOpen" aria-haspopup="dialog" hidden><svg class="i"><use href="#phoneIcon"/></svg><b>ホーム画面に追加</b><span></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<div id="updateGroup" class="group rows"><button id="updateOpen" aria-haspopup="dialog"><svg class="i"><use href="#updateIcon"/></svg><b>アップデート</b><span id="nowUpdate"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<p id="iconProblem" class="foot" role="alert" hidden>デスクトップに書き込めません</p>
+<h3 class="last">表示言語</h3>
+<div id="languages" role="group" aria-label="表示言語"><button lang="ja">日本語</button><button lang="en">English</button></div>
+<div id="quitGroup" class="group rows"><button id="quit" class="trash">HereScribeを終了</button></div>
+</dialog>
+<dialog id="updatingBox" aria-labelledby="updatingTitle"><h2 id="updatingTitle" tabindex="-1" autofocus>更新中</h2><p>約1分で新しい画面が開く</p></dialog>
+<dialog id="updateBox" class="fileDialog panel" aria-labelledby="updateTitle">
+<div class="fileHead"><button id="updateClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="updateTitle" tabindex="-1" autofocus>アップデート</h2></div>
+<p id="updateProblem" class="foot error" role="alert"></p>
+<div class="group rows"><ul class="fates"><li><b>今の版</b><span id="updateHere"></span></li><li id="updateNewRow" hidden><b>新しい版</b><span id="updateNew"></span></li></ul>
+<label class="switchRow"><span>自動で確認</span><input type="checkbox" role="switch" id="updateAuto"></label></div>
+<div id="updateNotes" hidden><h3>変わったこと</h3><ul class="points"></ul></div>
+<button id="updateDo" class="primary wide"></button>
+<ul class="points"><li>ノート・録音・設定はそのまま</li><li>確認時に録音や文字起こしは送信しない</li></ul>
+</dialog>
+<dialog id="endBox" aria-labelledby="endTitle"><h2 id="endTitle" tabindex="-1" autofocus>終了しました</h2><p>開くときは、デスクトップの「HereScribe」</p></dialog>
+<dialog id="deleteBox" aria-labelledby="confirmTitle">
+<h2 id="confirmTitle">ノートを削除しますか？</h2>
+<strong id="target"></strong>
+<p id="explain"></p>
+<div class="controls"><button id="cancel">キャンセル</button><button id="yes" class="danger">削除</button></div>
+</dialog>
+<dialog id="allowBox" aria-labelledby="allowTitle">
+<h2 id="allowTitle" tabindex="-1" autofocus>この端末を許可しますか？</h2>
+<strong id="allowName"></strong>
+<b id="allowNumber" class="number"></b>
+<p id="allowHint">この番号を相手の画面に入力</p>
+<div class="controls"><button id="allowNo">許可しない</button><button id="allowYes" class="primary">許可</button></div>
+</dialog>
+<dialog id="joinBox" aria-labelledby="joinTitle">
+<h2 id="joinTitle" tabindex="-1" autofocus>HereScribeに登録</h2>
+<div id="joinWays">
+<p id="joinHint">Macに出ている4桁の番号を入力</p>
+<input id="joinNumber" class="number" inputmode="numeric" autocomplete="off" maxlength="4" aria-labelledby="joinHint">
+<p id="joinState" role="status"></p>
+<p>出ていなければ、MacでHereScribeを開く</p>
+<div class="scan"><p>または、登録済みのスマホで読み取り</p><img id="joinQr" alt="登録済みのスマホで読み取るQRコード"></div>
+</div>
+<p id="joinOver" role="status"></p>
+<button id="joinAgain" class="primary wide" hidden>やり直す</button>
+</dialog>
+<dialog id="flowBox" class="fileDialog panel" aria-labelledby="flowTitle">
+<div class="fileHead"><button id="flowClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="flowTitle" tabindex="-1" autofocus>自動化</h2></div>
+<p class="foot autoProblem" data-of="recorder" role="alert" hidden></p>
+<h3><i class="step">1</i><span>取り込み元</span></h3>
+<div class="group rows"><ul id="autoRecorders" aria-label="ボイスレコーダー"></ul><button id="recordedOpen" aria-haspopup="dialog" hidden><b>レコーダーの録音</b><span id="nowRecorded"></span><svg class="i go"><use href="#chev"/></svg></button>
+<label class="switchRow" id="eraseRow" hidden><span>終わったらレコーダーから削除</span><input type="checkbox" role="switch" id="autoErase"></label>
+<label class="switchRow" id="clockRow" hidden><span>レコーダーの時計合わせ</span><input type="checkbox" role="switch" id="autoClock"></label>
+<button id="inboxOpen" aria-haspopup="dialog"><b>届いた音声</b><span id="nowInbox"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<div id="flowNext">
+<h3><i class="step">2</i><span>文字起こし</span></h3>
+<div class="group"><label class="pickRow"><span>録音の言語</span><select class="autoLanguage"><option value="ja">日本語</option><option value="en">英語</option></select></label><label class="switchRow"><span>AIでタイトル</span><input type="checkbox" role="switch" id="autoTitles"></label></div>
+<p class="foot">例　2026-12-26 業務）展示会への出張</p>
+<h3><i class="step">3</i><span>文書の作成</span></h3>
+<div class="group rows"><button id="documentsOpen" aria-haspopup="dialog"><b>作る文書</b><span id="nowDocuments"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<h3><i class="step">4</i><span>完了の通知</span></h3>
+<div class="group rows"><button id="mailOpen" aria-haspopup="dialog"><b>メール</b><span id="nowMail"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+</div>
+</dialog>
+<dialog id="recordedBox" class="fileDialog panel" aria-labelledby="recordedTitle">
+<div class="fileHead"><button id="recordedClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="recordedTitle" tabindex="-1" autofocus>レコーダーの録音</h2></div>
+<div class="group rows"><ul id="recordedList" aria-label="レコーダーの録音"></ul><button id="recordedAll" hidden></button><button id="recordedMore" hidden></button></div>
+</dialog>
+<dialog id="inboxBox" class="fileDialog panel" aria-labelledby="inboxTitle">
+<div class="fileHead"><button id="inboxClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="inboxTitle" tabindex="-1" autofocus>届いた音声</h2></div>
+<p class="foot autoProblem" data-of="inbox" role="alert" hidden></p>
+<div class="group rows" role="radiogroup" aria-labelledby="inboxTitle"><label class="choice" id="byAirdrop" hidden><span>AirDrop<small>iPhoneなどから送った音声</small></span><input type="radio" name="inboxFrom" value="airdrop"></label><label class="choice"><span>決めたフォルダ<small>このMacの中で、自分で入れた音声</small></span><input type="radio" name="inboxFrom" value="inbox"></label><label class="choice"><span>オフ<small>自動では始めない</small></span><input type="radio" name="inboxFrom" value="clearInbox"></label></div>
+<div class="group rows" id="inboxFolder" hidden><button id="autoInboxChoose"><b>フォルダ</b><span id="autoInbox"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<p id="autoInboxPath" class="foot path" hidden></p>
+<ol id="inboxSteps" class="steps" hidden></ol>
+<p class="foot">スマホ・PCから送った音声は、いつも文字起こし</p>
+</dialog>
+<dialog id="documentsBox" class="fileDialog panel" aria-labelledby="documentsTitle">
+<div class="fileHead"><button id="documentsClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="documentsTitle" tabindex="-1" autofocus>作る文書</h2></div>
+<p class="foot lead">レコーダーとフォルダの録音から作成</p>
+<h3>自分の書式</h3>
+<div class="group rows" id="ownDocuments"><button id="addFormat"><svg class="i" aria-hidden="true"><use href="#plusIcon"/></svg><b>書式を追加</b></button></div>
+<h3>標準</h3>
+<div id="autoDocuments" class="group rows"></div>
+<p id="autoSplit" class="foot" hidden>「業務」「プライベート」「要確認」の3ファイルに分割。ほかの文書は業務の分だけで作成。誤りもあるため、渡す前に要確認</p>
+</dialog>
+<dialog id="formatEdit" class="fileDialog panel" aria-labelledby="formatEditTitle">
+<div class="fileHead"><button id="formatEditClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="formatEditTitle" tabindex="-1" autofocus></h2></div>
+<div class="group" id="formatFrom"><label class="pickRow"><span>もとにする書式</span><select id="formatBase"></select></label></div>
+<div class="group"><input id="customName" maxlength="40" autocomplete="off" aria-label="書式の名前" placeholder="書式の名前（例　試験結果報告）">
+<textarea placeholder="見出しの順番や、記載したい内容を入力" id="instruction" maxlength="2000" rows="9" aria-label="書式と内容"></textarea></div>
+<p id="formatNote" class="foot"></p>
+<p id="formatProblem" class="foot error" role="alert"></p>
+<button id="formatSave" class="primary wide">保存</button>
+<div class="group rows"><button id="restore">標準に戻す</button><button id="deleteFormat" class="trash">削除</button></div>
+</dialog>
+<dialog id="mailBox" class="fileDialog panel" aria-labelledby="mailTitle">
+<div class="fileHead"><button id="mailClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="mailTitle" tabindex="-1" autofocus>メール</h2></div>
+<p id="mailProblem" class="foot error" role="alert"></p>
+<div class="group rows"><label class="switchRow"><span>完了時に送信</span><input type="checkbox" role="switch" id="mailOn" aria-describedby="mailNeeds"></label></div>
+<button id="mailNeeds" class="needs" hidden></button>
+<h3>Gmail</h3>
+<div class="group fields">
+<label><span>アドレス</span><input id="mailAccount" type="email" autocomplete="off" spellcheck="false" placeholder="name@gmail.com"></label>
+<label><span>宛先</span><input id="mailTo" type="email" autocomplete="off" spellcheck="false"></label>
+</div>
+<h3>アプリ パスワード</h3>
+<div class="group fields">
+<ol id="mailSteps" class="points"><li><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Googleのページを開く</a></li><li>アプリ名を入力（例　HereScribe）して「作成」</li><li>出てきた16文字をコピーし、下に貼り付け</li></ol>
+<label><span>16文字</span><input id="mailPassword" type="password" autocomplete="new-password" aria-label="アプリ パスワード"></label>
+</div>
+<p class="foot">メール送信専用の鍵。いつものGmailのパスワードとは別</p>
+<p class="foot">作成できないときは、<a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">2段階認証をオン</a></p>
+<h3>文面</h3>
+<div class="group"><label class="pickRow"><span>テンプレート</span><select id="mailTemplate"></select></label></div>
+<div class="group fields"><label><span>件名</span><input id="mailSubject" maxlength="200" autocomplete="off"></label>
+<textarea id="mailText" rows="11" maxlength="4000" aria-label="本文"></textarea>
+<div id="mailFields" role="group" aria-label="差し込む項目"></div></div>
+<h3>届くメールの例</h3>
+<div id="mailPreview" class="group"><b></b><p></p></div>
+<p id="mailUnlinked" class="foot error" hidden>「スマホ・PC」がオフのため、リンクなし</p>
+<p id="mailNames" class="foot" hidden>題名・ファイル名・文書名も、Googleを通って届く</p>
+<p class="foot">送信は文面だけ。録音と本文は送信なし</p>
+<div class="group rows"><button id="mailTest">テスト送信</button><button id="mailForget" class="trash">アカウントを削除</button></div>
+</dialog>
+<dialog id="folderBox" class="fileDialog panel" aria-labelledby="folderTitle">
+<div class="fileHead"><button id="folderClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="folderTitle" tabindex="-1" autofocus>自動書き出し</h2></div>
+<p class="foot autoProblem" data-of="folder" role="alert" hidden></p>
+<div class="group rows"><label class="switchRow"><span>完成時に書き出し</span><input type="checkbox" role="switch" id="folderOn"></label><button id="autoChoose" hidden><b>フォルダ</b><span id="autoFolder"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<p id="autoFolderPath" class="foot path" hidden></p>
+<p id="autoSynced" class="foot" hidden>クラウドと同期するフォルダ。文字起こしの内容を外部に送信</p>
+<p id="folderHint" class="foot" hidden>完成後の修正は反映なし</p>
+</dialog>
+<dialog id="audioBox" class="fileDialog panel" aria-labelledby="audioTitle">
+<div class="fileHead"><button id="audioClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="audioTitle" tabindex="-1" autofocus>音声の保存先</h2></div>
+<p id="audioProblem" class="foot error" role="alert"></p>
+<div class="group rows"><label class="switchRow"><span>フォルダに保存</span><input type="checkbox" role="switch" id="audioOn"></label><button id="audioChoose" hidden><b>フォルダ</b><span id="audioFolder"></span><svg class="i go"><use href="#chev"/></svg></button><button id="audioShow" hidden>フォルダを開く</button></div>
+<p id="audioFolderPath" class="foot path" hidden></p>
+<p id="audioMoving" class="foot" role="status"></p>
+<p id="audioHint" class="foot" hidden>今はHereScribeの中に保存</p>
+<div id="audioRules" hidden><h3>文字起こしが終わると</h3>
+<div class="group rows"><ul class="fates"><li><b>スマホ・PCから送信</b><span>ここに保存</span></li><li class="macOnly"><b>AirDrop</b><span>ここに移動</span></li><li><b>レコーダー</b><span>ここにコピー</span></li><li><b>この画面・フォルダ</b><span>ここにコピー</span></li></ul></div>
+<p class="foot">ファイル名の例　2026-12-26_1600_定例会議.m4a</p></div>
+</dialog>
+<dialog id="llmBox" class="fileDialog panel" aria-labelledby="llmTitle">
+<div class="fileHead"><button id="llmClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="llmTitle" tabindex="-1" autofocus>校正・文書のAI</h2></div>
+<p id="llmProblem" class="foot" role="alert" hidden></p>
+<div id="llmProgress" class="group" hidden>
+<div class="taskLine"><b id="llmState" role="status"></b><b id="llmPercent"></b></div>
+<progress id="llmBar" max="100" aria-label="AIのダウンロードの進み具合"></progress>
+<small id="llmLeft"></small>
+<p>画面を閉じても継続。「HereScribe」を終了すると中断、次の起動で再開</p>
+<button id="llmCancel" class="trash">中止</button>
+</div>
+<div class="group"><ul id="llmList" aria-label="選べるAI"></ul></div>
+<p class="foot">文字起こしの校正と、文書の作成に使用</p>
+<p id="llmMachine" class="foot"></p>
+<div class="group rows"><button id="llmEditOpen" aria-haspopup="dialog"><b>候補を編集</b><span></span><svg class="i go"><use href="#chev"/></svg></button></div>
+</dialog>
+<dialog id="llmEditBox" class="fileDialog panel" aria-labelledby="llmEditTitle">
+<div class="fileHead"><button id="llmEditClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="llmEditTitle" tabindex="-1" autofocus>候補を編集</h2></div>
+<div class="group llmAdd"><input id="llmName" maxlength="160" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="モデルの名前" placeholder="例　gemma4:31b-nvfp4"><button id="llmAdd">追加</button></div>
+<p id="llmAddError" class="foot" role="alert" hidden></p>
+<p class="foot">Ollamaのモデル名（ollama.com で検索）</p>
+<div class="group"><ul id="llmCandidates" aria-label="未導入の候補"></ul></div>
+<div class="group rows"><button id="llmEdit">テキストで編集</button><button id="llmRestore" hidden>標準に戻す</button></div>
+</dialog>
+<dialog id="keepBox" class="fileDialog panel" aria-labelledby="keepTitle">
+<div class="fileHead"><button id="keepClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="keepTitle" tabindex="-1" autofocus>自動削除</h2></div>
+<h3>音声</h3>
+<div class="group" id="keepUse"><div class="taskLine"><span id="keepAudioUsed"></span><b id="keepPercentUsed"></b></div>
+<div id="keepMeter" role="img"><i></i><u></u></div>
+<small id="keepFree"></small></div>
+<div class="group picks"><label class="pickRow"><span>日数</span><select id="keepAudio"></select></label>
+<label class="pickRow"><span>容量の上限</span><select id="keepLimit"></select></label>
+<label class="pickRow" id="keepPercentRow"><span>削除の開始</span><select id="keepPercent"></select></label></div>
+<p id="keepRule" class="foot"></p>
+<h3>ノート</h3>
+<div class="group"><label class="pickRow"><span>日数</span><select id="keepResult"></select></label></div>
+<p class="foot">文字起こしと文書。最後に作った日から。音声も同時に削除</p>
+<p class="foot">元のファイルと書き出したファイルは対象外</p>
+<p id="keepUsed" class="foot" role="status"></p>
+</dialog>
+<dialog id="remoteBox" class="fileDialog panel" aria-labelledby="remoteTitle">
+<div class="fileHead"><button id="remoteClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="remoteTitle" tabindex="-1" autofocus>スマホ・PC</h2></div>
+<p id="remoteState" class="foot" role="status"></p>
+<div class="group"><img id="remoteQr" alt="スマホで読み取るQRコード" hidden></div>
+<div class="group"><ul id="remoteHelp" class="points" hidden><li>Tailscaleをオン（Macと同じアカウント）</li><li>スマホ：カメラで読み取り</li><li>PC：ブラウザで開く<b id="remoteAddress"></b><small>開かなければ</small><b id="remoteSpare"></b></li><li>Macに出る4桁の番号を入力</li><li>「安全ではありません」は正常（暗号化済み）</li></ul></div>
+<div class="group rows"><ul id="remoteList" aria-label="登録した端末" hidden></ul><button id="remoteKey" hidden>端末を追加</button></div>
+<p id="remoteAudio" class="foot" hidden></p>
+<button id="remotePage" class="primary wide" hidden></button>
+<div class="group rows"><button id="remoteOff" class="trash" hidden>オフにする</button></div>
+</dialog>
+<dialog id="homeBox" class="fileDialog panel" aria-labelledby="homeTitle">
+<div class="fileHead"><button id="homeClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="homeTitle" tabindex="-1" autofocus>ホーム画面に追加</h2></div>
+<p class="homeLead">次から、アイコンを押すだけで開く</p>
+<ol id="homeSteps" class="group"></ol>
+<p id="homeOther" class="foot" hidden>下に<svg class="i" role="img" aria-label="共有ボタン"><use href="#share"/></svg>があれば、それを最初に押す</p>
+<div id="homePoint" aria-hidden="true" hidden><svg class="i"><use href="#pointDown"/></svg></div>
+</dialog>
+<dialog id="importBox" class="fileDialog" aria-labelledby="importTitle">
+<h2 id="importTitle">ノートを取り込む</h2>
+<strong id="importName"></strong><p id="importInfo"></p><p id="importAudioInfo" hidden>音声はこのタブの中だけで再生します。</p>
+<p>新しいノートとして保存します。</p>
+<div class="controls"><button id="importCancel">キャンセル</button><button class="primary" id="importApply">取り込む</button></div>
+</dialog>
+<dialog id="saveBox" class="fileDialog" aria-labelledby="saveTitle">
+<div class="fileHead"><h2 id="saveTitle">この端末に保存</h2><button id="saveClose" aria-label="閉じる"><svg class="i"><use href="#close"/></svg></button></div>
+<button id="saveText" class="fileChoice"><span>テキスト（TXT）<small id="exportPage"></small></span><svg class="i"><use href="#save"/></svg></button>
+<button id="exportAudio" class="fileChoice"><span>音声付きノート<small id="audioChoice"></small></span><svg class="i"><use id="audioSaveIcon" href="#save"/></svg></button>
+<button id="exportNote" class="fileChoice"><span>ノートのみ<small>本文・話者・時刻・作成文書（音声なし）</small></span><svg class="i"><use href="#save"/></svg></button>
+<p id="saveHint" role="status"></p>
+<p id="saveError" role="alert"></p>
+</dialog>
+<dialog id="reader" aria-labelledby="readTitle">
+<div class="noteBar"><div class="wrap"><button id="back"><svg class="i"><use href="#backArrow"/></svg>ノート一覧</button>
+<div id="saved" role="status"></div><button id="retry" hidden>再試行</button>
+<div class="readerResults"><button id="copyText">コピー</button>
+<button id="saveMenu" aria-haspopup="dialog">保存</button></div>
+</div><p id="copyError" role="alert"></p></div>
+<article class="wrap">
+<h2 id="readTitle" tabindex="-1" autofocus><button id="renameNote" title="名前を変更"><span></span><svg class="i" aria-hidden="true"><use href="#pencil"/></svg></button><input id="noteName" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="ノートの名前" hidden></h2>
+<div id="noteMeta"></div>
+<div id="noteSource"></div>
+<div id="noteETA" class="eta" hidden></div>
+<div class="tabs">
+<div class="tabSet"><button id="textTab" aria-pressed="true">文字起こし</button>
+<div id="documentTabs"></div></div>
+<button id="makeMinutes" class="primary">文書を作る</button>
+</div>
+<div id="noteActs" role="group" aria-label="文字起こしの操作">
+<button id="redoOpen"><svg class="i" aria-hidden="true"><use href="#autoIcon"/></svg><span id="redoText">再文字起こし</span></button>
+<button id="voicesOpen" aria-haspopup="dialog" title="話者を分け直す"><svg class="i" aria-hidden="true"><use href="#peopleIcon"/></svg>話者分け</button>
+<button id="extract" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#bookIcon"/></svg>用語辞書</button>
+</div>
+<div id="listen">
+<audio id="reviewAudio" preload="metadata" hidden></audio>
+<p id="noteTools" hidden>クリックで編集／Enterで話者を分割／先頭でBackspaceなら上と結合</p>
+<button id="doubtNext" hidden></button>
+<p id="audioNote" role="status"></p>
+<button id="relink" hidden>手元の音声を選ぶ</button><input type="file" id="original" hidden>
+<div id="sections"></div>
+<p id="noteEnd"></p>
+<div id="redoBar" role="group" aria-label="再文字起こし" hidden>
+<div id="redoDict"><span>用語辞書</span>
+<select id="redoTerms" aria-label="再文字起こしに使う用語辞書"><option value="saved"></option><option value="none">使わない</option><option value="file">ファイルを選ぶ</option></select>
+<button id="redoEdit">編集</button><button id="redoPick" hidden>選ぶ</button><input type="file" id="redoFile" hidden accept=".txt"></div>
+<b id="redoCount" role="status"></b><button id="redoStop">停止</button><button id="redoCancel">キャンセル</button><button id="redoRun" class="primary">再文字起こし</button></div>
+<div id="dock" role="group" aria-label="再生" hidden><button id="dockPlay" aria-label="再生"><svg class="i"><use href="#go"/></svg></button><div class="voice"><div class="voiceLine"><span id="dockWho" class="who"><b></b></span><span><time id="dockNow">0:00</time><time id="dockTotal"></time></span></div>
+<div class="track"><div class="strip"><canvas id="voices" aria-hidden="true"></canvas><div id="dockRest"></div></div><input id="dockSeek" type="range" min="0" step="0.1" value="0" aria-label="音声の再生位置"><div id="dockTip" class="who" aria-hidden="true" hidden><b></b><time></time></div></div></div><select id="speed" aria-label="再生速度"><option value=".75">0.75×</option><option selected value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div></div>
+<div id="minutesPane" hidden><div id="minutesActions"><p id="minutesState"></p></div><details id="splitList" hidden><summary>仕分け一覧</summary><div id="splitText"></div></details><div id="minutesText"></div></div>
+</article></dialog>
+<dialog id="speakerBox" aria-labelledby="speakerTitle">
+<h2 id="speakerTitle">話者の変更</h2>
+<div id="speakerChoices"></div>
+<label>話者名<input id="speakerName" maxlength="32" autocomplete="off" placeholder="名前を入力"></label>
+<label id="allLabel"><input type="checkbox" id="allSpeakers">同じ話者の発言をすべて変更</label>
+<div class="controls"><button id="speakerCancel">キャンセル</button><button class="primary" id="speakerApply">変更</button></div>
+</dialog>
+<dialog id="redoBox" aria-labelledby="redoTitle">
+<h2 id="redoTitle" tabindex="-1" autofocus>再文字起こしの結果</h2>
+<p id="redoLegend"><del>元の文</del><ins>新しい文</ins><span id="redoWith"></span></p>
+<ul id="redoList"></ul>
+<p id="redoSame"></p>
+<div class="controls"><button id="redoDrop">元のまま</button><button id="redoUse" class="primary">採用する</button></div>
+</dialog>
+<dialog id="voicesBox" class="fileDialog" aria-labelledby="voicesTitle">
+<div class="fileHead"><h2 id="voicesTitle">話者を分け直す</h2><button id="voicesClose" aria-label="閉じる"><svg class="i"><use href="#close"/></svg></button></div>
+<p>話している人数を選ぶと、声を聞き直して話者を付け直します。1時間の録音で数分かかります。声が似ていると、間違うことがあります。</p>
+<div id="voicesCount" role="group" aria-label="話している人数"></div>
+<p>直した本文と、付けた名前は残ります。1か所ずつ直した話者は、付け直しになります。</p>
+<div class="controls"><button id="voicesRun" class="primary">分け直す</button></div>
+</dialog>
+<dialog id="formatBox" aria-labelledby="formatTitle">
+<h2 id="formatTitle">文書を作る</h2>
+<div id="kinds" class="group rows"></div>
+<p id="kindHint" class="foot"></p>
+<div class="group rows"><button id="formatOpen"><b>書式の内容</b><span></span><svg class="i go"><use href="#chev"/></svg></button><label class="pickRow"><span>AI</span><select id="model"></select></label></div>
+<p id="modelHelp" class="foot" hidden>Ollamaのモデルがありません。Macの「設定」の「校正・文書のAI」で入れると、文書を作れます。</p>
+<p id="reportInfo" class="foot" role="status"></p>
+<div class="controls"><button id="dismiss">キャンセル</button><button id="generate" class="primary">作る</button></div>
+<div id="reportRoute" class="privacy"><svg class="i"><use href="#lock"/></svg><b>このMacの中で処理</b></div>
+</dialog>
+<dialog id="glossary" class="panel" aria-labelledby="dictHeading">
+<div class="dictTop">
+<button id="closeDict" class="back" aria-label="辞書を閉じる"><svg class="i"><use href="#backArrow"/></svg></button><div><h2 id="dictHeading" tabindex="-1" autofocus>用語辞書</h2><p id="dictHint"></p></div>
+
+</div>
+<div class="dictContent">
+<section id="candidates" hidden>
+<div class="dictTools"><h3>本文からの候補</h3><button id="addAll">すべて追加</button></div>
+<div id="terms"></div></section>
+<div class="entry heading"><b>正しい表記</b><b>誤変換 <small>任意</small></b></div>
+<div id="entries"></div>
+<div class="dictTools"><button id="addTerm"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>用語を追加</button><small id="dictCount"></small></div>
+<p id="replaceHint" hidden>誤変換は左の表記に置き換え</p>
+</div>
+<p id="dictError" role="alert"></p>
+<div class="dictBottom">
+<button id="exportDict">TXTで保存</button>
+<button id="cancelDict">キャンセル</button>
+<button class="primary" id="saveDict">辞書を保存</button>
+</div>
+</dialog>
+</html>

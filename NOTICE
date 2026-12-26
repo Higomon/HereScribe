@@ -1,0 +1,46 @@
+HereScribe
+Copyright 2026 HereScribe contributors
+
+app/diarize.py の limit_voices は、OpenWhispr の diarizationPolicy.js を基にしています。
+
+  https://github.com/OpenWhispr/openwhispr
+
+  MIT License
+
+  Copyright (c) 2024 OpenWhispr Team
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+このリポジトリには ffmpeg を含みません。install.sh と install.ps1 が imageio-ffmpeg（BSD-2-Clause）の
+配布物として取り寄せる ffmpeg は GPL 版で、別のプログラムとして呼び出しています。
+
+  https://ffmpeg.org/legal.html
+
+このリポジトリにはモデルを含みません。install.sh と install.ps1 が配布元から取り寄せるモデルは、
+それぞれのライセンスに従います。
+
+  Whisper large-v3（OpenAI、MLX 版 mlx-community/whisper-large-v3-mlx）  MIT
+  Qwen3-ASR 1.7B（Qwen、MLX 版 mlx-community/Qwen3-ASR-1.7B-bf16）  Apache-2.0
+  Parakeet TDT-CTC 0.6B ja（NVIDIA、nvidia/parakeet-tdt_ctc-0.6b-ja を
+    MLX 用に変換した mlx-community/parakeet-tdt_ctc-0.6b-ja）  CC-BY-4.0
+    https://creativecommons.org/licenses/by/4.0/
+  pyannote segmentation-3.0（CNRS、sherpa-onnx の ONNX 版）  MIT
+  3D-Speaker CAM++（3D-Speaker、sherpa-onnx の ONNX 版）  Apache-2.0
+  Windows 版では、同じモデルの別の形式（Systran/faster-whisper-large-v3、Qwen/Qwen3-ASR-1.7B、
+    sherpa-onnx の Parakeet）を取り寄せます。ライセンスは上と同じです。

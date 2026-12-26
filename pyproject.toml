@@ -1,0 +1,37 @@
+[project]
+name = "herescribe"
+version = "1.0.0"
+requires-python = "==3.12.*"
+dependencies = [
+  "silero-vad==6.2.3",
+  "sherpa-onnx==2.0.4",
+  "onnxruntime==1.32.0",
+  "imageio-ffmpeg==0.8.2",
+  "segno==1.6.6",
+  # Apple シリコン
+  "mlx-audio==0.5.7; sys_platform == 'darwin'",
+  "mlx-whisper==0.4.3; sys_platform == 'darwin'",
+  # Windows と NVIDIA の GPU
+  "faster-whisper==1.2.1; sys_platform == 'win32'",
+  "qwen-asr==0.0.6; sys_platform == 'win32'",
+  "torch==2.14.1; sys_platform == 'win32'",
+  "torchaudio==2.11.0; sys_platform == 'win32'",
+]
+[tool.uv]
+package = false
+environments = [
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cuda", marker = "sys_platform == 'win32'" }
+torchaudio = { index = "pytorch-cuda", marker = "sys_platform == 'win32'" }
+
+[[tool.uv.index]]
+name = "pytorch-cuda"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.ruff]
+line-length = 100

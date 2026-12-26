@@ -1,0 +1,158 @@
+"""保存期間と、Mac に 1 つの用語辞書。"""
+
+import json
+import time
+import unittest
+
+from . import support
+import auto
+import config
+import dictionary
+import jobs
+
+DAY = 86400
+
+
+class Keep(unittest.TestCase):
+    def setUp(self):
+        support.isolate(self)
+
+    def note(self, age, **more):
+        _, made = jobs.register("a.wav", 1)
+        j = jobs.items[made["id"]]
+        folder = jobs.directory(j)
+        (folder / "source").write_bytes(b"x")
+        (folder / "result").write_text("x")
+        then = time.time() - age * DAY
+        jobs.update(j, state="done", created=then, finished=then, **more)
+        return j
+
+    def test_nothing_is_deleted_by_default(self):
+        self.assertEqual((config.DEFAULTS["audio_days"], config.DEFAULTS["result_days"]), (0, 0))
+        jobs.set_keep(0, 0)
+        j = self.note(5000)
+        jobs.tick()
+        self.assertIn(j["id"], jobs.items)
+        view = jobs.info(j)
+        self.assertTrue(view["hasAudio"])
+        self.assertIsNone(view["expires"])
+        self.assertNotIn("audioExpires", view)
+
+    def test_choice_is_counted_first_and_then_applied(self):
+        jobs.set_keep(0, 0)
+        old, middle, new = self.note(100), self.note(40), self.note(1)
+        self.assertEqual(jobs.set_keep(30, 90, trial=True), dict(notes=1, audio=1))
+        jobs.tick()
+        self.assertEqual(len(jobs.items), 3)
+        self.assertEqual(jobs.set_keep(30, 90), dict(notes=1, audio=1))
+        jobs.tick()
+        jobs.tick()
+        self.assertNotIn(old["id"], jobs.items)
+        self.assertFalse(jobs.info(middle)["hasAudio"])
+        self.assertTrue(jobs.info(new)["hasAudio"])
+
+    def test_oldest_audio_goes_first_when_space_runs_out(self):
+        jobs.set_keep(0, 0)
+        size = 300 * 10**6
+        notes = [self.note(age) for age in (1, 40, 20, 30)]
+        for j in notes:
+            with (jobs.directory(j) / "source").open("wb") as f:
+                f.truncate(size)  # 中身のない大きなファイル
+        waiting = self.note(99)
+        jobs.update(waiting, state="queued", finished=None, order=1)
+        support.start(self, jobs, start_job=lambda j, now: None)
+        # 1.2 GB あり、上限 1 GB の 80% まで減らす。古い 2 件が消える。
+        self.assertEqual(jobs.set_keep(0, 0, True, 1, 80), dict(notes=0, audio=2))
+        jobs.tick()
+        self.assertTrue(all(jobs.info(j)["hasAudio"] for j in notes))  # 数えるだけでは消えない
+        jobs.set_keep(0, 0, limit=1, percent=80)
+        jobs.tick()
+        self.assertEqual([jobs.info(j)["hasAudio"] for j in notes], [True, False, True, False])
+        self.assertTrue((jobs.directory(waiting) / "source").exists())  # 文字起こし前は、いちばん古くても残す
+        self.assertEqual(len(jobs.items), 5)  # ノートは消さない
+        jobs.set_keep(0, 0, limit=1, percent=100)
+        self.assertEqual(jobs.set_keep(0, 0, True), dict(notes=0, audio=0))
+        for bad in (dict(limit=-1), dict(limit=1.5), dict(percent=0), dict(percent=101)):
+            with self.assertRaises(ValueError):
+                jobs.set_keep(0, 0, **bad)
+
+    def test_choice_survives_restart(self):
+        jobs.set_keep(30, 0)
+        jobs.keep.update(audio=3, result=3)
+        jobs.load_keep()
+        self.assertEqual(jobs.keep, dict(audio=30, result=0, limit=0, percent=80))
+        jobs.KEEP.write_text("{broken")
+        jobs.load_keep()
+        self.assertEqual(jobs.keep, dict(audio=30, result=0, limit=0, percent=80))
+        for bad in ((-1, 0), (0, 9999), (True, 0), (None, 0), (1.5, 0)):
+            with self.assertRaises(ValueError):
+                jobs.set_keep(*bad)
+
+
+class Dictionary(unittest.TestCase):
+    def setUp(self):
+        support.isolate(self)
+
+    def save(self, rows):
+        return dictionary.save(rows, dictionary.view()["version"])
+
+    def test_two_screens_do_not_overwrite_each_other(self):
+        first = dictionary.view()["version"]
+        self.assertTrue(dictionary.save([["", "半導体"]], first))
+        self.assertIsNone(dictionary.save([["", "別"]], first))
+        self.assertEqual(dictionary.rows(), [["", "半導体"]])
+        for bad in (None, [["a"]], [["a", ""]], [["", "x"]] * 151):
+            with self.assertRaises(ValueError):
+                self.save(bad)
+
+    def test_terms_of_the_recording_come_first(self):
+        self.save([["誤", "正"], ["", "共通"]])
+        self.assertEqual(dictionary.merged([["誤", "別"]]), [["誤", "別"], ["", "共通"]])
+
+    def test_imported_recordings_use_it(self):
+        self.save([["議事六", "議事録"]])
+        source = jobs.STORE.parent / "test-dictionary-source.wav"
+        source.write_bytes(b"x")
+        self.addCleanup(source.unlink, missing_ok=True)
+        support.start(self, auto.ollama, default=lambda *a: None)
+        support.start(self, jobs, upload=lambda j, f, size: 200)
+        self.assertTrue(auto.take(source, 1))
+        j = next(iter(jobs.items.values()))
+        self.assertEqual((jobs.directory(j) / "terms").read_text(), "議事六 → 議事録")
+
+
+class Requests(unittest.TestCase):
+    def test_screen_and_agents(self):
+        import http.client
+        import server
+
+        support.isolate(self)
+        url = support.serve(self)
+        host = url.split("//")[1]
+        cookie = "local_transcribe_" + host.split(":")[1] + "=" + server.session
+
+        def call(method, path, body=None):
+            conn = http.client.HTTPConnection(host, timeout=5)
+            self.addCleanup(conn.close)
+            head = {"X-Voice": "1", "Origin": url, "Cookie": cookie}
+            conn.request(method, path, body and json.dumps(body), head)
+            r = conn.getresponse()
+            return r.status, json.loads(r.read())
+
+        status, now = call("GET", "/dictionary")
+        self.assertEqual((status, now["rows"]), (200, []))
+        body = dict(rows=[["", "半導体"]], version=now["version"])
+        self.assertEqual(call("PUT", "/dictionary", body)[0], 200)
+        self.assertEqual(call("PUT", "/dictionary", dict(body, rows=[]))[0], 409)
+        data = dict(name="a.wav", size=1, terms=[["", "追加"]], dictionary=True)
+        key = call("POST", "/jobs", data)[1]["id"]
+        self.assertEqual((jobs.STORE / key / "terms").read_text(), "追加\n半導体")
+        self.assertEqual(call("POST", "/keep", dict(audio=30, result=0))[0], 200)
+        status, now = call("GET", "/keep")
+        self.assertEqual((now["audio"], now["result"]), (30, 0))
+        self.assertGreater(now["bytes"], 0)
+        self.assertEqual(call("POST", "/keep", dict(audio="x", result=0))[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

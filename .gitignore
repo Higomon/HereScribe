@@ -1,0 +1,21 @@
+.DS_Store
+__pycache__/
+*.pyc
+.ruff_cache/
+.venv/
+venv/
+*.env
+*.key
+*.pem
+*.log
+*.sqlite3*
+models/
+# 録音・ノートは公開しない
+*.mp3
+*.m4a
+*.wav
+*.mp4
+*.mov
+*.voicenote
+config.toml
+.pytest_cache/

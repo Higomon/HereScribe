@@ -1,0 +1,28 @@
+# 設定。変えたい行の先頭の # を消して書き換え、start.command を開き直す。
+# 実際に使われるのは ~/Library/Application Support/HereScribe/config.toml
+# （Windows では %LOCALAPPDATA%\HereScribe\config.toml。場所は "D:/録音" のように / で書く）
+
+# 画面を開くポート。待ち受けるのは、この Mac の中（127.0.0.1）だけ。
+# port = 18750
+
+# 録音と結果を置くフォルダ。空なら設定と同じ場所。
+# Dropbox や iCloud Drive など、クラウドと同期するフォルダには置かない。
+# data_dir = "/Volumes/外付けSSD"
+
+# 認識用のモデルを置くフォルダ（約 10 GB）。変えたら install.sh をもう一度実行する。
+# models_dir = "/Volumes/外付けSSD"
+
+# 自動で削除するまでの日数。0 は、自分で削除するまで残す。画面の「自動削除」で選ぶと、そちらが優先される。
+# 音声は受付から、文字起こしと文書は作成から数える。
+# audio_days = 0
+# result_days = 0
+
+# 残しておく空き容量（GB）。録音は、これを除いた空きに入る大きさまで受け取る。
+# min_free_gb = 10
+
+# 校正に使う Ollama のモデル。"auto" は推奨モデルから選ぶ。"none" は既定で校正しない。
+# corrector = "auto"
+# ollama_port = 11434
+
+# AI に一度に渡す長さ。変えるとメモリの使用量が変わる。
+# num_ctx = 32768

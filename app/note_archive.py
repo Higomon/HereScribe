@@ -1,0 +1,207 @@
+"""Portable, text-only notes. The importer never accepts a job identity or file path."""
+
+import hashlib
+import json
+import re
+
+import audio_files
+import note_store
+import reports
+
+LIMIT = 16_000_000
+LAST_TIMESTAMP = audio_files.MAX_SECONDS + 1  # Rounded final cue
+FORMAT = "voice-note/1"
+
+
+def string(value, limit, *, empty=False):
+    if (
+        not isinstance(value, str)
+        or len(value) > limit
+        or "\0" in value
+        or (not empty and not value.strip())
+    ):
+        raise ValueError
+    value.encode("utf-8")  # Reject unpaired surrogates before writing metadata.
+    return value
+
+
+def pack(folder, view):
+    note = note_store.read(folder)
+    docs = {
+        key: dict(record, text=(folder / key).read_text())
+        for key, record in view["outputs"].items()
+        if reports.is_report(key)
+    }
+    parts = []
+    for p in note["parts"]:
+        row = dict(
+            start=p["start"],
+            end=p["end"],
+            original=p["original"],
+            speaker=p["initialSpeaker"],
+        )
+        if p.get("cues"):
+            row["cues"] = p["cues"]
+        if p["original"] != p["text"]:
+            row["edit"] = p["text"]
+        if p["initialSpeaker"] != p["speaker"]:
+            row["rename"] = p["speaker"]
+        parts.append(row)
+    data = dict(
+        format=FORMAT,
+        name=view["name"],
+        size=view["size"],
+        language=view.get("language", "ja"),
+        parts=parts,
+        footer=note["footer"],
+        documents=docs,
+    )
+    if view.get("audioFingerprint"):
+        data["audioFingerprint"] = view["audioFingerprint"]
+    if view.get("extractedFingerprint"):
+        data["extractedFingerprint"] = view["extractedFingerprint"]
+    return json.dumps(
+        data, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+    ).encode()
+
+
+def unpack(raw):
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except RecursionError as e:
+        raise ValueError from e
+    if not isinstance(data, dict) or data.get("format") != FORMAT:
+        raise ValueError
+    fingerprint = data.get("audioFingerprint")
+    if "audioFingerprint" in data and (
+        not isinstance(fingerprint, str)
+        or not re.fullmatch(r"sha256-4m-v1:[0-9a-f]{64}", fingerprint)
+    ):
+        raise ValueError
+    extracted = data.get("extractedFingerprint")
+    if "extractedFingerprint" in data and (
+        not fingerprint
+        or not isinstance(extracted, str)
+        or not re.fullmatch(r"sha256-4m-v1:[0-9a-f]{64}", extracted)
+    ):
+        raise ValueError
+    if data.get("language", "ja") not in ("ja", "en"):
+        raise ValueError
+    parts, docs = data.get("parts"), data.get("documents")
+    if (
+        not isinstance(parts, list)
+        or not 1 <= len(parts) <= 30000
+        or not isinstance(docs, dict)
+        or len(docs) > 128
+    ):
+        raise ValueError
+    original, changes, speakers = [], {}, {}
+    last = 0
+    for i, row in enumerate(parts):
+        if not isinstance(row, dict):
+            raise ValueError
+        a, b = row.get("start"), row.get("end")
+        if (
+            type(a) not in (float, int)
+            or not last <= a <= LAST_TIMESTAMP
+            or not (
+                b is None
+                and i == len(parts) - 1
+                or type(b) in (float, int)
+                and a <= b <= LAST_TIMESTAMP
+            )
+        ):
+            raise ValueError
+        last = a
+        name = string(row.get("speaker"), 256, empty=True)
+        if re.search(r"[\x00-\x1f]", name):
+            raise ValueError
+        original.append(
+            dict(
+                start=a,
+                end=b,
+                speaker=name,
+                original=string(row.get("original"), 200000, empty=True),
+            )
+        )
+        if "cues" in row:
+            cues = row["cues"]
+            length = len(original[-1]["original"])
+            if not isinstance(cues, list) or len(cues) > length:
+                raise ValueError
+            previous, onset = 0, a
+            for cue in cues:
+                if not isinstance(cue, list) or len(cue) != 3:
+                    raise ValueError
+                pos, left, right = cue
+                if (
+                    type(pos) is not int
+                    or not previous < pos <= length
+                    or type(left) not in (int, float)
+                    or type(right) not in (int, float)
+                    or not onset <= left < right <= (b if b is not None else LAST_TIMESTAMP)
+                ):
+                    raise ValueError
+                previous, onset = pos, left
+            if cues:
+                original[-1]["cues"] = cues
+        if "edit" in row:
+            changes[str(i)] = string(row["edit"], 20000, empty=True)
+        if "rename" in row:
+            speakers[str(i)] = string(row["rename"], 32)
+    documents = {}
+    for key, doc in docs.items():
+        if re.fullmatch("[a-z]{1,24}", key) and not reports.is_report(key):
+            # 以前の版だけにあった種類は、自分のテンプレートの文書として読む。
+            key = "custom-" + hashlib.sha256(key.encode()).hexdigest()[:16]
+        if not reports.is_report(key) or not isinstance(doc, dict):
+            raise ValueError
+        finished = doc.get("finished")
+        if (
+            type(finished) not in (float, int)
+            or not 0 < finished < 253402300800
+            or type(doc.get("stale")) is not bool
+        ):
+            raise ValueError
+        title = string(doc.get("name"), 40)
+        if re.search(r'[\x00-\x1f/\\:*?"<>|]', title):
+            raise ValueError
+        documents[key] = dict(
+            text=string(doc.get("text"), LIMIT),
+            name=title if reports.CUSTOM.fullmatch(key) else reports.title(key),
+            model=string(doc.get("model"), 160),
+            stale=doc["stale"],
+            finished=finished,
+        )
+    return dict(
+        name=string(data.get("name"), 255),
+        size=data.get("size"),
+        language=data.get("language", "ja"),
+        audioFingerprint=fingerprint,
+        extractedFingerprint=extracted,
+        parts=original,
+        footer=string(data.get("footer"), 200000, empty=True),
+        changes=changes,
+        speakers=speakers,
+        documents=documents,
+    )
+
+
+def restore(folder, data):
+    # note_store uses the structured parts when present. Keep the footer separate
+    # so that pasted timestamps in the transcript never change its boundaries.
+    (folder / "result").write_text(note_store.DIVIDER + data["footer"])
+    (folder / "speakers").write_text(json.dumps(data["parts"], ensure_ascii=False))
+    version = note_store.update(
+        folder, dict(version="0", changes=data["changes"], speakers=data["speakers"])
+    )
+    records = {}
+    for key, doc in data["documents"].items():
+        (folder / key).write_text(doc["text"])
+        records[key] = dict(
+            name=doc["name"],
+            model=doc["model"],
+            finished=doc["finished"],
+            version="prior" if doc["stale"] else version,
+        )
+    return version, records

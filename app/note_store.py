@@ -1,0 +1,272 @@
+"""One note per job. Original text and timing remain immutable."""
+
+from collections import Counter
+from difflib import SequenceMatcher
+from itertools import groupby
+from pathlib import Path
+import json
+import re
+import secrets
+
+import system
+
+STAMP = re.compile(r"^\[(\d+:\d\d:\d\d)\]\n", re.M)
+DIVIDER = "\n―――\n"
+LONGEST = 20000  # 1 区間の文字数
+PIECE = ("start", "end", "original", "text", "speaker")
+
+
+def seconds(label):
+    h, m, s = map(int, label.split(":"))
+    return h * 3600 + m * 60 + s
+
+
+def blocks(raw, exact):
+    body, _, footer = raw.partition(DIVIDER)
+    marks = list(STAMP.finditer(body))
+    length = re.search(r"[（(](\d+:\d\d:\d\d)[）)]", footer)
+    duration = seconds(length[1]) if length else None
+    parts = []
+    for i, m in enumerate(marks):
+        nxt = marks[i + 1] if i + 1 < len(marks) else None
+        start = seconds(m[1])
+        end = seconds(nxt[1]) if nxt else duration
+        if len(exact) == len(marks):
+            start, end = exact[i]
+        original = body[m.end() : nxt.start() if nxt else None].strip()
+        parts.append(dict(label=m[1], start=start, end=end, original=original))
+    if not parts:
+        parts.append(
+            dict(label="0:00:00", start=0, end=duration, original=body.strip())
+        )
+    return parts, footer
+
+
+def read(folder: Path):
+    timings = folder / "timings"
+    exact = json.loads(timings.read_text()) if timings.is_file() else []
+    parts, footer = blocks((folder / "result").read_text(), exact)
+    speakers = folder / "speakers"
+    if speakers.is_file():
+        parts = json.loads(speakers.read_text())
+        for part in parts:
+            t = int(part["start"])
+            part["label"] = f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}"
+    file = folder / "changes"
+    state = (
+        json.loads(file.read_text())
+        if file.is_file()
+        else {"version": "0", "changes": {}}
+    )
+    rows, taken = [], -1
+    for i, p in enumerate(parts):
+        if i <= taken:  # 上の区間に結合した
+            continue
+        key = str(i)
+        p["base"], p["initialSpeaker"] = i, p.get("speaker", "")
+        p["last"] = taken = max(i, state.get("last", {}).get(key, i))
+        pieces = state.get("pieces", {}).get(key)
+        if pieces:  # 画面で分けたり、結合したりした区間
+            rows += [dict(p, cues=q.get("cues"), joined=n > 0, **{k: q[k] for k in PIECE}) for n, q in enumerate(pieces)]
+            continue
+        p["speaker"] = state.get("speakers", {}).get(key, p["initialSpeaker"])
+        p["text"] = state["changes"].get(key, p["original"])
+        rows.append(p)
+    for p in rows:
+        t = int(p["start"])
+        if p.get("joined"):
+            p["label"] = f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}"
+    return dict(parts=rows, version=state["version"], footer=footer)
+
+
+def index(key, parts):
+    if not re.fullmatch(r"0|[1-9][0-9]{0,5}", str(key)) or int(key) >= len(parts):
+        raise ValueError
+    return int(key)
+
+
+def speaker_name(name):
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or len(name) > 32
+        or re.search(r"[\x00-\x1f：:]", name)
+    ):
+        raise ValueError
+    return name.strip()
+
+
+def past_space(text, at):
+    while at < len(text) and text[at].isspace():
+        at += 1
+    return at
+
+
+def split(part, at, speaker):
+    """本文の at 文字目で 2 つに分ける。時刻は認識の記録から決め、無ければ文字数で割る。"""
+    text, original = part["text"], part["original"]
+    if type(at) is not int or not text[:at].strip() or not text[at:].strip():
+        raise ValueError
+    at = past_space(text, at)
+    if text == original:
+        cut = at
+    else:  # 書き直した本文は、元の本文の対応する所を探す
+        cut = round(at / len(text) * len(original))
+        for tag, i, j, k, m in SequenceMatcher(None, original, text, autojunk=False).get_opcodes():
+            if k <= at < m or (k <= at and m == len(text)):
+                cut = i + (at - k if tag == "equal" else round((at - k) / max(m - k, 1) * (j - i)))
+                break
+    cut = past_space(original, min(max(cut, 0), len(original)))
+    start, end, cues = part["start"], part["end"], part.get("cues") or []
+    when = next((left for pos, left, _ in cues if pos > cut), None)
+    if when is None and end is not None:
+        when = start + (end - start) * at / len(text)
+    if when is None:
+        when = start
+    when = max(start, when if end is None else min(when, end))
+    head = [[p, a, min(b, when)] for p, a, b in cues if p <= cut and a < min(b, when)]
+    tail = [[p - cut, max(a, when), b] for p, a, b in cues if p > cut and max(a, when) < b]
+    return [
+        dict(part, end=when, original=original[:cut], text=text[:at], cues=head),
+        dict(part, start=when, original=original[cut:], text=text[at:], cues=tail, speaker=speaker, joined=True),
+    ]
+
+
+def glue(a, b):
+    """英語の文どうしは、間を空けてつなぐ。"""
+    apart = a and b and a[-1].isascii() and b[0].isascii() and not (a[-1].isspace() or b[0].isspace())
+    return a + " " + b if apart else a + b
+
+
+def join(parts, i):
+    """i 番目を、ひとつ上の区間につなげる。話者は上に合わせる。"""
+    a, b = parts[i - 1], parts[i]
+    original, text = glue(a["original"], b["original"]), glue(a["text"], b["text"])
+    if i < 1 or len(text) > LONGEST:
+        raise ValueError
+    shift = len(original) - len(b["original"])
+    first, second = a.get("cues") or [], b.get("cues") or []
+    if bool(first) != bool(second):  # 片方だけ文字ごとの時刻が無いときは、区間の時刻で補う
+        first, second = (
+            c or ([[len(p["original"]), p["start"], p["end"]]] if p["end"] is not None else [])
+            for c, p in ((first, a), (second, b))
+        )
+    cues = first + [[p + shift, x, y] for p, x, y in second]
+    parts[i - 1 : i + 1] = [dict(a, end=b["end"], original=original, text=text, cues=cues)]
+    if a["base"] != b["base"]:  # 元は別の区間。ひとまとまりとして保存する
+        for p in parts:
+            if p["base"] in (a["base"], b["base"]):
+                p.update(base=a["base"], last=b["last"], initialSpeaker=a["initialSpeaker"])
+
+
+def update(folder, payload):
+    if not isinstance(payload, dict) or not isinstance(payload.get("changes"), dict):
+        raise ValueError
+    note = read(folder)
+    if payload.get("version") != note["version"]:
+        return None
+    parts = note["parts"]
+    for key, text in payload["changes"].items():
+        if not isinstance(text, str) or len(text) > LONGEST or "\x00" in text:
+            raise ValueError
+        parts[index(key, parts)]["text"] = text
+    edits = payload.get("speakers", {})
+    if not isinstance(edits, dict):
+        raise ValueError
+    for key, name in edits.items():
+        parts[index(key, parts)]["speaker"] = speaker_name(name)
+    if "split" in payload:
+        where = payload["split"]
+        if not isinstance(where, dict):
+            raise ValueError
+        i = index(where.get("index"), parts)
+        parts[i : i + 1] = split(parts[i], where.get("at"), speaker_name(where.get("speaker")))
+    elif "join" in payload:
+        join(parts, index(payload["join"], parts))
+    return write(folder, parts)
+
+
+def write(folder, parts):
+    """元の本文からの違いだけを保存する。"""
+    changes, speakers, pieces, last = {}, {}, {}, {}
+    for base, group in groupby(parts, key=lambda p: p["base"]):
+        group, key = list(group), str(base)
+        end = group[0].get("last", base)
+        if end > base:
+            last[key] = end
+        if len(group) > 1 or end > base:
+            pieces[key] = [{k: p.get(k) for k in (*PIECE, "cues")} for p in group]
+            continue
+        if group[0]["text"] != group[0]["original"]:
+            changes[key] = group[0]["text"]
+        if group[0]["speaker"] != group[0]["initialSpeaker"]:
+            speakers[key] = group[0]["speaker"]
+    version = secrets.token_hex(12)
+    encoded = json.dumps(
+        dict(changes=changes, speakers=speakers, pieces=pieces, last=last, version=version), ensure_ascii=False
+    ).encode()
+    if len(encoded) > 8_000_000:
+        raise ValueError
+    temp = folder / "changes.tmp"
+    temp.write_bytes(encoded)
+    system.swap(temp, folder / "changes")
+    return version
+
+
+VAGUE = re.compile(r"／|^(?:|話者不明|Unknown speaker)$")
+NUMBERED = re.compile(r"(?:話者|Speaker )\d+")
+
+
+def relabel(folder, fresh):
+    """話者を判定し直した結果に入れ替える。直した本文と、付けてあった名前は引き継ぐ。"""
+    old = read(folder)["parts"]
+    shared = Counter()
+    for q in fresh:
+        name = old[q["from"]]["speaker"]
+        if not (VAGUE.search(q["speaker"]) or VAGUE.search(name) or NUMBERED.fullmatch(name)):
+            shared[q["speaker"], name] += q["end"] - q["start"]
+    names = {}
+    for (label, name), _ in shared.most_common():
+        if label not in names and name not in names.values():
+            names[label] = name
+    base, parts = [], []
+    for i, q in enumerate(fresh):
+        speaker = names.get(q["speaker"], q["speaker"])
+        row = {k: q[k] for k in ("start", "end", "original", "cues") if q.get(k) is not None or k == "end"}
+        base.append(dict(row, speaker=speaker))
+        parts.append(dict(row, base=i, speaker=speaker, initialSpeaker=speaker, text=q.get("text", q["original"])))
+    temp = folder / "speakers.tmp"
+    temp.write_text(json.dumps(base, ensure_ascii=False))
+    system.swap(temp, folder / "speakers")
+    return write(folder, parts)
+
+
+def text(note, footer=True):
+    body = "\n\n".join(
+        f"[{p['label']}]"
+        + (" " + p["speaker"] + "：" if p["speaker"] else "")
+        + "\n"
+        + p["text"]
+        for p in note["parts"]
+    )
+    return body + "\n" + DIVIDER + note["footer"] if footer else body
+
+
+def transcript(folder, footer=True):
+    return text(read(folder), footer)
+
+
+def write_new(folder, stem, text):
+    """新しいファイルに書く。同じ名前があれば番号を付け、上書きしない。"""
+    stem = re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", stem)
+    while len(stem.encode()) > 230:  # ファイル名の長さの上限に収める
+        stem = stem[:-1]
+    for n in range(1, 1000):
+        path = folder / (stem + (f" ({n})" if n > 1 else "") + ".txt")
+        try:
+            with path.open("x", encoding="utf-8") as f:
+                f.write(text)
+            return str(path)
+        except FileExistsError:
+            continue
+    raise OSError("同じ名前のファイルが多すぎます")

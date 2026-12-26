@@ -1,0 +1,1109 @@
+"""画面の動き。通信はすべて差し替える。Playwright と Chrome が必要。"""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from . import support
+import formats
+
+STATIC = support.ROOT / "app/static"
+URL = "http://127.0.0.1:18750/"
+SETTINGS = dict(audioDays=0, resultDays=0, dictionary="0", models=["m1:a", "m2:b"], defaultModel="m2:b")
+AUDIO = dict(name="test.wav", mimeType="audio/wav", buffer=b"test")
+
+
+def dictionary(text):
+    return dict(name="用語.txt", mimeType="text/plain", buffer=text.encode("utf-8-sig"))
+
+
+@unittest.skipUnless(support.sync_playwright, "Playwright と Chrome が必要")
+class Screen(unittest.TestCase):
+    def setUp(self):
+        tool = support.sync_playwright().start()
+        self.addCleanup(tool.stop)
+        browser = tool.chromium.launch(channel="chrome")
+        self.addCleanup(browser.close)
+        self.page = browser.new_page(locale="ja-JP", viewport={"width": 375, "height": 812})
+        self.page.set_default_timeout(3000)
+        self.errors = []
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.submitted = []
+        self.jobs = []
+        self.settings = dict(SETTINGS)
+        self.words, self.words_fail = [], 0
+        self.keep, self.gone, self.kept = dict(audio=0, result=0, bytes=3.4e9, limit=0, percent=80, audioBytes=0, free=5e11), dict(notes=0, audio=0), []
+        self.page.route("**/*", self.mock_service)
+        self.page.goto(URL)
+        self.page.wait_for_selector("#availability.free")
+
+    def mock_service(self, route):
+        req = route.request
+        path = urlsplit(req.url).path
+        if path in (
+            "/",
+            "/app.css",
+            "/app.js",
+            "/i18n.js",
+            "/notes.js",
+            "/formats.js",
+            "/redo.js",
+        ):
+            return route.fulfill(path=STATIC / (path[1:] or "index.html"))
+        if path == "/jobs" and req.method == "GET":
+            return route.fulfill(
+                json=dict(
+                    items=self.jobs,
+                    settings=self.settings,
+                    twice=getattr(self, "twice", []),
+                    update=getattr(self, "update", None),
+                    usage=dict(
+                        running=sum(j["state"] == "running" for j in self.jobs),
+                        waiting=0,
+                        longest=86400,
+                    ),
+                )
+            )
+        if path == "/jobs" and req.method == "POST":
+            self.submitted.append(req.post_data_json["terms"])
+            return route.fulfill(status=201, json={"id": "1" * 32})
+        if path == "/dictionary" and req.method == "PUT":
+            data = req.post_data_json
+            if self.words_fail or data["version"] != self.settings["dictionary"]:
+                return route.fulfill(status=self.words_fail or 409, json={})
+            self.words = data["rows"]
+            self.settings["dictionary"] += "1"
+        if path == "/dictionary":
+            return route.fulfill(json=dict(rows=self.words, version=self.settings["dictionary"]))
+        if path == "/formats":
+            return route.fulfill(json=formats.view())
+        if path == "/keep" and req.method == "POST":
+            data = req.post_data_json
+            if not data["trial"]:
+                self.kept.append((data["audio"], data["result"]))
+                self.keep.update({k: data[k] for k in ("audio", "result", "limit", "percent")})
+                self.settings.update(audioDays=data["audio"], resultDays=data["result"])
+            return route.fulfill(json=self.gone)
+        if path == "/keep":
+            return route.fulfill(json=self.keep)
+        return route.fulfill(json={})
+
+    def tearDown(self):
+        self.assertFalse(self.errors)
+
+    def submit(self, files):
+        self.page.locator("#pick").set_input_files(files)
+        with self.page.expect_request(lambda r: r.method == "PUT"):
+            self.page.click("#start")
+        return self.submitted[-1]
+
+    def test_video_and_audio_limits(self):
+        p = self.page
+        p.evaluate("showCapacity(500e9)")
+        p.evaluate("""() => {
+          const f=new File(["a"],"clip.MOV");
+          Object.defineProperty(f,"size",{value:100e9});
+          choose([f]);
+        }""")
+        self.assertTrue(p.is_visible("#videoInfo"))
+        p.evaluate("showCapacity(99e9);updateStart()")
+        self.assertTrue(p.is_disabled("#start"))
+        self.assertIn("99 GB", p.inner_text("#capacity"))
+
+    def test_several_recordings_at_once(self):
+        p, made = self.page, []
+        p.on("request", lambda r: made.append(r) if r.method == "POST" and r.url.endswith("/jobs") else None)
+        p.set_input_files("#pick", [dict(AUDIO, name=f"{n}.wav") for n in "abc"])
+        self.assertEqual(p.inner_text("#filename"), "3件の録音")
+        self.assertTrue(p.is_hidden("#previewPlayer"))
+        p.click("#start")
+        p.wait_for_function("document.querySelector('#notice').textContent.includes('3件を受け付けました')")
+        self.assertEqual([r.post_data_json["name"] for r in made], ["a.wav", "b.wav", "c.wav"])
+        self.assertEqual(len(self.submitted), 3)
+        self.assertTrue(p.is_visible("#choose"))
+        p.set_input_files("#pick", [AUDIO, dict(name="x.pdf", mimeType="application/pdf", buffer=b"x")])
+        self.assertIn("x.pdf", p.inner_text("#notice"))
+        p.set_input_files("#pick", AUDIO)
+        self.assertEqual(p.inner_text("#filename"), "test.wav")
+        p.wait_for_selector("#previewError")  # 中身のない見本なので、試聴はできない
+        p.set_input_files("#pick", [dict(AUDIO, name=f"{n}.wav") for n in "ab"])
+        self.assertTrue(p.is_hidden("#previewError"))
+
+    def test_speaker_cap_follows_selection_and_resets(self):
+        p = self.page
+        self.assertEqual(
+            p.locator("#cap option:checked").inner_text(), "自動（最大8人）"
+        )
+        self.assertEqual(p.locator("#cap option").count(), 8)
+        self.assertTrue(p.is_hidden("#options"))
+        p.locator("#pick").set_input_files(AUDIO)
+        self.assertEqual(p.inner_text("#start"), "文字起こしを開始")
+        self.assertTrue(p.is_visible("#cap"))
+        p.select_option("#cap", "3")
+        with p.expect_request(
+            lambda r: r.method == "POST" and r.url.endswith("/jobs")
+        ) as post:
+            self.submit(AUDIO)
+        self.assertEqual(post.value.post_data_json["maxSpeakers"], 3)
+        self.assertEqual(post.value.post_data_json["corrector"], "m2:b")
+        self.assertEqual(p.input_value("#cap"), "3")
+        p.locator("#pick").set_input_files(AUDIO)
+        self.assertEqual(p.input_value("#cap"), "8")
+
+    def test_start_preserves_preview_until_next_file(self):
+        p = self.page
+        import io
+        import wave
+
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", ""))
+            wav.writeframes(bytes(32000))
+        p.locator("#pick").set_input_files({**AUDIO, "buffer": buffer.getvalue()})
+        p.wait_for_selector(".hasWave")
+
+        def position():
+            return [
+                p.locator(selector).bounding_box()["y"]
+                for selector in ("#filename", "#previewPlayer", "#run", ".listTitle")
+            ]
+
+        before = position()
+        self.jobs.append(
+            dict(
+                id="1" * 32,
+                name=AUDIO["name"],
+                state="running",
+                kind="speech",
+                percent=38,
+                eta=p.evaluate("Date.now()/1000 + 180"),
+                created=1,
+                expires=10000,
+            )
+        )
+        p.click("#start")
+        p.wait_for_selector("#taskAction")
+        self.assertEqual(position(), before)
+        self.assertTrue(p.is_visible("#previewPlayer"))
+        self.assertEqual(p.locator("progress:visible").count(), 1)
+        self.assertEqual(p.inner_text("#taskPercent"), "38%")
+        self.assertEqual(p.inner_text("#taskETA strong"), "残り約3分")
+        self.assertIn("終了予定", p.inner_text("#taskETA time"))
+        seconds = p.evaluate("completion({state:'running',eta:Date.now()/1000+20})")
+        self.assertRegex(seconds, r"残り約20秒 ・ .*終了予定")
+        self.assertEqual(p.evaluate("completion({state:'queued'})"), "")
+        self.jobs[0].update(state="done", hasText=True)
+        p.evaluate("refresh()")
+        p.wait_for_selector("#taskAction.primary")
+        self.assertEqual(p.inner_text("#taskAction"), "ノートを開く")
+        self.assertEqual(position(), before)
+        with p.expect_file_chooser() as chooser:
+            p.click("#nextFile")
+        chooser.value.set_files(AUDIO)
+        self.assertTrue(p.is_visible("#start"))
+        self.assertFalse(p.is_visible("#taskPane"))
+
+    def test_quick_result_and_error_states(self):
+        p = self.page
+        parts = [
+            dict(label="0:00:01", speaker="田中", text="編集後の本文"),
+            dict(label="0:00:10", speaker="鈴木", text="了解です。"),
+        ]
+        p.route("**/jobs/*/note", lambda route: route.fulfill(json=dict(parts=parts)))
+        p.evaluate("""Object.defineProperty(navigator,'clipboard',{value:{
+          write:async items=>{window.copied=await (await items[0].getType('text/plain')).text()}
+        }})""")
+        j = dict(
+            id="1" * 32,
+            name="test.wav",
+            kind="speech",
+            state="queued",
+            ahead=2,
+            created=1,
+            expires=10000,
+        )
+        self.jobs.append(j)
+        self.submit(AUDIO)
+        p.locator("#taskState", has_text="前に2件").wait_for()
+        j.update(state="running", stage="校正", percent=55)
+        p.evaluate("refresh()")
+        p.locator("#taskState", has_text="校正中").wait_for()
+        with p.expect_request(lambda r: r.url.endswith("/stop") and r.method == "POST"):
+            p.click("#taskAction")
+        j.update(state="failed", error="メモリが足りません。")
+        p.evaluate("refresh()")
+        p.locator("#taskState", has_text="失敗").wait_for()
+        self.assertIn("メモリが足りません", p.inner_text("#taskETA"))
+        self.assertTrue(p.is_visible("#taskDelete"))
+        with p.expect_request(
+            lambda r: r.url.endswith("/restart") and r.method == "POST"
+        ):
+            p.click("#taskAction")
+        j.update(state="done", hasText=True)
+        p.evaluate("refresh()")
+        self.assertFalse(p.is_visible("#resultCopy"))  # スマホでは「ノートを開く」だけ
+        self.assertTrue(p.is_visible("#taskAction"))
+        p.set_viewport_size(dict(width=1100, height=800))
+        p.click("#resultCopy")
+        p.locator("#resultCopy", has_text="コピー済み").wait_for()
+        expected = "[0:00:01] 田中：\n編集後の本文\n\n[0:00:10] 鈴木：\n了解です。"
+        self.assertEqual(p.evaluate("window.copied"), expected)
+        with p.expect_download() as download:
+            p.click("#resultTxt")
+        self.assertEqual(
+            download.value.path().read_text(encoding="utf-8-sig"), expected
+        )
+        self.assertFalse(p.is_visible("#reader"))
+
+    def test_a_stopped_recording_can_be_dropped_on_the_spot(self):
+        """やめると決めた人に、一覧の下まで探しに行かせない。"""
+        p = self.page
+        j = dict(id="1" * 32, name="test.wav", kind="speech", state="running", percent=5, created=1, expires=10000)
+        self.jobs.append(j)
+        self.submit(AUDIO)
+        p.wait_for_selector("#taskAction:has-text('停止')")
+        self.assertFalse(p.is_visible("#taskDelete"))
+        j.update(state="stopped")
+        p.evaluate("refresh()")
+        p.click("#taskDelete")
+        p.click("#cancel")
+        self.assertTrue(p.is_visible("#taskDelete"))
+        p.click("#taskDelete")
+        with p.expect_request(lambda r: r.method == "DELETE" and r.url.endswith("1" * 32)):
+            self.jobs.clear()
+            p.click("#yes")
+        p.wait_for_selector("#choose")  # 次の録音を選べる状態に戻る
+
+    def test_cancel_pending_upload_keeps_file_for_retry(self):
+        p = self.page
+        p.evaluate("""()=>{window.XMLHttpRequest=class {
+          upload={};open(){} setRequestHeader(){} send(){
+             this.upload.onprogress({lengthComputable:true,loaded:4,total:10});
+          }
+          abort(){window.aborted=true; this.status=0; this.onloadend()}
+        }}""")
+        p.set_input_files("#pick", AUDIO)
+        p.click("#start")
+        p.locator("#taskAction", has_text="送信を中止").wait_for()
+        self.assertEqual(p.inner_text("#taskPercent"), "40%")
+        with p.expect_request(lambda r: r.method == "DELETE"):
+            p.click("#taskAction")
+        self.assertTrue(p.evaluate("window.aborted"))
+        self.assertTrue(p.is_enabled("#start"))
+        self.assertEqual(p.inner_text("#filename"), AUDIO["name"])
+
+    def test_card_opens_except_on_delete(self):
+        p = self.page
+        self.jobs.append(
+            dict(
+                id="1" * 32,
+                name="test.wav",
+                state="done",
+                kind="speech",
+                hasText=True,
+                created=1,
+                expires=10000,
+            )
+        )
+        p.evaluate("refresh()")
+        p.wait_for_selector(".row.openable")
+        p.evaluate("window.openCount=0; window.openNote=()=>{window.openCount++}")
+        for width in [1170, 375]:
+            p.set_viewport_size(dict(width=width, height=900))
+            p.evaluate("window.openCount=0")
+            p.locator(".row").click(position={"x": 4, "y": 30})
+            p.click(".row .info")
+            p.click(".row .status")
+            p.click(".row .name")
+            self.assertEqual(p.evaluate("window.openCount"), 4)
+            p.locator(".row .trash svg").click()
+            self.assertTrue(p.is_visible("#deleteBox"))
+            p.click("#cancel")
+            p.locator(".row .trash").click()
+            self.assertTrue(p.is_visible("#deleteBox"))
+            p.click("#cancel")
+            self.assertEqual(p.evaluate("window.openCount"), 4)
+
+    def test_compact_landing_and_dictionary(self):
+        p = self.page
+        self.assertFalse(p.is_visible("#options"))
+        self.assertTrue(p.is_visible("#speechPrivacy"))
+        self.assertTrue(p.is_hidden("#options"))
+        before = p.locator("#speechPrivacy").bounding_box()
+        p.click("#menuOpen")
+        p.click("#dictionary")
+        self.assertFalse(p.is_visible("#replaceHint"))
+        p.fill(".correct", "表面粗さ")
+        p.fill(".misspelling", "表面荒さ")
+        self.assertTrue(p.is_visible("#replaceHint"))
+        p.click("#addTerm")
+        p.locator(".correct").first.fill("測定")
+        self.assertEqual(p.inner_text("#dictCount"), "2件")
+        p.click("#saveDict")
+        p.wait_for_selector("#glossary", state="hidden")
+        p.evaluate("openDictionary([['試験', 2]])")
+        p.wait_for_selector("#terms .term")
+        self.assertEqual(p.locator(".correct").count(), 2)
+        p.click("#terms .term")
+        self.assertEqual(p.inner_text("#dictCount"), "3件")
+        p.locator("#entries .trash").first.click()
+        self.assertEqual(p.inner_text("#dictCount"), "2件")
+        p.click("#closeDict")
+        p.locator("#pick").set_input_files(AUDIO)
+        self.assertEqual(p.locator("#speechPrivacy").bounding_box(), before)
+        self.assertTrue(p.is_visible("#options"))
+        self.assertIn("2件", p.inner_text("#savedCount"))
+        self.assertTrue(p.is_visible("#start"))
+
+    def test_narrow_desktop_still_shows_drop(self):
+        self.page.set_viewport_size({"width": 500, "height": 1000})
+        self.assertTrue(self.page.is_visible("#dropTitle"))
+        self.assertIn("ドロップ", self.page.inner_text("#dropTitle"))
+
+    def test_touch_layout(self):
+        browser = self.page.context.browser
+        p = browser.new_page(
+            locale="ja-JP",
+            has_touch=True, is_mobile=True, viewport={"width": 390, "height": 844}
+        )
+        self.addCleanup(p.close)
+        p.route("**/*", self.mock_service)
+        p.goto(URL)
+        p.wait_for_selector("#availability.free")
+        self.assertTrue(p.is_hidden("#dropTitle"))
+        with p.expect_file_chooser() as picker:
+            p.tap("#choose")
+        picker.value.set_files(AUDIO)
+        for width, height in [
+            (320, 568),
+            (375, 667),
+            (768, 1024),
+            (1024, 768),
+            (1180, 820),
+        ]:
+            with self.subTest(width=width):
+                p.set_viewport_size(dict(width=width, height=height))
+                self.assertEqual(
+                    p.evaluate("document.documentElement.scrollWidth"), width
+                )
+                controls = [
+                    "#speechPrivacy",
+                    "#selected",
+                    "#options",
+                    "#start",
+                    ".listTitle",
+                ]
+                positions = [p.locator(sel).bounding_box()["y"] for sel in controls]
+                self.assertEqual(positions, sorted(positions))
+                for selector in ["#start", "#cap", "#attachFile"]:
+                    self.assertGreaterEqual(
+                        p.locator(selector).bounding_box()["height"], 44
+                    )
+        self.assertTrue(p.is_visible("#cap"))
+
+    def test_iphone_can_pick_any_file(self):
+        """種類を絞ると、iPhone の「ファイル」で m4a が選べなくなる。"""
+        self.assertIn("audio/*", self.page.get_attribute("#pick", "accept"))
+        phone = self.page.context.browser.new_page(
+            locale="ja-JP", user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15"
+        )
+        phone.route("**/*", self.mock_service)
+        phone.goto(URL)
+        phone.wait_for_selector("#availability.free")
+        self.assertEqual(phone.locator("input[type=file][accept]").count(), 0)
+        phone.set_input_files("#pick", dict(name="書類.pdf", mimeType="application/pdf", buffer=b"x"))
+        self.assertIn("この形式には対応していません", phone.inner_text("#notice"))
+        phone.set_input_files("#pick", dict(name="録音.m4a", mimeType="audio/x-m4a", buffer=b"x"))
+        phone.wait_for_selector("#start", state="visible")
+
+    def test_day_length_preview(self):
+        p = self.page
+        p.set_input_files("#pick", AUDIO)
+        p.evaluate("""Object.defineProperty(document.getElementById("audio"), "duration",
+                         {value:86401, configurable:true})""")
+        p.click("#start")
+        self.assertIn("約24時間", p.inner_text("#notice"))
+        self.assertFalse(self.submitted)
+
+    def test_video_and_current_capacity(self):
+        p = self.page
+        p.evaluate("showCapacity(16500000000)")
+        self.assertIn("16.5 GB", p.inner_text("#capacity"))
+        p.set_input_files(
+            "#pick", dict(name="demo.MKV", mimeType="video/x-matroska", buffer=b"test")
+        )
+        self.assertTrue(p.is_visible("#videoInfo"))
+        p.evaluate("showCapacity(0);updateStart()")
+        self.assertTrue(p.is_disabled("#start"))
+        self.assertIn("空きがありません", p.inner_text("#capacity"))
+        p.evaluate("showCapacity(1000000000);updateStart()")
+        self.assertTrue(p.is_enabled("#start"))
+        p.set_input_files("#pick", AUDIO)
+        self.assertTrue(p.is_hidden("#videoInfo"))
+
+    def test_separate_dictionaries(self):
+        p = self.page
+        self.assertEqual(self.submit(AUDIO), [])
+        p.click("#menuOpen")
+        p.click("#dictionary")
+        p.locator("#entries input").first.fill("半導体")
+        p.click("#saveDict")
+        p.wait_for_selector("#glossary", state="hidden")
+        p.reload()
+        p.wait_for_selector("#availability.free")
+        uploaded = dictionary("# メモ\n研究会\n誤字 → 正字 # 注釈\n同じ → 同じ\n")
+        self.assertEqual(
+            self.submit([uploaded, AUDIO]), [["", "研究会"], ["誤字", "正字"]]
+        )
+        self.assertEqual(self.submit(AUDIO), [["", "半導体"]])
+        p.locator("#pick").set_input_files(AUDIO)
+        p.uncheck("#useTerms")
+        self.assertEqual(self.submit(AUDIO), [])
+
+    def test_edit_export_and_error(self):
+        p = self.page
+        p.locator("#pick").set_input_files([AUDIO, dictionary("旧字 → ")])
+        p.wait_for_selector("#attachedName.error")
+        self.assertTrue(p.is_disabled("#start"))
+        p.locator("#dictFile").set_input_files(dictionary("旧字\t新字"))
+        p.click("#editFile")
+        p.locator("#entries input").first.fill("正字")
+        self.assertTrue(
+            p.locator("#glossary").evaluate("e=>e.scrollWidth<=e.clientWidth")
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            with p.expect_download() as download:
+                p.click("#exportDict")
+            file = Path(folder) / "用語.txt"
+            download.value.save_as(file)
+            self.assertEqual(file.read_text(encoding="utf-8-sig"), "旧字 → 正字\n")
+            p.click("#saveDict")
+            p.click("#clear")
+            self.assertEqual(
+                self.submit([AUDIO, dictionary(file.read_text(encoding="utf-8-sig"))]),
+                [["旧字", "正字"]],
+            )
+
+    def test_candidates_and_failed_save(self):
+        p = self.page
+        p.evaluate(
+            "openDictionary(suggest('半導体の研究会を開催。半導体の評価方法。'))"
+        )
+        p.click("#addAll")
+        self.assertIn(
+            "半導体", p.locator("#entries input").evaluate_all("xs=>xs.map(x=>x.value)")
+        )
+        self.words_fail = 503
+        p.click("#saveDict")
+        p.wait_for_function("document.querySelector('#dictError').textContent")
+        self.assertIn("TXT", p.inner_text("#dictError"))
+        self.assertTrue(p.is_visible("#glossary"))
+
+    def test_works_without_ollama(self):
+        p = self.page
+        self.settings.update(models=[], defaultModel=None)
+        p.evaluate("refresh()")
+        p.locator("#correctorHint", has_text="校正なし").wait_for(state="attached")
+        self.assertEqual(p.input_value("#corrector"), "")
+        with p.expect_request(lambda r: r.method == "POST" and r.url.endswith("/jobs")) as post:
+            self.submit(AUDIO)
+        self.assertIsNone(post.value.post_data_json["corrector"])
+        self.jobs.append(
+            dict(id="2" * 32, name="a.wav", state="done", kind="speech", hasText=True)
+            | dict(created=1, expires=10000, quality=dict(model=None, missed=0, total=1))
+        )
+        note = dict(parts=[dict(start=0, end=1, label="0:00:00", original="あ", text="あ")])
+        note.update(version="0", footer="", templates=dict(summary="要約"), templateNames=dict(summary="要約"))
+        p.route("**/jobs/*/note", lambda route: route.fulfill(json=note))
+        p.evaluate("refresh()")
+        p.locator(".uncorrected").wait_for()
+        p.locator("#j-" + "2" * 32 + " button.name").click()
+        p.locator("#noteEnd", has_text="校正をしていない").wait_for()
+        p.click("#makeMinutes")
+        p.wait_for_selector("#modelHelp")
+        self.assertTrue(p.is_disabled("#generate"))
+
+    def test_chosen_model_is_remembered(self):
+        p = self.page
+        p.locator("#pick").set_input_files(AUDIO)
+        self.assertEqual(p.input_value("#corrector"), "m2:b")
+        p.select_option("#corrector", "m1:a")
+        p.reload()
+        p.wait_for_function("document.querySelectorAll('#corrector option').length===3")
+        self.assertEqual(p.input_value("#corrector"), "m1:a")
+        # 選んだモデルが無くなったら、標準に戻る。
+        p.evaluate("localStorage.setItem('local-transcribe-corrector','gone:x')")
+        p.reload()
+        p.wait_for_function("document.querySelectorAll('#corrector option').length===3")
+        self.assertEqual(p.input_value("#corrector"), "m2:b")
+
+    def test_choice_of_model_survives_refresh(self):
+        p = self.page
+        p.set_input_files("#pick", AUDIO)
+        p.select_option("#corrector", "m1:a")
+        self.settings["models"] = ["m0", "m1:a", "m2:b"]
+        p.evaluate("refresh()")
+        p.wait_for_function("document.querySelectorAll('#corrector option').length===4")
+        self.assertEqual(p.input_value("#corrector"), "m1:a")
+        p.select_option("#corrector", "")
+        self.settings["models"] = ["m2:b"]
+        p.evaluate("refresh()")
+        p.wait_for_function("document.querySelectorAll('#corrector option').length===2")
+        self.assertEqual(p.input_value("#corrector"), "")
+
+    def test_deleted_note_closes_without_a_message(self):
+        p = self.page
+        base = dict(kind="speech", state="done", created=1, expires=None, hasAudio=True, hasText=True, outputs={})
+        self.jobs[:] = [dict(base, id=c * 32, name=c + ".mp3") for c in "12"]
+        p.evaluate("refresh()")
+        p.wait_for_function("document.querySelectorAll('#list .row').length===2")
+        self.jobs.pop(0)
+        p.evaluate("refresh()")
+        p.wait_for_function("document.querySelectorAll('#list .row').length===1")
+        self.assertEqual(p.inner_text("#list .name"), "2")
+        self.assertTrue(p.is_hidden("#notice"))
+
+    def shot(self, name):
+        if os.environ.get("SHOTS"):
+            self.page.wait_for_timeout(500)
+            self.page.screenshot(path=f"{os.environ['SHOTS']}/{name}.png")
+
+    def test_split_list_opens_inside_its_parts(self):
+        p = self.page
+        made = lambda name: dict(name=name, model="m", stale=False, finished=1798000000)
+        outputs = dict(split=made("業務とプライベートの仕分け"), private=made("プライベート"), summary=made("要約"))
+        self.jobs.append(
+            dict(id="2" * 32, name="1日の録音.m4a", state="done", kind="speech", hasText=True, outputs={})
+            | dict(created=1798000000, expires=1898000000, quality=dict(model="m", missed=0, total=1))
+        )
+        note = dict(parts=[dict(start=0, end=1, label="0:00:00", original="あ", text="あ")])
+        note.update(version="0", footer="", templates=dict(summary="要約"), templateNames=dict(summary="要約"))
+        p.route("**/jobs/*/note", lambda route: route.fulfill(json=note))
+        p.route("**/jobs/*/private", lambda route: route.fulfill(content_type="text/plain; charset=utf-8", body="[0:00:00]\n今日の夕飯は何にする？"))
+        p.route("**/jobs/*/split", lambda route: route.fulfill(content_type="text/plain; charset=utf-8", body="00:00:00–00:01:00  プライベート"))
+        p.evaluate("refresh()")
+        p.locator("#j-" + "2" * 32 + " button.name").click()
+        p.wait_for_selector("#reader[open]")
+        self.assertTrue(p.is_hidden(".tabSet"))  # 切り替える相手がない
+        self.jobs[-1]["outputs"] = outputs
+        p.evaluate("refresh()")
+        p.wait_for_selector("#privateTab")
+        self.assertEqual(
+            p.locator(".tabSet button").all_inner_texts(), ["文字起こし", "要約", "業務", "プライベート", "要確認"]
+        )
+        p.click("#businessTab")
+        self.assertEqual(p.inner_text("#minutesText"), "発言なし")  # 発言がなくても、タブの数は変わらない
+        p.click("#privateTab")
+        self.assertEqual(p.get_attribute("#privateTab", "aria-pressed"), "true")
+        for width in (1000, 375):
+            p.set_viewport_size(dict(width=width, height=600))
+            self.shot(f"tabs-{width}")
+            self.assertLess(p.locator(".tabSet").bounding_box()["height"], 50)  # 1 行
+            self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), width)
+        p.emulate_media(color_scheme="dark")
+        p.click("#splitList summary")
+        p.locator("#splitText", has_text="00:01:00").wait_for()
+        self.shot("tabs-dark")
+        p.click("#summaryTab")
+        self.assertTrue(p.is_hidden("#splitList"))
+
+    def test_airdropped_twice_is_asked(self):
+        p, asked = self.page, []
+
+        def auto(route):
+            if route.request.method == "POST":
+                asked.append(route.request.post_data_json)
+                self.twice = []
+            route.fulfill(json={})
+
+        p.route("**/auto", auto)
+        note = "2" * 32
+        self.jobs.append(
+            dict(id=note, name="打ち合わせ.m4a", state="done", kind="speech", hasText=True)
+            | dict(created=1798000000, expires=1898000000, quality=dict(model="m", missed=0, total=1))
+        )
+        for button, on in (("#cancel", False), ("#yes", True)):
+            self.twice = [dict(id="m", note=note)]
+            p.evaluate("refresh()")
+            p.wait_for_selector("#deleteBox[open]")
+            self.shot("twice")
+            p.click(button)
+            p.wait_for_timeout(300)
+            self.assertEqual(asked, [dict(action="twice", id="m", on=on)])
+            asked.clear()
+
+    def test_folder_is_turned_on_and_off_with_a_switch(self):
+        p, asked = self.page, []
+        state = dict(folder="", inbox="", synced=False, language="ja", problem="", problems={}, recorders=[], found=[], documents=[], choices={})
+
+        def auto(route):
+            if route.request.method == "POST":
+                action = route.request.post_data_json["action"]
+                asked.append(action)
+                state.update(inbox="/Users/me/録音箱", inboxShown=["録音箱"]) if action == "inbox" else state.update(inbox="", inboxShown=[])
+            route.fulfill(json=state)
+
+        p.route("**/auto", auto)
+        p.click("#menuOpen")
+        p.wait_for_function("document.querySelector('#nowFlow').textContent==='未設定'")
+        p.click("#flowOpen")
+        p.wait_for_function("document.querySelector('#nowInbox').textContent==='オフ'")
+        p.wait_for_selector("#autoRecorders li")
+        self.shot("flow-1-empty")
+        self.assertTrue(p.is_disabled("#documentsOpen"))  # 取り込み元がない間は、先へ進めない
+        self.assertTrue(p.is_disabled("#flowNext select"))
+        p.click("#inboxOpen")
+        pick = lambda kind: p.locator(f"[name=inboxFrom][value={kind}]")
+        self.assertTrue(pick("clearInbox").is_checked())
+        self.assertTrue(p.is_hidden("#byAirdrop"))  # AirDrop のない機械
+        self.assertTrue(p.is_hidden("#autoInboxChoose"))
+        pick("inbox").click()
+        p.wait_for_selector("#autoInboxChoose")
+        self.assertIn("録音箱", p.inner_text("#autoInboxChoose"))
+        self.assertEqual(p.inner_text("#autoInboxPath"), "/Users/me/録音箱")  # 短い名前だけでなく、正確な場所も
+        self.assertIn("音声を入れる　録音箱", p.inner_text("#inboxSteps"))
+        self.shot("inbox-on")
+        state.update(airdrop=True, inbox="/Users/me/Downloads", inboxShown=["ダウンロード"], audioShown=["ダウンロード", "文字起こし済み"])
+        p.wait_for_selector("#byAirdrop")
+        self.assertTrue(pick("airdrop").is_checked())
+        self.assertTrue(p.is_hidden("#autoInboxChoose"))  # AirDrop は、届く場所が決まっている
+        self.assertIn("「文字起こし済み」に保存", p.inner_text("#inboxSteps"))
+        self.shot("inbox-airdrop")
+        state.update(airdrop=None, inbox="/Users/me/録音箱", inboxShown=["録音箱"])
+        p.wait_for_selector("#autoInboxChoose")
+        pick("clearInbox").click()
+        p.wait_for_selector("#autoInboxChoose", state="hidden")
+        self.assertTrue(p.is_hidden("#inboxSteps"))
+        self.assertEqual(asked, ["inbox", "clearInbox"])
+        pick("inbox").click()
+        p.wait_for_selector("#autoInboxChoose")
+        p.click("#inboxClose")
+        p.wait_for_function("!document.querySelector('#documentsOpen').disabled")
+        self.assertTrue(p.is_enabled("#flowNext select"))
+        p.click("#flowClose")
+        p.wait_for_function("document.querySelector('#nowFlow').textContent==='フォルダ'")
+
+    def test_recordings_on_the_recorder(self):
+        p, asked = self.page, []
+        state = dict(folder="", inbox="", synced=False, language="ja", problem="", problems={}, found=[], documents=[], titles=True, clock=True, clockable=True,
+                     recorders=[dict(id="A", name="IC RECORDER", connected=True)])
+        base = dict(recorder="A", made=1.798e9, here=True, deleted=False)
+        rows = [dict(base, id=str(n), name=f"2612{n:02}_0900.MP3", made=1.798e9 - n * 86400, state="done") for n in range(12)]
+        rows[0]["state"], rows[2]["state"], rows[3]["state"], rows[4]["state"] = "waiting", "new", "new", "short"
+        rows[5].update(name="", deleted=True, here=False)
+
+        def auto(route):
+            if route.request.method == "POST":
+                asked.append(route.request.post_data_json)
+                rows[2]["state"] = "done"
+            route.fulfill(json=state)
+
+        p.route("**/auto", auto)
+        p.route("**/recorded", lambda r: r.fulfill(json=dict(rows=rows, total=12, new=sum(x["state"] == "new" for x in rows))))
+        p.click("#menuOpen")
+        p.click("#flowOpen")
+        p.wait_for_function("document.querySelector('#nowRecorded').textContent==='未取り込み 2件'")
+        self.assertTrue(p.is_enabled("#documentsOpen"))
+        self.shot("flow-2-ready")
+        p.click("#autoErase")  # 元に戻せないので、オンにする前に確かめる
+        p.wait_for_selector("#deleteBox[open]")
+        self.shot("erase-ask")
+        p.click("#cancel")
+        self.assertEqual((asked, p.is_checked("#autoErase")), ([], False))
+        p.click("#autoErase")
+        state.update(erase=True)
+        p.click("#yes")
+        p.wait_for_function("document.querySelector('#autoErase').checked")
+        self.assertEqual(asked.pop(), dict(action="erase", on=True))
+        rows[2]["state"] = "new"
+        p.click("#recordedOpen")
+        p.wait_for_selector("#recordedMore")
+        self.shot("recorder")
+        self.assertEqual(p.locator("#recordedList li").count(), 8)
+        self.assertIn("ノートは削除済み", p.inner_text("#recordedList"))
+        self.assertEqual(p.locator("#recordedList button").count(), 3)
+        p.click("#recordedAll")
+        self.assertIn("2件", p.inner_text("#target"))
+        p.click("#cancel")
+        p.locator("#recordedList button").first.click()
+        p.wait_for_function("document.querySelectorAll('#recordedList button').length===2")
+        self.assertTrue(p.is_hidden("#recordedAll"))
+        self.assertEqual(asked, [dict(action="fetch", id="2")])
+        p.click("#recordedMore")
+        p.wait_for_function("document.querySelectorAll('#recordedList li').length===12")
+        self.assertTrue(p.is_hidden("#recordedMore"))
+        p.click("#recordedClose")
+        p.click("#flowClose")
+
+    def test_note_is_renamed_in_place(self):
+        p, sent = self.page, []
+        part = dict(label="0:00:00", start=0, end=5, original="本文", text="本文", speaker="話者1")
+        job = dict(id="2" * 32, name="2026-12-26 業務）展示会への出張.MP3", original="R20261226-160055.MP3", recorded=1.798e9, guess=True, parts=3, kind="speech", state="done", created=1, expires=None, hasText=True, outputs={}, duration=60)
+        self.jobs[:] = [job]
+        p.route("**/note", lambda r: r.fulfill(json=dict(parts=[part], version="0", footer="", templates={}, templateNames={})))
+
+        def name(route):
+            sent.append(route.request.post_data_json["name"])
+            job["name"] = sent[-1] + ".MP3"
+            route.fulfill(json=dict(name=job["name"]))
+
+        p.route("**/name", name)
+        p.evaluate("refresh()")
+        for turn in range(2):  # 閉じて開き直しても使える
+            p.click("#list .name")
+            p.wait_for_selector("#renameNote")
+            self.shot(f"rename-{turn}")
+            p.click("#renameNote")
+            self.assertEqual(p.input_value("#noteName"), job["name"][:-4])
+            self.shot(f"rename-{turn}-edit")
+            p.keyboard.press("Escape")
+            self.assertTrue(p.is_visible("#renameNote"))
+            self.assertEqual(len(sent), turn)
+            p.click("#renameNote")
+            p.fill("#noteName", f"定例 {turn}")
+            p.keyboard.press("Enter")
+            p.wait_for_function(f"document.querySelector('#renameNote').innerText==='定例 {turn}'")
+            p.click("#back")
+            p.wait_for_function(f"document.querySelector('#list .name').textContent==='定例 {turn}'")
+        self.assertEqual(sent, ["定例 0", "定例 1"])
+
+    def test_link_in_the_mail_opens_the_note(self):
+        p = self.page
+        part = dict(label="0:00:00", start=0, end=5, original="本文", text="本文", speaker="話者1")
+        base = dict(kind="speech", state="done", created=1, expires=None, hasText=True, outputs={}, duration=60)
+        self.jobs[:] = [dict(base, id=k * 32, name=f"会議{k}.mp3") for k in "23"]
+        p.route("**/note", lambda r: r.fulfill(json=dict(parts=[part], version="0", footer="", templates={}, templateNames={})))
+        root = p.url.split("#")[0]
+        p.goto("about:blank")
+        p.goto(root + "#note-" + "2" * 32)
+        p.wait_for_function("document.querySelector('#renameNote').innerText==='会議2'")
+        self.assertNotIn("note-", p.url)
+        p.evaluate("k=>{location.hash='note-'+k.repeat(32)}", "3")  # 開いたままの画面でも切り替わる
+        p.wait_for_function("document.querySelector('#renameNote').innerText==='会議3'")
+        p.click("#back")
+        p.evaluate("k=>{location.hash='note-'+k.repeat(32)}", "9")  # 消したノート
+        p.wait_for_function("document.querySelector('#notice').textContent.includes('削除')")
+        p.wait_for_selector("#reader", state="hidden")  # 閉じる動きが終わるまで待つ
+
+    def test_same_recording_asks_first(self):
+        p = self.page
+        mark = p.evaluate("d=>audioFingerprint(new File([new Uint8Array(d)],'x'))", list(AUDIO["buffer"]))
+        self.jobs[:] = [dict(id="2" * 32, name="前の会議.wav", size=len(AUDIO["buffer"]), audioFingerprint=mark, kind="speech",
+                             state="done", created=1.798e9, expires=None, hasText=True, outputs={}, duration=60)]
+        p.evaluate("refresh()")
+        p.wait_for_selector("#list .name")
+        p.set_input_files("#pick", AUDIO)
+        p.click("#start")
+        p.wait_for_selector("#deleteBox[open]")
+        self.assertIn("前の会議", p.inner_text("#target"))
+        self.shot("same")
+        self.assertEqual(self.submitted, [])
+        p.click("#cancel")
+        p.wait_for_function("!document.querySelector('#start').disabled")
+        p.click("#start")
+        with p.expect_request(lambda r: r.method == "PUT"):
+            p.click("#yes")
+        self.assertEqual(len(self.submitted), 1)
+        p.reload()
+        p.wait_for_selector("#list .name")
+        p.set_input_files("#pick", [AUDIO, dict(AUDIO, name="b.wav", buffer=b"other")])
+        p.click("#start")
+        p.wait_for_function("document.querySelector('#notice').textContent.includes('除外')")
+        self.assertEqual(len(self.submitted), 2)
+
+    def test_audio_location(self):
+        p, state = self.page, dict(folder="", shown=[], problem="", waiting=0)
+        asked = []
+
+        def place(route):
+            if route.request.method == "POST":
+                asked.append(route.request.post_data_json["action"])
+                if asked[-1] == "choose":
+                    state.update(folder="/Users/x/Downloads/a", shown=["ダウンロード", "文字起こし済み"])
+                if asked[-1] == "clear":
+                    state.update(folder="", shown=[])
+            route.fulfill(json=state)
+
+        p.route("**/place", place)
+        p.click("#menuOpen")
+        p.wait_for_function("document.querySelector('#nowAudio').textContent==='HereScribeの中'")
+        p.click("#audioOpen")
+        p.wait_for_selector("#audioHint")
+        self.assertTrue(p.is_hidden("#audioChoose"))
+        self.shot("place-off")
+        p.click("#audioOn")
+        p.wait_for_function("document.querySelector('#audioFolder').textContent==='ダウンロード › 文字起こし済み'")
+        self.assertIn("スマホ・PCから送信\nここに保存", p.inner_text("#audioRules"))
+        self.shot("place-on")
+        p.click("#audioShow")
+        p.click("#audioOn")
+        p.wait_for_selector("#audioChoose", state="hidden")
+        self.assertEqual(asked, ["choose", "open", "clear"])
+
+    def test_update(self):
+        p, asked = self.page, []
+        state = dict(on=True, version="1.0.0", auto=True, looked=0.0, new=None, phase="", percent=0, problem="", page="")
+        notes = dict(ja=["文字起こしが速くなりました", "レコーダーの取り込みを安定させました"], en=["Faster"])
+
+        def answer(route):
+            if route.request.method == "POST":
+                asked.append(route.request.post_data_json["action"])
+                if asked[-1] == "check":
+                    state.update(looked=1.0, new=dict(version="1.1.0", notes=notes))
+            route.fulfill(json=state)
+
+        p.route("**/update", answer)
+        self.assertTrue(p.is_hidden("#updateLine"))
+        self.update = dict(version="1.1.0", phase="", percent=0, page="")
+        p.evaluate("refresh()")
+        p.wait_for_selector("#updateNow")
+        self.assertEqual(p.inner_text("#updateLineName"), "新しい版 1.1.0")
+        self.shot("update-1-phone")
+        p.set_viewport_size(dict(width=1100, height=800))
+        self.shot("update-1-wide")
+        p.set_viewport_size(dict(width=375, height=812))
+        p.click("#menuOpen")
+        p.wait_for_function("document.querySelector('#nowUpdate').textContent==='1.0.0'")
+        p.click("#updateOpen")
+        p.wait_for_function("document.querySelector('#updateDo').textContent==='今すぐ確認'")
+        p.click("#updateDo")
+        p.wait_for_function("document.querySelector('#updateDo').textContent==='更新'")
+        self.assertIn("文字起こしが速くなりました", p.inner_text("#updateNotes"))
+        self.shot("update-2-settings")
+        p.click("#updateDo")
+        self.assertEqual(asked, ["check", "install"])
+        self.update = dict(version="1.1.0", phase="downloading", percent=45, page="")
+        p.evaluate("refresh()")
+        p.wait_for_function("document.querySelector('#updateLineName').textContent.includes('45%')")
+        self.assertFalse(p.evaluate("document.querySelector('#updateNow').checkVisibility()"))
+        p.click("#updateClose")
+        p.click("#menuClose")
+        self.shot("update-3-download")
+        self.update = dict(version="1.1.0", phase="switching", percent=99, page="")
+        p.evaluate("refresh()")
+        p.wait_for_selector("#updatingTitle")
+        self.shot("update-4-switching")
+
+    def test_edges_are_on_one_line(self):
+        """文字の左端はすべて内の線、色の付いた面と区切り線の端は外の線にそろえる。"""
+        p = self.page
+        base = dict(kind="speech", created=1, expires=None, hasAudio=True, outputs={}, duration=60)
+        self.jobs[:] = [
+            dict(base, id="1" * 32, name="a.mp3", state="running", hasText=False, percent=50),
+            dict(base, id="2" * 32, name="b.mp3", state="done", hasText=True),
+        ]
+        p.evaluate("refresh()")
+        p.wait_for_function("document.querySelectorAll('#list .row').length===2")
+        for width in (1120, 800):
+            p.set_viewport_size(dict(width=width, height=800))
+            edge = lambda sel, side: round(p.evaluate("([s,k])=>document.querySelector(s).getBoundingClientRect()[k]", [sel, side]))
+            for side, group in (
+                ("left", ("#choose", ".row.running", ".row.running progress", ".row.done")),
+                ("right", ("#choose", ".row.running", ".row.running progress", ".row.done")),
+                ("left", ("h1", "#dropTitle", ".listTitle h3", ".row.running .name", ".row.done .name")),
+                ("right", ("#importNote", ".row.done .length")),
+            ):
+                self.assertEqual(len({edge(sel, side) for sel in group}), 1, (width, side, group))
+
+    def test_retention_is_chosen_on_screen(self):
+        p = self.page
+        p.click("#menuOpen")
+        p.wait_for_function("document.querySelector('#nowKeep').textContent==='消さない'")
+        p.click("#keepOpen")
+        p.wait_for_selector("#keepBox")
+        self.assertEqual(p.input_value("#keepAudio"), "0")
+        self.assertIn("3.4 GB", p.inner_text("#keepUsed"))
+        p.select_option("#keepAudio", "30")
+        p.wait_for_function("document.querySelector('#keepAudio').value==='30'")
+        # すぐに消えるものがあるときは、確かめてから変える。
+        self.gone = dict(notes=2, audio=0)
+        p.select_option("#keepResult", "90")
+        p.wait_for_selector("#deleteBox")
+        self.assertIn("ノート 2件", p.inner_text("#target"))
+        self.assertEqual(self.kept, [(30, 0)])
+        p.click("#cancel")
+        p.wait_for_function("document.querySelector('#keepResult').value==='0'")
+        p.select_option("#keepResult", "90")
+        p.click("#yes")
+        p.wait_for_selector("#deleteBox", state="hidden")
+        p.click("#keepClose")
+        p.wait_for_function("document.querySelector('#nowKeep').textContent==='音声 30日、ノート 90日'")
+        self.assertEqual(self.kept, [(30, 0), (30, 90)])
+
+    def test_audio_has_a_size_limit(self):
+        p = self.page
+        self.keep.update(audioBytes=62e9)
+        p.click("#menuOpen")
+        p.click("#keepOpen")
+        p.wait_for_selector("#keepBox")
+        self.assertTrue(p.is_hidden("#keepPercentRow"))
+        p.select_option("#keepLimit", "100")
+        p.wait_for_selector("#keepPercentRow")
+        self.assertIn("80 GB", p.inner_text("#keepRule"))
+        self.assertEqual(p.inner_text("#keepPercentUsed"), "62%")
+        self.shot("keep")
+        p.select_option("#keepAudio", "30")
+        p.wait_for_function("document.querySelector('#keepAudio').value==='30'")
+        p.click("#keepClose")
+        p.wait_for_function("document.querySelector('#nowKeep').textContent.startsWith('音声 30日か100')")
+        self.assertEqual((self.keep["limit"], self.keep["percent"], self.keep["audio"]), (100, 80, 30))
+
+    def test_glossary_of_the_browser_moves_to_the_mac(self):
+        p = self.page
+        self.words = [["誤", "正"]]
+        self.settings["dictionary"] = "5"
+        old = '[["誤","別"],["","研究会"]]'
+        p.evaluate("v=>localStorage.setItem('local-transcribe-dictionary-v1',v)", old)
+        p.reload()
+        p.wait_for_function("localStorage.getItem('local-transcribe-dictionary-v1')===null")
+        self.assertEqual(self.words, [["誤", "正"], ["", "研究会"]])
+        self.assertEqual(self.submit(AUDIO), self.words)
+
+    def test_glossary_changed_on_another_screen(self):
+        p = self.page
+        p.click("#menuOpen")
+        p.click("#dictionary")
+        p.locator("#entries input").first.fill("半導体")
+        self.words, self.settings["dictionary"] = [["", "別の端末"]], "9"
+        p.wait_for_function("dictVersion==='9'")
+        p.click("#saveDict")
+        p.locator("#dictError", has_text="別の画面").wait_for()
+        self.assertEqual(self.words, [["", "別の端末"]])
+
+    def test_strip_shows_who_is_speaking(self):
+        import io
+        import wave
+
+        p = self.page
+        sound = io.BytesIO()
+        with wave.open(sound, "wb") as w:
+            w.setparams((1, 1, 8000, 0, "NONE", ""))
+            w.writeframes(bytes([128]) * 8000 * 40)
+        names = ["話者1", "話者1", "話者2", "話者1／話者2"]
+        parts = [
+            dict(start=i * 10, end=i * 10 + 10, label="0:00:00", speaker=n, original="あ", text="あ")
+            for i, n in enumerate(names)
+        ]
+        note = dict(parts=parts, version="0", footer="", templates={}, templateNames={})
+        p.route("**/jobs/*/note", lambda route: route.fulfill(json=note))
+        p.route("**/jobs/*/audio", lambda route: route.fulfill(body=sound.getvalue(), content_type="audio/wav"))
+        self.jobs.append(
+            dict(id="3" * 32, name="a.wav", state="done", kind="speech", hasText=True, hasAudio=True, created=1)
+        )
+        p.evaluate("refresh()")
+        p.click("#list button.name")
+        p.wait_for_selector("#dock")
+        self.assertEqual(p.inner_text("#dockWho"), "話者1")
+        colour = "e=>getComputedStyle(e,'::before').backgroundColor"
+        first, second = (p.locator("#sections .speaker").nth(i).evaluate(colour) for i in (0, 2))
+        self.assertNotEqual(first, second)
+        box = p.locator("#dockSeek").bounding_box()
+        for at, name in ((0.6, "話者2"), (0.9, "声の重なり")):
+            p.mouse.move(box["x"] + box["width"] * at, box["y"] + box["height"] / 2)
+            self.assertIn(name, p.inner_text("#dockTip"))
+        self.assertEqual(p.inner_text("#dockWho"), "話者1")
+        self.assertEqual(p.locator("#dockTip").evaluate(colour), "rgb(207, 207, 207)")
+        p.mouse.move(5, 5)
+        self.assertTrue(p.is_hidden("#dockTip"))
+
+        # 話者を直すと、本文の印、帯、再生中の名前がそろって変わる。
+        def strip(second):
+            return p.evaluate(
+                """t=>{const c=document.querySelector('#voices'),d=c.getContext('2d')
+                .getImageData(Math.round(c.width*t/40),4,1,1).data;return `rgb(${d[0]}, ${d[1]}, ${d[2]})`}""",
+                second,
+            )
+
+        def check(*names):
+            marks = p.locator("#sections .speaker").evaluate_all(
+                "xs=>xs.map(e=>[e.innerText.trim(),getComputedStyle(e,'::before').backgroundColor])"
+            )
+            self.assertEqual([name for name, _ in marks], list(names))
+            for i, (name, mark) in enumerate(marks):
+                if "／" not in name:
+                    self.assertEqual(strip(i * 10 + 5), mark, name)
+            self.assertEqual(len({m for n, m in marks}), len(set(names)))
+            self.assertEqual(p.inner_text("#dockWho"), names[0])
+
+        def rename(i, name, everyone=False):
+            p.locator("#sections .speaker").nth(i).click()
+            p.fill("#speakerName", name)
+            if everyone:
+                p.check("#allSpeakers")
+            p.click("#speakerApply")
+            p.wait_for_selector("#speakerBox", state="hidden")
+
+        both = "話者1／話者2"
+        check("話者1", "話者1", "話者2", both)
+        rename(1, "話者2")  # 1 か所だけ
+        check("話者1", "話者2", "話者2", both)
+        rename(1, "田中", everyone=True)  # 同じ人をまとめて
+        check("話者1", "田中", "田中", both)
+        rename(0, "佐藤")
+        rename(3, "鈴木")  # 重なりを 1 人に決める
+        check("佐藤", "田中", "田中", "鈴木")
+        rename(3, "話者1")  # 使わなくなった名前に戻す
+        check("佐藤", "田中", "田中", "話者1")
+
+    def test_menu_appears_and_hides_with_the_mouse(self):
+        p = self.page
+        p.set_viewport_size(dict(width=1100, height=800))
+        p.hover("#menuOpen")
+        p.wait_for_selector("#menu.peek")
+        p.mouse.move(900, 400)
+        p.wait_for_timeout(400)
+        self.assertTrue(p.is_visible("#menu"))  # 中にいる間は出したまま
+        p.mouse.move(200, 400)
+        p.wait_for_selector("#menu", state="hidden")
+        p.wait_for_timeout(700)
+        # 広い画面では歯車が面の外にある。開いた直後に押しても、閉じない。
+        p.set_viewport_size(dict(width=1900, height=800))
+        p.hover("#menuOpen")
+        p.wait_for_selector("#menu.peek")
+        box = p.evaluate("()=>{const r=document.getElementById('menuOpen').getBoundingClientRect();return [r.left+20,r.top+20]}")
+        p.mouse.click(*box)
+        p.wait_for_timeout(400)
+        self.assertTrue(p.is_visible("#menu"))
+        p.click("#menuClose")
+        p.set_viewport_size(dict(width=1100, height=800))
+        p.mouse.move(200, 400)
+        p.wait_for_timeout(700)
+        p.hover("#menuOpen")
+        p.wait_for_selector("#menu.peek")
+        p.click("#keepOpen")  # 使い始めたら、離れても隠れない
+        p.mouse.move(200, 400)
+        p.wait_for_timeout(500)
+        self.assertTrue(p.is_visible("#keepBox"))
+        p.mouse.click(200, 400)
+        p.wait_for_selector("#keepBox", state="hidden")
+        p.wait_for_selector("#menu", state="hidden")
+
+    def test_menu(self):
+        p = self.page
+        p.set_viewport_size(dict(width=1100, height=500))
+        p.click("#menuOpen")
+        # 低い窓でも、行が切れない。
+        cut = p.evaluate("()=>[...document.querySelectorAll('#menu .group')].filter(g=>g.scrollHeight>g.clientHeight+1).length")
+        self.assertEqual(cut, 0)
+        p.set_viewport_size(dict(width=375, height=812))
+        self.assertTrue(p.is_visible("#keepOpen"))
+        p.keyboard.press("Escape")
+        p.wait_for_selector("#menu", state="hidden")
+        p.click("#menuOpen")
+        p.wait_for_function("document.querySelector('#nowKeep').textContent==='消さない'")
+        self.assertEqual(p.inner_text("#nowLlm"), "m2:b")
+        p.click("#keepOpen")
+        p.wait_for_selector("#keepBox")
+        p.click("#keepClose")  # 戻ると、設定の一覧に帰る
+        p.wait_for_selector("#keepBox", state="hidden")
+        self.assertTrue(p.is_visible("#menu"))
+        p.click("#keepOpen")
+        p.mouse.click(3, 3) if p.viewport_size["width"] > 640 else p.click("#keepClose")
+        p.click("#menuClose")
+        p.wait_for_selector("#menu", state="hidden")
+
+
+if __name__ == "__main__":
+    unittest.main()

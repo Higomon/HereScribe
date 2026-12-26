@@ -1,0 +1,920 @@
+"""この Mac の Web 画面の受付。
+
+127.0.0.1 以外では待ち受けない。外からは Tailscale を通した登録済みの端末だけが届く
+（remote.py、SECURITY.md）。
+"""
+
+import argparse
+import base64
+import contextlib
+import hashlib
+import http.cookies
+import json
+import mimetypes
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import segno
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audio_files
+import audio_place
+import auto
+import config
+import dictionary
+import formats
+import dropped
+import jobs
+import llm
+import mail
+import make_launcher
+import note_archive
+import note_store
+import ollama
+import remote
+import reports
+import setup_ollama
+import system
+import update
+
+STATIC = config.APP / "static"
+PAGES = {
+    "/": "index.html",
+    "/app.css": "app.css",
+    "/app.js": "app.js",
+    "/i18n.js": "i18n.js",
+    "/notes.js": "notes.js",
+    "/redo.js": "redo.js",
+    "/formats.js": "formats.js",
+    "/icon.png": "icon.png",
+}
+ORIGIN = f"http://127.0.0.1:{config.values['port']}"
+OPENER = config.HOME / "open.html"
+# 起動ごとに作り直す。entry は開始コマンドから渡す鍵、session はブラウザの cookie。
+entry = secrets.token_hex(32)
+session = secrets.token_hex(32)
+SHEET_STYLE = (
+    ":root{color-scheme:light dark}body{margin:0;min-height:100dvh;display:grid;place-items:center;"
+    "font-family:system-ui,sans-serif;background:light-dark(#fff,#1c1d20);color:light-dark(#1f1f1f,#f1f1f1)}"
+    "main{max-width:420px;padding:32px}h1{margin:0;font-size:24px;line-height:1.4;}"
+    "p{margin:10px 0 0;font-size:15px;line-height:1.6;color:light-dark(#666,#a3a4a8)}"
+)
+CSP = (
+    f"style-src 'self' 'sha256-{base64.b64encode(hashlib.sha256(SHEET_STYLE.encode()).digest()).decode()}'; "
+    "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; "
+    "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+)
+def sheet(ja, en):
+    """文だけの画面。（日本語, 英語）を返す。"""
+    return [
+        f'<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        f"<title>{title}</title><style>{SHEET_STYLE}</style><main><h1>{title}</h1><p>{text}</p></main>".encode()
+        for lang, (title, text) in (("ja", ja), ("en", en))
+    ]
+
+
+# 持ち主の端末でないとき。何のソフトかは書かない。
+STRANGER = sheet(
+    ("この端末からは開けません", "Tailscale に、サーバーと同じアカウントでログインしてください（タグ付きの端末は使えません）。"),
+    ("This device cannot open this page", "Log in to Tailscale with the same account as the server. Tagged devices cannot be used."),
+)
+# サーバー自身で、外の端末のための URL を開いたとき。登録は要らない。
+HERE = sheet(
+    ("「HereScribe」アプリで使用", "この URL はほかの端末用"),
+    ("Open the HereScribe app", "This address is for your other devices"),
+)
+model_cache = [0.0, []]
+model_lock = threading.Lock()
+
+
+def local_models(fresh=False):
+    with model_lock:
+        if fresh or time.monotonic() - model_cache[0] > 10 or not model_cache[0]:
+            model_cache[:] = [time.monotonic(), ollama.models()]
+        return model_cache[1]
+
+
+def picture(url):
+    """QR コード。短い URL でも、スマホのカメラが読めない小型（マイクロ QR）にはしない。"""
+    return segno.make(url, error="m", micro=False).svg_data_uri(scale=6, border=0)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # 既定の 5 では、画面を開いたときの同時の通信があふれ、部品が欠けることがある。
+    request_queue_size = 128
+    limit = 128  # 同時に受ける数。つないだまま黙る相手に、スレッドを使い切られないようにする
+
+    def __init__(self, *args):
+        self.seats = threading.BoundedSemaphore(self.limit)
+        self.silent = {}  # まだ用件を言い終えていない接続。古い順
+        super().__init__(*args)
+
+    def process_request(self, request, address):
+        if not self.seats.acquire(blocking=False):
+            # 満員なら、黙っているいちばん古い接続を切って、席を空ける。
+            for old in list(self.silent.values())[:1]:
+                system.hang_up(old)
+            if not self.seats.acquire(timeout=1):
+                return self.shutdown_request(request)
+        self.silent[id(request)] = request
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.silent.pop(id(request), None)
+            self.seats.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.silent.pop(id(request), None)
+            self.seats.release()
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 10  # 用件を言い終えるまで。受け付けた後は WORK まで待つ
+    WORK = 90
+    server_version = "HereScribe"
+    sys_version = ""
+    origin = None  # この要求が通ってきた入口。entrance() が決める
+
+    def log_message(self, *args):
+        pass
+
+    def handle(self):
+        with contextlib.suppress(OSError):  # 途中で切れた接続は、記録に残さない
+            super().handle()
+
+    def reply(self, status, body, mime=None, cookie=None):
+        if mime is None:
+            mime = "application/json; charset=utf-8"
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", CSP)
+        if cookie:
+            kind = f"; Max-Age={remote.DEVICE_SECONDS}" if self.away() else ""
+            self.send_header(
+                "Set-Cookie",
+                f"{self.cookie_name()}={cookie}; Path=/; HttpOnly; SameSite=Strict{kind}",
+            )
+        self.end_headers()
+        self.wfile.write(body)
+        if status >= 400:
+            self.linger()
+
+    def linger(self):
+        """断った返事が、読み残した本文のせいで消えないようにする（Windows では接続ごと切れる）。"""
+        if self.headers.get("Content-Length", "0") == "0":
+            return
+        with contextlib.suppress(OSError):
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(0.5)
+            until = time.monotonic() + 2
+            while time.monotonic() < until and self.rfile.read1(262144):
+                pass
+
+    def entrance(self):
+        """画面の URL。違う宛先なら None。
+
+        Host の確認は、外部の名前を 127.0.0.1 に向ける攻撃（DNS rebinding）も防ぐ。
+        """
+        host = self.headers.get("Host")
+        relayed = any(k.lower().startswith(("x-forwarded-", "tailscale-")) for k in self.headers)
+        return ORIGIN if host == ORIGIN.split("//")[1] and not relayed else None
+
+    def away(self):
+        return False
+
+    def cookie_name(self):
+        if self.away():
+            return "local_transcribe_device"
+        # cookie はポートで分かれないため、名前で分ける。
+        return "local_transcribe_" + ORIGIN.rsplit(":", 1)[1]
+
+    def body(self, limit, empty=False):
+        length = int(self.headers.get("Content-Length", "0" if empty else "-1"))
+        if empty and length == 0:
+            return None
+        if not 0 < length <= limit:
+            raise ValueError
+        data = json.loads(self.rfile.read(length))
+        if not isinstance(data, dict):
+            raise ValueError
+        return data
+
+    def audio(self, j):
+        try:
+            f = audio_place.find(j, jobs.directory(j)).open("rb")
+        except FileNotFoundError:
+            return self.reply(404, {})
+        with f:
+            size = os.fstat(f.fileno()).st_size
+            lo, hi = 0, size - 1
+            value = self.headers.get("Range")
+            if value:
+                m = re.fullmatch(r"bytes=(\d{0,15})-(\d{0,15})", value)
+                if not m or not any(m.groups()):
+                    return self.reply(416, {})
+                a, b = m.groups()
+                if a:
+                    lo = int(a)
+                    if b:
+                        hi = min(int(b), hi)
+                else:
+                    lo = max(0, size - int(b))
+                if lo > hi:
+                    return self.reply(416, {})
+            ext = ".mp3" if j.get("extractedFingerprint") else Path(j["name"]).suffix.lower()
+            mime = {
+                ".m4a": "audio/mp4",
+                ".mp4": "audio/mp4",
+                ".aac": "audio/aac",
+                ".webm": "audio/webm",
+                ".wav": "audio/wav",
+            }.get(ext) or mimetypes.guess_type("a" + ext)[0]
+            if not mime or not mime.startswith("audio/"):
+                mime = "application/octet-stream"
+            self.send_response(206 if value else 200)
+            self.send_header("Content-Type", mime)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, no-store")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(hi - lo + 1))
+            if value:
+                self.send_header("Content-Range", f"bytes {lo}-{hi}/{size}")
+            self.end_headers()
+            f.seek(lo)
+            left = hi + 1 - lo
+            while left and j["state"] != "deleting":
+                chunk = f.read(min(262144, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
+    def handle_request(self):
+        self.server.silent.pop(id(self.connection), None)
+        self.connection.settimeout(self.WORK)
+        try:
+            self.route()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            pass
+        except (ValueError, http.cookies.CookieError, RecursionError):
+            self.reply(400, {})
+        except OSError:
+            self.reply(503, {})
+
+    do_GET = do_PUT = do_POST = do_DELETE = handle_request
+
+    def token(self):
+        cookies = http.cookies.SimpleCookie(self.headers.get("Cookie", ""))
+        name = self.cookie_name()
+        return cookies[name].value if name in cookies else ""
+
+    def device(self):
+        return remote.device_name(self.sender)
+
+    def signed_in(self):
+        value = self.token()
+        if self.away():
+            return remote.known(value, self.device())
+        return secrets.compare_digest(value.encode(), session.encode())
+
+    def route(self):
+        method, url = self.command, self.path
+        self.origin = self.entrance()
+        if not self.origin or self.headers.get("Origin", self.origin) != self.origin:
+            return self.reply(403, {})
+        site = self.headers.get("Sec-Fetch-Site")
+        page = method == "GET" and url in PAGES
+        # 最初の画面にはデータが無いので、開始コマンドが開くページからの移動だけを許す。
+        opening = url == "/" and page and self.headers.get("Sec-Fetch-Dest") == "document"
+        if site not in (None, "same-origin", "none") and not opening:
+            return self.reply(403, {})
+        if page:
+            file = STATIC / PAGES[url]
+            mime = "image/png" if file.suffix == ".png" else mimetypes.guess_type(file)[0] + "; charset=utf-8"
+            data = file.read_bytes()
+            if system.WINDOWS and url == "/":  # 画面の「Mac」を「PC」に読み替える印
+                data = data.replace(b"<html ", b'<html data-machine="windows" ', 1)
+            return self.reply(200, data, mime)
+        # <audio> は専用ヘッダーを付けられない。Host・Sec-Fetch-Site・cookie の検査は同じ。
+        audio_get = method == "GET" and re.fullmatch("/jobs/[a-f0-9]{32}/audio", url)
+        if (self.headers.get("X-Voice") != "1" and not audio_get) or (
+            method != "GET" and self.headers.get("Origin") != self.origin
+        ):
+            return self.reply(403, {})
+        if url == "/session" and method == "POST":
+            given = self.body(256).get("key")
+            if not isinstance(given, str):
+                return self.reply(401, {})
+            if self.away():
+                if self.signed_in():  # アイコンは、開くたびに使い終えた鍵を送ってくる
+                    return self.reply(200, {})
+                cookie = remote.inherit(given, self.device())
+            else:
+                cookie = secrets.compare_digest(given.encode(), entry.encode()) and session
+            return self.reply(200, {}, cookie=cookie) if cookie else self.reply(401, {})
+        if url == "/ask" and method == "POST" and self.away():
+            return self.ask()
+        if not self.signed_in():
+            return self.reply(401, {})
+        if url == "/allow" and method == "POST":
+            data = self.body(256)
+            return self.reply(200 if remote.decide(data.get("id"), data.get("allow") is True, self.sender if self.away() else "") else 404, {})
+        if url == "/home" and method == "POST" and self.away():
+            key = remote.home_key(self.token(), self.device(), self.sender)
+            return self.reply(200, dict(key=key)) if key else self.reply(401, {})
+        if url == "/jobs" and method == "GET":
+            return self.reply(200, self.listing())
+        if url == "/jobs" and method == "POST":
+            data = self.body(262144)
+            with jobs.lock:
+                status, answer = jobs.register(
+                    data.get("name"),
+                    data.get("size"),
+                    dictionary.merged(data.get("terms") or []) if data.get("dictionary") is True else data.get("terms"),
+                    max_speakers=data.get("maxSpeakers", 8),
+                    corrector=data.get("corrector"),
+                    language=data.get("language", "ja"),
+                    title=auto.state["titles"],
+                )
+            return self.reply(status, answer)
+        if url == "/jobs/import" and method == "POST":
+            length = int(self.headers.get("Content-Length", "-1"))
+            if not 0 < length <= note_archive.LIMIT:
+                return self.reply(413, {})
+            data = note_archive.unpack(self.rfile.read(length))
+            with jobs.lock:
+                status, view = jobs.import_note(data)
+            return self.reply(status, view)
+        if url == "/remote":
+            # 端末の一覧と解除、QR コードは、Mac の前にいる人だけができる。
+            return self.reply(403, {}) if self.away() else self.remote_settings(method)
+        if url == "/auto":
+            # Mac につないだ機器とフォルダを扱うので、Mac の前にいる人だけができる。
+            return self.reply(403, {}) if self.away() else self.auto_settings(method)
+        if url == "/recorded":
+            if self.away():
+                return self.reply(403, {})
+            return self.reply(200, auto.listed()) if method == "GET" else self.reply(405, {})
+        if url == "/quit":
+            if self.away() or method != "POST":
+                return self.reply(403, {})
+            self.body(256, empty=True)  # 読み残すと、Windows では返事が届く前に切れる
+            self.reply(200, {})
+            # 返事が届くのを待って終える。自分の中からは止められないので、別に動かす。
+            return threading.Timer(0.5, self.server.shutdown).start()
+        if url == "/update":
+            return self.reply(403, {}) if self.away() else self.update_settings(method)
+        if url == "/place":
+            return self.reply(403, {}) if self.away() else self.audio_settings(method)
+        if url == "/mail":
+            return self.reply(403, {}) if self.away() else self.mail_settings(method)
+        if url == "/icon":
+            return self.reply(403, {}) if self.away() else self.icon_settings(method)
+        if url == "/keep":
+            return self.keep_settings(method)
+        if url == "/dictionary" and method == "GET":
+            return self.reply(200, dictionary.view())
+        if url == "/dictionary" and method == "PUT":
+            data = self.body(262144)
+            saved = dictionary.save(data.get("rows"), data.get("version"))
+            return self.reply(200, saved) if saved else self.reply(409, {})
+        if url == "/formats":
+            return self.formats(method)
+        if url == "/llm":
+            # 大きなものを取り寄せるので、Mac の前にいる人だけができる。
+            return self.reply(403, {}) if self.away() else self.llm_settings(method)
+        match = re.fullmatch(r"/jobs/([a-f0-9]{32})(?:/([a-z0-9-]{1,40}))?", url)
+        if not match:
+            return self.reply(404, {})
+        return self.job(method, *match.groups())
+
+    def ask(self):
+        """まだ登録していない端末。引換券が無ければ依頼を作り、番号があれば確かめ、なければ「許可」を待つ。"""
+        data, address = self.body(256), self.sender
+        ticket, number = data.get("ticket"), data.get("number")
+        if ticket is None:
+            # 送り元の IP アドレスは、同じ機械のほかのアカウントなら偽れる。その人がいる機械では、番号を省かない。
+            cookie = remote.adopt(address) if system.alone() else None
+            if cookie:
+                return self.reply(200, dict(added=True), cookie=cookie)
+            if remote.tired(address):
+                return self.reply(423, {})
+            made = remote.request(address)
+            if not made:
+                return self.reply(429, {})
+            return self.reply(200, dict(ticket=made["ticket"], qr=picture(made["link"])))
+        if not isinstance(ticket, str) or not isinstance(number, (str, type(None))):
+            return self.reply(400, {})
+        cookie = remote.enter(ticket, address, number) if number else None
+        if number and not cookie and remote.tired(address):
+            return self.reply(423, {})
+        wait, cookie = (False, cookie) if cookie else remote.collect(ticket, address)
+        if cookie:
+            return self.reply(200, dict(added=True), cookie=cookie)
+        return self.reply(200, dict(wait=True)) if wait else self.reply(410, {})  # 番号が違っても、待つのは同じ
+
+    def remote_settings(self, method):
+        if method == "GET":
+            return self.reply(200, remote.view())
+        if method != "POST":
+            return self.reply(405, {})
+        data = self.body(256)
+        action = data.get("action")
+        if action == "on":
+            remote.start()
+        elif action == "off":
+            remote.forget()
+        elif action == "remove":
+            return self.reply(200 if remote.remove(data.get("id")) else 404, {})
+        elif action == "page":
+            return self.reply(200 if remote.open_page() else 409, {})
+        elif action == "qr":
+            url = remote.entrance()
+            if not url:
+                return self.reply(409, {})
+            return self.reply(200, dict(qr=picture(url)))
+        else:
+            return self.reply(400, {})
+        return self.reply(200, {})
+
+    def icon_settings(self, method):
+        """この Mac のデスクトップのアイコン。"""
+        if method == "POST":
+            on = self.body(256).get("on")
+            if not isinstance(on, bool):
+                return self.reply(400, {})
+            try:
+                make_launcher.place(config.APP.parent / system.STARTER) if on else make_launcher.take_away()
+            except (OSError, subprocess.SubprocessError):
+                return self.reply(409, {})
+        elif method != "GET":
+            return self.reply(405, {})
+        return self.reply(200, dict(on=make_launcher.placed()))
+
+    def auto_settings(self, method):
+        if method == "GET":
+            return self.reply(200, auto.view())
+        if method != "POST":
+            return self.reply(405, {})
+        data = self.body(65536)
+        action, done = data.get("action"), True
+        if action == "choose":
+            done = auto.choose_folder(auto.set_folder)
+        elif action == "inbox":
+            done = auto.choose_folder(auto.set_inbox)
+        elif action == "airdrop":
+            auto.set_airdrop(data.get("on"))
+        elif action == "twice":
+            done = auto.answer(data.get("id"), data.get("on") is True)
+        elif action == "clearInbox":
+            auto.set_inbox("")
+        elif action == "clear":
+            auto.set_folder("")
+        elif action == "add":
+            done = auto.add(data.get("id"), data.get("old") is True)
+        elif action == "remove":
+            done = auto.remove(data.get("id"))
+        elif action == "fetch":
+            mark = data.get("id")
+            if mark is not None and not isinstance(mark, str):
+                return self.reply(400, {})
+            done = auto.fetch(mark)
+        elif action == "documents":
+            auto.set_documents(data.get("documents"))
+        elif action == "inboxPath":
+            auto.set_inbox(auto.place(data.get("path")))
+        elif action == "folderPath":
+            auto.set_folder(auto.place(data.get("path")))
+        elif action == "clock":
+            auto.set_clock(data.get("on"))
+        elif action == "erase":
+            auto.set_erase(data.get("on"))
+        elif action == "titles":
+            auto.set_titles(data.get("on"))
+        elif action == "language":
+            auto.set_language(data.get("language"))
+        else:
+            return self.reply(400, {})
+        return self.reply(200 if done else 409, {})
+
+    def formats(self, method):
+        if method == "GET":
+            return self.reply(200, formats.view())
+        if method != "POST":
+            return self.reply(405, {})
+        data = self.body(4_000_000)
+        action, kind = data.get("action"), data.get("kind")
+        if action == "save":
+            try:
+                formats.save(kind, data.get("template"), data.get("language"), data.get("name"))
+            except formats.Taken:
+                return self.reply(409, {})
+        elif action == "delete":
+            if not isinstance(kind, str) or not formats.delete(kind):
+                return self.reply(404, {})
+            auto.drop_document(kind)
+        elif action == "adopt":
+            formats.adopt(data.get("custom"), data.get("edits"))
+        else:
+            return self.reply(400, {})
+        return self.reply(200, {})
+
+    def keep_settings(self, method):
+        """保存期間。変えると消えるものがあるので、変えられるのは Mac の前だけ。"""
+        if method == "GET":
+            with jobs.lock:
+                audio = sum(size for _, size in jobs.audio_sizes())
+            return self.reply(200, dict(jobs.keep, bytes=jobs.used(), audioBytes=audio, free=audio_place.free(jobs.STORE)))
+        if self.away():
+            return self.reply(403, {})
+        if method != "POST":
+            return self.reply(405, {})
+        data = self.body(256)
+        given = {k: data[k] for k in ("limit", "percent") if k in data}
+        return self.reply(200, jobs.set_keep(data.get("audio"), data.get("result"), data.get("trial") is True, **given))
+
+    def mail_settings(self, method):
+        """完了のメール通知。パスワードは受け取るだけで、返さない。"""
+        if method == "POST":
+            data = self.body(32768)
+            action = data.get("action")
+            if action == "save":
+                mail.change(data)
+            elif action == "test":
+                if not mail.ready():
+                    return self.reply(409, {})
+                mail.attempt(mail.sample())
+            elif action == "forget":
+                mail.forget()
+            else:
+                return self.reply(400, {})
+        elif method != "GET":
+            return self.reply(405, {})
+        return self.reply(200, mail.view())
+
+    def audio_settings(self, method):
+        """音声の置き場所。"""
+        if method == "GET":
+            return self.reply(200, audio_place.view())
+        if method != "POST":
+            return self.reply(405, {})
+        action, done = self.body(256).get("action"), True
+        if action == "choose":
+            done = auto.choose_folder(audio_place.choose)
+        elif action == "clear":
+            audio_place.choose("")
+        elif action == "open":
+            done = audio_place.open_folder()
+        else:
+            return self.reply(400, {})
+        return self.reply(200 if done else 409, {})
+
+    def llm_settings(self, method):
+        if method == "GET":
+            return self.reply(200, llm.view(local_models(fresh=True)))
+        if method != "POST":
+            return self.reply(405, {})
+        data = self.body(1024)
+        action, done = data.get("action"), True
+        if action == "use":
+            done = llm.use(data.get("name"))
+        elif action == "add":
+            llm.add(data.get("name"))
+        elif action == "remove":
+            llm.remove(data.get("name"))
+        elif action == "cancel":
+            llm.cancel()
+        elif action == "restore":
+            llm.restore()
+        elif action == "edit":
+            llm.edit()
+        else:
+            return self.reply(400, {})
+        return self.reply(200 if done else 409, {})
+
+    def update_settings(self, method):
+        if method == "POST":
+            data = self.body(256)
+            action = data.get("action")
+            if action == "check":
+                threading.Thread(target=update.check, args=(True,), daemon=True).start()
+            elif action == "install":
+                if not update.install(self.server.shutdown):
+                    return self.reply(409, {})
+            elif action == "skip":
+                update.skip()
+            elif action == "auto":
+                update.set_auto(data.get("on"))
+            else:
+                return self.reply(400, {})
+        elif method != "GET":
+            return self.reply(405, {})
+        return self.reply(200, update.view())
+
+    def listing(self):
+        models = local_models()
+        with jobs.lock:
+            rows = [jobs.info(j) for j in jobs.items.values()]
+            return dict(
+                items=sorted(rows, key=lambda j: -j["created"]),
+                usage=dict(
+                    jobs.counts(),
+                    availableBytes=jobs.available(),
+                    longest=audio_files.longest(),
+                ),
+                settings=dict(
+                    audioDays=jobs.keep["audio"],
+                    resultDays=jobs.keep["result"],
+                    dictionary=dictionary.view()["version"],
+                    models=[m["name"] for m in models],
+                    defaultModel=ollama.default(models),
+                    more=[] if self.away() else llm.missing(models),
+                ),
+                download=None if self.away() else llm.progress(),
+                update=None if self.away() else update.line(),
+                twice=[] if self.away() else [dict(id=k, note=n) for k, n in list(auto.twice.items())],
+                asking=remote.waiting(self.sender if self.away() else ""),
+            )
+
+    def job(self, method, key, op):
+        with jobs.lock:
+            j = jobs.items.get(key)
+        if not j or j["state"] == "deleting":
+            return self.reply(404, {})
+        if method == "PUT" and not op:
+            return self.reply(
+                jobs.upload(j, self.rfile, int(self.headers.get("Content-Length", "-1"))), {}
+            )
+        if method == "DELETE" and not op:
+            with jobs.lock:
+                return self.reply(jobs.operate(j, "delete"), {})
+        if method == "POST" and op in ("minutes", "stop", "restart"):
+            options = reports.settings(self.body(32768)) if op == "minutes" else None
+            with jobs.lock:
+                return self.reply(jobs.operate(j, op, options), {})
+        if method == "POST" and op == "name":
+            title = self.body(4096).get("name")
+            with jobs.lock:
+                jobs.rename(j, title)
+                return self.reply(200, dict(name=j["name"]))
+        if method == "POST" and op == "voices":
+            count = self.body(256).get("count")
+            if type(count) is not int or not 1 <= count <= 8:
+                return self.reply(400, {})
+            with jobs.lock:
+                return self.reply(jobs.operate(j, op, count), {})
+        if method == "POST" and op == "redo":
+            # 最初に使った AI でやり直す。もう無ければ標準のもの。校正なしを選んであれば、そのまま。
+            ask, names, model = self.body(65536), [m["name"] for m in local_models()], j.get("corrector")
+            if model and model not in names:
+                model = ollama.default(local_models())
+            rows = ask.get("terms")  # 画面で選んだ辞書。無ければ、保存してあるもの
+            options = dict(ask=ask, model=model, terms=jobs.glossary(dictionary.rows() if rows is None else rows))
+            with jobs.lock:
+                return self.reply(jobs.operate(j, op, options), {})
+        if op == "redo" and method == "DELETE":
+            with jobs.lock:
+                (jobs.directory(j) / "redo").unlink(missing_ok=True)
+            return self.reply(200, {})
+        if op == "doubts" and method == "POST":
+            known = self.body(1000).get("id")
+            with jobs.lock:
+                file = jobs.directory(j) / op
+                file.write_text(json.dumps([r for r in self.doubts(j) if r["id"] != known], ensure_ascii=False))
+            return self.reply(200, {})
+        if op == "note" and method == "PUT":
+            payload = self.body(4_000_000)
+            with jobs.lock:
+                if not jobs.info(j)["hasText"]:
+                    return self.reply(404, {})
+                version = note_store.update(jobs.directory(j), payload)
+                if version is None:
+                    return self.reply(409, {})
+                jobs.update(j, version=version)
+                done = dict(version=version)
+                if "split" in payload or "join" in payload:
+                    done["parts"] = note_store.read(jobs.directory(j))["parts"]
+                    done["doubts"] = dropped.located(self.doubts(j), done["parts"])
+            return self.reply(200, done)
+        if method != "GET":
+            return self.reply(405, {})
+        if op == "audio":
+            if not j.get("finished") or not jobs.has_audio(j):
+                return self.reply(404, {})
+            return self.audio(j)
+        with jobs.lock:
+            view, folder = jobs.info(j), jobs.directory(j)
+            if op == "note" and view["hasText"]:
+                note = note_store.read(folder)
+                note.update(
+                    doubts=dropped.located(self.doubts(j), note["parts"]),
+                    templates=formats.templates(jobs.language(j)),
+                    templateNames=reports.NAMES,
+                )
+                return self.reply(200, note)
+            if op == "redo" and view.get("redo"):
+                return self.reply(200, dict(rows=json.loads((folder / op).read_text()), terms=j.get("redoTerms", 0)))
+            if op == "backup":
+                return self.backup(j, view, folder)
+            if reports.is_report(op) and (folder / op).is_file():
+                return self.reply(200, (folder / op).read_bytes(), "text/plain; charset=utf-8")
+        return self.reply(404, {})
+
+    def doubts(self, j):
+        file = jobs.directory(j) / "doubts"
+        return json.loads(file.read_text()) if file.is_file() else []
+
+    def backup(self, j, view, folder):
+        if not view["hasText"] or j["state"] not in ("done", "failed", "stopped"):
+            return self.reply(409, {})
+        if self.headers.get("X-Note-Version") != j.get("version", "0"):
+            return self.reply(409, {})
+        data = note_archive.pack(folder, view)
+        if len(data) > note_archive.LIMIT:
+            return self.reply(413, {})
+        try:
+            note_archive.unpack(data)
+        except ValueError:
+            return self.reply(422, {})
+        return self.reply(200, data, "application/json; charset=utf-8")
+
+
+class AwayHandler(Handler):
+    """Tailscale が受け渡した通信。先頭に送り元の IP アドレスが付く。"""
+
+    sender = ""
+    strangers = threading.BoundedSemaphore(8)  # 持ち主でない端末を、同時に相手にする数。持ち主の分をふさがせない
+
+    def handle(self):
+        with contextlib.suppress(OSError):
+            self.sender = remote.sender(self.rfile)
+            if not self.sender:
+                return
+            if remote.mine(self.sender):
+                return super().handle()
+            if self.strangers.acquire(blocking=False):
+                try:
+                    super().handle()
+                finally:
+                    self.strangers.release()
+
+    def entrance(self):
+        host = self.headers.get("Host")
+        with remote.lock:
+            known = host in remote.state["hosts"] and self.sender not in remote.state["own"]
+        return f"http://{host}" if known and remote.mine(self.sender) else None
+
+    def away(self):
+        return True
+
+    def route(self):
+        with remote.lock:
+            known, here = self.headers.get("Host") in remote.state["hosts"], self.sender in remote.state["own"]
+        if known and self.command == "GET" and self.path == "/" and (here or not remote.mine(self.sender)):
+            english = not self.headers.get("Accept-Language", "ja").startswith("ja")
+            return self.reply(403, (HERE if here else STRANGER)[english], "text/html; charset=utf-8")
+        super().route()
+
+
+def write_opener():
+    """鍵を自分だけが読めるファイルに置く。コマンドの引数はほかのアカウントからも見えるため。"""
+    OPENER.unlink(missing_ok=True)
+    fd = os.open(OPENER, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(
+            '<!doctype html><meta charset="utf-8"><title>HereScribe</title>'
+            f'<script>location.replace("{ORIGIN}/#{entry}")</script>'
+        )
+
+
+def show(url_only):
+    if url_only:
+        print(re.search(r'"(http[^"]+)"', OPENER.read_text())[1], flush=True)
+    else:
+        system.show(OPENER)
+
+
+def missing():
+    """足りないものの説明。そろっていれば空。"""
+    if not os.path.isabs(config.FFMPEG) or not (config.MODELS / "ready").is_file():
+        return f"導入が終わっていません。{system.INSTALLER} を実行してください。"
+    return ""
+
+
+def main():
+    parser = argparse.ArgumentParser(description="この Mac で録音を文字起こしする Web 画面を開く")
+    parser.add_argument("--background", action="store_true", help="窓を出さずに動く。アイコンから開くとき")
+    parser.add_argument("--url", action="store_true", help="ブラウザを開かず、鍵の付いた URL を表示する")
+    parser.add_argument("--version", action="store_true", help="版の番号だけを表示する")
+    options = parser.parse_args()
+    if options.version:
+        return print(update.VERSION)
+    os.umask(0o077)
+    config.HOME.mkdir(mode=system.PRIVATE, parents=True, exist_ok=True)
+    config.HOME.chmod(0o700)
+    lock = (config.HOME / "lock").open("a")
+    if not system.hold(lock):
+        # 開くまでの数秒に、もう一度押されることがある。先に始めたほうが開くのを待つ。
+        if OPENER.is_file():
+            return show(options.url)
+        for _ in range(60):
+            time.sleep(0.5)
+            if OPENER.is_file():
+                return show(True) if options.url else None
+        raise SystemExit("別の画面で起動中です。少し待ってからもう一度お試しください。")
+    if options.background:
+        # 不具合を調べるための記録。開くたびに空にする。
+        sys.stdout = sys.stderr = (config.HOME / "server.log").open("a", encoding="utf-8", buffering=1)
+        sys.stdout.truncate(0)
+    problem = missing()
+    if problem:
+        raise SystemExit(problem)
+    try:
+        server = Server(("127.0.0.1", config.values["port"]), Handler)
+        outer = Server(("127.0.0.1", 0), AwayHandler)
+    except OSError:
+        raise SystemExit(
+            f"ポート {config.values['port']} は別のアプリが使っています。"
+            f"{config.HOME / 'config.toml'} の port を変えてください。"
+        ) from None
+    system.prepare()
+    jobs.init()
+    write_opener()
+
+    def stop(sig, frame):
+        raise KeyboardInterrupt
+
+    for sig in system.STOP_SIGNALS:
+        signal.signal(sig, stop)
+    threading.Thread(target=jobs.scheduler, daemon=True).start()
+    threading.Thread(target=jobs.exclude_from_backup, daemon=True).start()
+    auto.run()
+    audio_place.run(jobs)
+    mail.run()
+    threading.Thread(target=setup_ollama.wake, daemon=True).start()
+    threading.Thread(target=llm.resume, daemon=True).start()
+    remote.door = outer.server_port
+    threading.Thread(target=outer.serve_forever, daemon=True).start()
+    remote.resume()
+    update.begin()
+    print(f"起動しました: {ORIGIN}", flush=True)
+    if not options.background:
+        print("終了するには、この画面で Control + C を押します。", flush=True)
+    show(options.url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        OPENER.unlink(missing_ok=True)
+        remote.close()
+        jobs.stop_all()
+        server.server_close()
+        print("終了しました。", flush=True)
+
+
+def run():
+    """動かす。開けなかったときは、その理由を返す。"""
+    try:
+        main()
+    except (SystemExit, config.ConfigError) as exc:
+        if isinstance(exc, SystemExit) and not isinstance(exc.code, str):
+            raise
+        return str(exc)
+    except Exception as exc:
+        traceback.print_exc()
+        return f"{type(exc).__name__}: {exc}"
+    return ""
+
+
+if __name__ == "__main__":
+    reason = run()
+    if reason:
+        print(reason, file=sys.stderr, flush=True)
+        if update.TRIAL.exists():  # 更新の途中。窓は出さず、前の版に戻してもらう
+            update.TRIAL.write_text("failed")
+        elif "--background" in sys.argv:
+            system.tell(reason)
+        raise SystemExit(1)
