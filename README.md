@@ -11,46 +11,46 @@
 ## 特徴
 
 <p>
-<img src="docs/images/ja-feature-1.png" width="830" alt="録音も文字も、外に出さない。AIはすべて自分のパソコンの中で動作。守秘義務のある仕事向け">
+<img src="docs/images/ja-feature-1.png" width="828" alt="録音も文字も、外に出さない。AIはすべて自分のパソコンの中で動作。守秘義務のある仕事向け">
 </p>
 
 <p>
-<img src="docs/images/ja-feature-2.png" width="412" alt="つなぐだけ、送るだけ。レコーダーをつなぐか、スマホから送信。終わったらメールでお知らせ">
-<img src="docs/images/ja-feature-3.png" width="412" alt="誤りは100文字に約3文字。朗読での実測。音声認識AI「Whisper」だけの場合より約4割少ない">
+<img src="docs/images/ja-feature-2.png" width="408" alt="つなぐだけ、送るだけ。レコーダーをつなぐか、スマホから送信。終わったらメールでお知らせ"> &nbsp;
+<img src="docs/images/ja-feature-3.png" width="408" alt="誤りは100文字に約3文字。朗読での実測。音声認識AI「Whisper」だけの場合より約4割少ない">
 </p>
 
 <p>
-<img src="docs/images/ja-feature-4.png" width="412" alt="間違いは、そこだけやり直し。言葉を辞書に登録して再文字起こし。変わった箇所は色で表示">
-<img src="docs/images/ja-feature-5.png" width="412" alt="書式は自由自在。議事録、報告書、カルテの下書き。自分のテンプレートも登録">
+<img src="docs/images/ja-feature-4.png" width="408" alt="間違いは、そこだけやり直し。言葉を辞書に登録して再文字起こし。変わった箇所は色で表示"> &nbsp;
+<img src="docs/images/ja-feature-5.png" width="408" alt="書式は自由自在。議事録、報告書、カルテの下書き。自分のテンプレートも登録">
 </p>
 
 <p>
-<img src="docs/images/ja-feature-6.png" width="412" alt="丸ごとバックアップ。録音・文字・議事録を1つのファイルに。あとから読み込んで復元">
-<img src="docs/images/ja-feature-7.png" width="412" alt="無料。利用者登録なし。月額料金なし。文字起こしの時間制限もなし">
+<img src="docs/images/ja-feature-6.png" width="408" alt="丸ごとバックアップ。録音・文字・議事録を1つのファイルに。あとから読み込んで復元"> &nbsp;
+<img src="docs/images/ja-feature-7.png" width="408" alt="無料。利用者登録なし。月額料金なし。文字起こしの時間制限もなし">
 </p>
 
 ## 実際の画面
 
 <p>
-<img src="docs/images/ja-step1.png" width="412" alt="1. 録音を入れる。「文字起こしを開始」を押す画面">
-<img src="docs/images/ja-step2.png" width="412" alt="2. 待つ。進み具合と終了予定の時刻が出る画面">
+<img src="docs/images/ja-step1.png" width="408" alt="1. 録音を入れる。「文字起こしを開始」を押す画面"> &nbsp;
+<img src="docs/images/ja-step2.png" width="408" alt="2. 待つ。進み具合と終了予定の時刻が出る画面">
 </p>
 
 <p>
-<img src="docs/images/ja-step3.png" width="412" alt="3. 誰が何を話したか分かる。話者ごとに分かれた文字起こし">
-<img src="docs/images/ja-step4.png" width="412" alt="4. 議事録になる。決定事項、担当と期限の例">
+<img src="docs/images/ja-step3.png" width="408" alt="3. 誰が何を話したか分かる。話者ごとに分かれた文字起こし"> &nbsp;
+<img src="docs/images/ja-step4.png" width="408" alt="4. 議事録になる。決定事項、担当と期限の例">
 </p>
 
 <p>
-<img src="docs/images/ja-card-redo.png" width="412" alt="間違いは、選んだ所だけやり直し。元の文は赤い取り消し線、新しい文は黄色で表示">
-<img src="docs/images/ja-card-format.png" width="412" alt="カルテなど、自分の書式も作れる。カルテの下書きの書式を作る画面">
+<img src="docs/images/ja-card-redo.png" width="408" alt="間違いは、選んだ所だけやり直し。元の文は赤い取り消し線、新しい文は黄色で表示"> &nbsp;
+<img src="docs/images/ja-card-format.png" width="408" alt="カルテなど、自分の書式も作れる。カルテの下書きの書式を作る画面">
 </p>
 
 ## はじめる
 
 <p>
-<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg"><img src="docs/images/ja-get-mac.png" width="412" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a>
-<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe"><img src="docs/images/ja-get-windows.png" width="412" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
 </p>
 
 開いて待つだけで、必要なものがすべて入る。警告が出たときは [インストールの手順](docs/details.md#インストール) へ。

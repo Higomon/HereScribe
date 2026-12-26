@@ -11,46 +11,46 @@
 ## Why HereScribe
 
 <p>
-<img src="docs/images/en-feature-1.png" width="830" alt="Recordings stay on your computer. Every AI model runs locally, so it suits confidential work.">
+<img src="docs/images/en-feature-1.png" width="828" alt="Recordings stay on your computer. Every AI model runs locally, so it suits confidential work.">
 </p>
 
 <p>
-<img src="docs/images/en-feature-2.png" width="412" alt="Plug in or send. Connect a recorder or use your phone. Get an email when it is done.">
-<img src="docs/images/en-feature-3.png" width="412" alt="4 errors per 100 words. Measured on read speech. About a quarter fewer than Whisper alone.">
+<img src="docs/images/en-feature-2.png" width="408" alt="Plug in or send. Connect a recorder or use your phone. Get an email when it is done."> &nbsp;
+<img src="docs/images/en-feature-3.png" width="408" alt="4 errors per 100 words. Measured on read speech. About a quarter fewer than Whisper alone.">
 </p>
 
 <p>
-<img src="docs/images/en-feature-4.png" width="412" alt="Redo only what is wrong. Add a word to your dictionary and redo that part. Changes are shown in color.">
-<img src="docs/images/en-feature-5.png" width="412" alt="Your own formats. Minutes, reports, clinic note drafts, or any template you write.">
+<img src="docs/images/en-feature-4.png" width="408" alt="Redo only what is wrong. Add a word to your dictionary and redo that part. Changes are shown in color."> &nbsp;
+<img src="docs/images/en-feature-5.png" width="408" alt="Your own formats. Minutes, reports, clinic note drafts, or any template you write.">
 </p>
 
 <p>
-<img src="docs/images/en-feature-6.png" width="412" alt="One-file backup. Save audio, transcript and documents together. Import them again anytime.">
-<img src="docs/images/en-feature-7.png" width="412" alt="Free. No sign-up, no monthly fee, no limit on transcription minutes.">
+<img src="docs/images/en-feature-6.png" width="408" alt="One-file backup. Save audio, transcript and documents together. Import them again anytime."> &nbsp;
+<img src="docs/images/en-feature-7.png" width="408" alt="Free. No sign-up, no monthly fee, no limit on transcription minutes.">
 </p>
 
 ## See it in action
 
 <p>
-<img src="docs/images/en-step1.png" width="412" alt="1. Add a recording and start the transcription">
-<img src="docs/images/en-step2.png" width="412" alt="2. Wait. Progress and the estimated finish time are shown">
+<img src="docs/images/en-step1.png" width="408" alt="1. Add a recording and start the transcription"> &nbsp;
+<img src="docs/images/en-step2.png" width="408" alt="2. Wait. Progress and the estimated finish time are shown">
 </p>
 
 <p>
-<img src="docs/images/en-step3.png" width="412" alt="3. See who said what. A transcript separated by speaker">
-<img src="docs/images/en-step4.png" width="412" alt="4. Turn it into minutes with decisions and actions">
+<img src="docs/images/en-step3.png" width="408" alt="3. See who said what. A transcript separated by speaker"> &nbsp;
+<img src="docs/images/en-step4.png" width="408" alt="4. Turn it into minutes with decisions and actions">
 </p>
 
 <p>
-<img src="docs/images/en-card-redo.png" width="412" alt="Fix only the parts you choose. Red strikethrough marks the original wording and yellow highlights the new text">
-<img src="docs/images/en-card-format.png" width="412" alt="Create your own templates. Editing a template for a clinic note draft">
+<img src="docs/images/en-card-redo.png" width="408" alt="Fix only the parts you choose. Red strikethrough marks the original wording and yellow highlights the new text"> &nbsp;
+<img src="docs/images/en-card-format.png" width="408" alt="Create your own templates. Editing a template for a clinic note draft">
 </p>
 
 ## Get started
 
 <p>
-<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg"><img src="docs/images/en-get-mac.png" width="412" alt="Download for Mac. M-series chip, 16 GB of memory or more (64 GB recommended)"></a>
-<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe"><img src="docs/images/en-get-windows.png" width="412" alt="Download for Windows (experimental). NVIDIA graphics card with 8 GB of its own memory or more"></a>
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg"><img src="docs/images/en-get-mac.png" width="408" alt="Download for Mac. M-series chip, 16 GB of memory or more (64 GB recommended)"></a> &nbsp;
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe"><img src="docs/images/en-get-windows.png" width="408" alt="Download for Windows (experimental). NVIDIA graphics card with 8 GB of its own memory or more"></a>
 </p>
 
 Open the file and wait while everything is installed. If you see a warning, follow the [installation steps](docs/details.en.md#install-herescribe).
