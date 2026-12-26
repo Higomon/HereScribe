@@ -21,6 +21,8 @@ rm -f "$app/Contents/Resources/Assets.car"
 plutil -remove CFBundleIconName "$app/Contents/Info.plist" 2>/dev/null || true
 plutil -replace CFBundleIdentifier -string herescribe.installer "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
-rm -f "$out/HereScribe.dmg"
-hdiutil create -quiet -volname HereScribe -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/HereScribe.dmg"
-echo "$out/HereScribe.dmg"
+version="$(sed -n 's/^ "version": "\([0-9.]*\)".*/\1/p' "$out/update.json")"
+[ -n "$version" ] || exit 1
+rm -f "$out/HereScribe-$version.dmg"
+hdiutil create -quiet -volname HereScribe -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/HereScribe-$version.dmg"
+echo "$out/HereScribe-$version.dmg"

@@ -29,7 +29,7 @@ The download is 10 to 30 GB. Depending on your connection, installation can take
 
 ### Mac
 
-1. Download and open [HereScribe.dmg](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg), then double-click **Install HereScribe**.
+1. Download and open [HereScribe-0.1.4.dmg](https://github.com/Higomon/HereScribe/releases/download/v0.1.4/HereScribe-0.1.4.dmg), then double-click **Install HereScribe**.
 2. If macOS displays a warning, click **Done**. Open **System Settings → Privacy & Security** and click **Open Anyway** near the bottom.
 3. Click **Open Anyway** again. HereScribe opens when installation finishes.
 
@@ -50,7 +50,7 @@ The warning appears because the developer isn't enrolled in Apple's paid develop
 
 ### Windows (experimental)
 
-1. Download and open [HereScribe-Setup.exe](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe).
+1. Download and open [HereScribe-Setup-0.1.4.exe](https://github.com/Higomon/HereScribe/releases/download/v0.1.4/HereScribe-Setup-0.1.4.exe).
 2. If you see a blue warning screen, click **More info** and then **Run anyway**.
 3. Click **Install**. HereScribe opens when installation finishes.
 

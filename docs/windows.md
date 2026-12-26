@@ -21,7 +21,7 @@ GPU のない PC は、処理する側にはなれない。処理する Mac か 
 
 ## 導入
 
-1. [HereScribe-Setup.exe](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe) をダウンロードして開く
+1. [HereScribe-Setup-0.1.4.exe](https://github.com/Higomon/HereScribe/releases/download/v0.1.4/HereScribe-Setup-0.1.4.exe) をダウンロードして開く
 2. 青い警告（SmartScreen）が出たら「詳細情報」→「実行」を押す。有料の署名を付けていないためである
 3. 「始める」を押す。終わると画面が開く
 

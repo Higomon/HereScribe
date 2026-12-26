@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -148,6 +149,13 @@ class Switch(unittest.TestCase):
         self.assertFalse(stage.exists() or (home / "venv.old").exists() or (home / "venv.new").exists())
         self.assertEqual((root / "old-file").exists(), not works)  # 新しい版にないものは残さず、戻すときは戻す
         return (root / "app/v").read_text(), (home / "venv/v").read_text(), (home / "update-failed").exists()
+
+    def test_download_links_point_to_this_version(self):
+        """説明書のリンクは、tools/release.py が書き換える。"""
+        root = Path(update.__file__).resolve().parents[1]
+        for path in (*root.glob("README*.md"), *(root / "docs").glob("*.md")):
+            for link in re.findall(r"releases/[^)\"\s]+\.(?:dmg|exe)", path.read_text(encoding="utf-8")):
+                self.assertRegex(link, rf"^releases/download/v{update.VERSION}/HereScribe(-Setup)?-{update.VERSION}\.(dmg|exe)$")
 
     def test_swaps(self):
         self.assertEqual(self.run_switch(True), ("2", "2", False))
