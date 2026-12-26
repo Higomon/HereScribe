@@ -46,11 +46,8 @@ Automatic documents and email are off until you turn them on in Settings, under 
 
 What happens to each recording:
 
-```mermaid
-flowchart LR
-  A[Recording] --> B[Up to 3 speech recognizers] --> C[AI compares and corrects] --> D[Speakers] --> E[Note] --> F[Summary and minutes]
-  E --> G[Add terms to the glossary] --> H[Redo only the chosen parts] --> E
-```
+- **Transcription:** up to three speech recognizers → AI compares and corrects → speakers are identified → summary and minutes
+- **Fixing mistakes:** add terms to the glossary → choose the parts → only those parts are transcribed again → review the changes and keep the ones you want
 
 ## Install
 
