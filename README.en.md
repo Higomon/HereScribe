@@ -2,180 +2,163 @@
 
 [日本語](README.md) | **English**
 
-**Private transcription for one.** From recording to meeting minutes, all on your own Mac or PC.
+**Turn recordings into transcripts and meeting minutes on your own Mac or Windows PC.** HereScribe is a single-user app for confidential work in fields like health care, law and counseling. Your audio and text stay on your own devices.
 
-HereScribe was inspired by [Rimo](https://rimo.app/), a paid transcription service in Japan. The goal is to do the same kind of work entirely on your own computer. This project is not connected with Rimo, and we have not compared their performance.
+HereScribe is free, with no sign-up or monthly fee. Both the recordings and the interface can be in English or Japanese.
 
-**This is a beta (0.1.0).** Everything from transcription to documents works, but it needs more testing with long real meetings and on computers with less memory.
+## What you can do
 
-![HereScribe showing a transcript with speakers](docs/images/en-note.png)
+- **Send recordings home from your phone.** [Tailscale](https://tailscale.com/) is an app that securely connects your phone to your computer at home or work. Send the audio and read the transcript on your phone.
+- **Check who said what.** HereScribe estimates who spoke when. Use the play button beside a passage to hear it again.
+- **Fix a name or technical term.** Add it to your glossary, then transcribe just the sections you select. HereScribe **highlights the changes** so you can choose which ones to keep.
+- **Draft summaries, minutes and reports.** Use a built-in template or create your own.
+- **Automate the whole process.** Plug in a registered voice recorder. HereScribe can import new recordings, transcribe and correct them, draft minutes and **email you when it's done**.
 
-## Features
+The AI runs on your computer. You can use the default settings or [choose a different AI for corrections and documents](docs/models.en.md).
 
-- **Your audio and text stay with you.** Nothing is sent to a cloud AI. HereScribe is made for work that must stay private, such as health care, law and counseling.
-- **Send audio home safely from anywhere.** Your phone sends recordings to your Mac or PC at home or work over encrypted [Tailscale](https://tailscale.com/). All processing happens there.
-- **Accurate.** Up to three speech recognizers listen to the same audio. An AI model then compares their results and corrects the text.
-- **Fix only the parts that are wrong.** Add names and special terms to your glossary, choose the parts with mistakes, and transcribe just those parts again. **Every change is shown in color**, and you choose which ones to keep.
-- **Speakers and synced playback.** See who said what, and click any part to hear it again.
-- **Summaries, minutes and reports.** Use the built-in formats or write your own.
-- **Automatic import.** Connect a voice recorder, use AirDrop, or put files in a folder you choose.
-- **Email when it is done.** For recordings that were imported automatically, HereScribe can send you a message through Gmail, with a link to the note if you like. It never includes the audio or the text.
-- **Choose your own AI model.** Correction and documents use [Ollama](https://ollama.com/), and you can change the model in Settings.
-- **Made for one person.** It is just your own computer and your own devices. There is no sharing, and there are no user accounts to manage.
-- **Free.** No sign-up and no monthly fee.
-- **English and Japanese.** For both recordings and the screen.
+## Will it run on my computer?
 
-## Screens
-
-| Transcribe only the chosen parts again | Minutes |
-|---|---|
-| ![Changes shown in color](docs/images/en-redo.png) | ![Minutes](docs/images/en-minutes.png) |
-
-The meeting in these pictures is made up.
-
-## How it works
-
-| Where you are | What you do | What happens next |
+| Computer | What you need | Free disk space |
 |---|---|---|
-| **Away from home** | Choose a recording on your phone and send it | It goes to your Mac at home over Tailscale, is transcribed and corrected, and you read the result on your phone |
-| **With a voice recorder** | Plug it into your Mac | New recordings are imported and transcribed, minutes are written, and **you get an email** |
-| **With your iPhone nearby** | Send the recording with AirDrop | It is transcribed, minutes are written, and **you get an email** |
-| **At your Mac** | Drop an audio or video file on the page | It is transcribed and corrected, and you check it on the screen |
+| **Mac** | Apple silicon (an M-series chip), at least 16 GB of memory and macOS 14 or later | About 30 GB |
+| **Windows (experimental)** | Windows 10 (22H2) or later, at least 16 GB of memory and an NVIDIA graphics card with at least 8 GB of its own memory | About 32 GB |
 
-Automatic documents and email are off until you turn them on in Settings, under Automation. You register a voice recorder once, the first time you connect it.
+We recommend a **Mac with 64 GB of memory** or a Windows PC that matches [our tested configuration](docs/models.en.md). Allow 50 GB of free disk space on either computer.
 
-What happens to each recording:
+We haven't tested the minimum memory configurations. The Windows installer checks whether your PC meets the requirements. The [Windows guide](docs/windows.md) (in Japanese) lists what we've tested.
 
-- **Transcription:** up to three speech recognizers → AI compares and corrects → speakers are identified → summary and minutes
-- **Fixing mistakes:** add terms to the glossary → choose the parts → only those parts are transcribed again → review the changes and keep the ones you want
+## Install HereScribe
 
-## Install
-
-The download is 10 to 30 GB. It takes from a few minutes to a few hours.
+The download is 10 to 30 GB. Depending on your connection, installation can take a few minutes to a few hours.
 
 ### Mac
 
-1. Open Terminal (press `⌘`+Space and type "Terminal")
-2. Paste this line and press Enter
+1. Download and open [HereScribe.dmg](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg), then double-click **Install HereScribe**.
+2. If macOS displays a warning, click **Done**. Open **System Settings → Privacy & Security** and click **Open Anyway** near the bottom.
+3. Click **Open Anyway** again. HereScribe opens when installation finishes.
+
+The warning appears because the developer isn't enrolled in Apple's paid developer program.
+
+<details><summary>Install from Terminal instead</summary>
+
+1. Press `⌘`+Space, type “Terminal” and open it.
+2. Paste the following command and press Enter. The installer displays messages in Japanese.
 
    ```bash
    curl -fsSL https://github.com/Higomon/HereScribe/releases/latest/download/install-mac.sh | bash
    ```
 
-3. HereScribe opens when it is done. Next time, open HereScribe on your desktop
-
-Messages in Terminal are in Japanese.
-
-<details><summary>Without Terminal (dmg)</summary>
-
-1. Download and open [HereScribe.dmg](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe.dmg), then double-click "Install HereScribe"
-2. If a warning appears, click "Done". Open System Settings, then Privacy & Security, and click "Open Anyway" near the bottom
-3. Click "Open Anyway" again. HereScribe opens when it is done
-
-The warning appears because this app is not registered with Apple's paid developer program.
+3. HereScribe opens automatically when installation finishes.
 
 </details>
 
 ### Windows (experimental)
 
-1. Download and open [HereScribe-Setup.exe](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe)
-2. If a blue warning appears, click "More info", then "Run anyway"
-3. Click "Install". HereScribe opens when it is done
+1. Download and open [HereScribe-Setup.exe](https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Setup.exe).
+2. If you see a blue warning screen, click **More info** and then **Run anyway**.
+3. Click **Install**. HereScribe opens when installation finishes.
 
-The warning appears because the file has no paid signature. More in [docs/windows.md](docs/windows.md) (Japanese).
+Windows may show a warning because the installer lacks a paid code-signing certificate.
 
-### Let an AI agent do it
+<details><summary>Install with Claude Code or Codex on Mac or Windows</summary>
 
-Give the URL of this page to Claude Code or Codex and say "Install this". The steps are in [AGENTS.md](AGENTS.md).
+Give Claude Code or Codex the URL of this page and ask it to install HereScribe. The instructions are in [AGENTS.md](AGENTS.md).
 
-### Updates
+</details>
 
-When a new version is out, a message appears at the top of the screen. Just click "Update". Your notes and settings stay as they are.
+## Transcribe your first recording
 
-## Recommended computers
+1. Drag an audio or video file onto the HereScribe page and click **Start transcription**.
+2. When the transcript is ready, play back any section to check names, numbers and decisions.
 
-| | Recommended | Minimum |
-|---|---|---|
-| **Mac** | Apple silicon, 64 GB memory | Apple silicon, 16 GB memory, macOS 14 |
-| **Windows** | NVIDIA GPU with 24 GB | NVIDIA GPU with 8 GB, 16 GB memory, Windows 10 (22H2) |
-| **Free space** | 50 GB | About 30 GB on Mac, 32 GB on Windows |
+To open HereScribe again, double-click **HereScribe** on your desktop. When a new version is available, click **Update** at the top of the page. Your notes and settings carry over.
 
-- "Recommended" was tested. "Minimum" is an estimate and was not tested on a real machine
-- With less memory, a smaller AI model is used and there are more errors
+![Transcript with speaker labels and audio playback controls](docs/images/en-note.png)
 
-## Models
-
-Every model runs on your own computer.
-
-| Job | Default | Can you change it? |
-|---|---|---|
-| Speech recognition 1 | Whisper large-v3 | No |
-| Speech recognition 2 | Qwen3-ASR 1.7B | No |
-| Speech recognition 3 (Japanese only) | Parakeet TDT-CTC 0.6B ja | No |
-| Telling speakers apart | pyannote segmentation 3.0 and 3D-Speaker CAM++ | No |
-| **Correction, summaries and minutes** | **Gemma 4 in Ollama** (see below) | **Yes** |
-
-The installer picks a Gemma 4 model that fits your computer:
-
-| Memory | Model | Size |
-|---|---|---|
-| Mac with 32 GB or more | `gemma4:31b-nvfp4` | About 20 GB |
-| Mac with 16 to 24 GB | `gemma4:e4b-nvfp4` | About 10 GB |
-| Windows GPU with 12 GB or more | `gemma4:12b` | About 8 GB |
-| Windows GPU with 8 GB | `gemma4:e4b` | About 7 GB |
-
-To use another model, open Settings and choose the AI for text. Models on the list download by themselves when you select them, and you can add any other local Ollama model by name. You can also pick a different model for a single recording or document. Ollama's cloud models are blocked, because they would send your text outside.
-
-Error rates and speed for each model are in [docs/accuracy.md](docs/accuracy.md) (Japanese).
-
-## Measured performance
-
-| Tested on | Time for 1 hour of audio | Error rate (Japanese) | Error rate (English) |
-|---|---|---|---|
-| Mac Studio M5 Max, 64 GB memory | **About 6 min** | **3.0%** | **4.3%** |
-| Mac Studio M3 Ultra, 256 GB memory | About 12 min | Not measured (same AI as M5 Max) | Not measured (same) |
-| Windows 11, RTX A5000 (24 GB), 47 GB memory | About 8 min (estimated from 28 min of audio) | 4.1% | 5.9% |
-
-- Lower is better. 4.3% means about 4 wrong words in 100
-- Public read speech (FLEURS): 120 sentences in Japanese. English: 120 on Mac, 40 on Windows. The method and the AI model differ between Mac and Windows, so do not compare them directly
-- **Real meetings have more errors.** For reference, two Japanese meetings had 19% and 33%
-- Whisper large-v3 alone on the same audio: 5.1% in Japanese and 5.9% in English
-
-Methods and limits: [docs/accuracy.md](docs/accuracy.md) (Japanese).
-
-## Use it away from home
-
-1. Install [Tailscale](https://tailscale.com/download) on your computer and your phone, and sign in with the same account
-2. In HereScribe, open Settings, then "Phone and PC", and add a device to show a QR code
-3. Scan it with your phone and type the 4-digit number shown on the computer
-
-- Data is encrypted between your devices. Only devices that you register, on your own account, can connect
-- Nothing is open to the internet, and your router needs no changes
-
-## Before you use it
-
-- **There will be mistakes.** Check important parts against the recording
-- **Saved data is not encrypted.** FileVault (Mac) or BitLocker (Windows) can protect it
-- **Confidential work.** Check that recording and this app fit your workplace rules, and that people agree
-- **When it uses the network.** Installing, checking for updates, getting AI models, connecting your phone, and email notices if you turn them on
-
-## When another app fits better
-
-| What you want | Try |
+| Review changes to selected sections | Read the meeting minutes |
 |---|---|
-| Dictate into any app as you speak | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** |
-| See the text live during a meeting | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [Meetily](https://github.com/Zackriya-Solutions/meetily) |
-| Use Linux, or Windows without an NVIDIA GPU | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [Vibe](https://github.com/thewh1teagle/vibe) |
-| Work with several people and share notes | [Speakr](https://github.com/murtaza-nasir/speakr) |
-| Transcribe other languages | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [TranscriptionSuite](https://github.com/homelab-00/TranscriptionSuite) |
+| ![Red strikethrough marks the original wording and yellow highlights the new text](docs/images/en-redo.png) | ![Meeting minutes generated from the transcript](docs/images/en-minutes.png) |
 
-Some of these can also use cloud AI, so check their settings before you use them for private recordings.
+The screenshots show a fictional meeting.
 
-## More
+### Fix mistakes in selected sections
 
-- [Guide: how to use it, settings, troubleshooting](docs/guide.en.md)
-- [Security](docs/SECURITY.md) (Japanese)
+1. Under **Settings → Glossary**, add the correct spelling of a name or term.
+2. Open the note and click **Transcribe again**. Select the sections you want to redo, then click **Transcribe again** to start.
+3. Compare the original wording in **red strikethrough** with the new wording **highlighted in yellow**. Listen to the recording, select the sections you want to update and click **Use**.
+
+### Import recordings automatically
+
+Open **Settings → Automation** and choose a source. Leave HereScribe running on your computer.
+
+| Source | What starts transcription |
+|---|---|
+| Voice recorder | Register it the first time you connect it. After that, plug it in via USB to import new recordings. |
+| iPhone | Send a recording to a nearby Mac using AirDrop, Apple's file sharing feature. |
+| Folder | Save an audio file to the folder you selected. |
+
+For automatic imports, you can also choose which documents to create and turn on email notifications. Both options are off by default.
+
+Notifications go through Gmail and can include a link that opens the note on a registered device. The email never includes the recording, transcript or document contents. If you include titles, file names or document names in the message, Google receives those too.
+
+### Send recordings from your phone
+
+Tailscale encrypts the connection between your devices. You don't need to make HereScribe public or change your router settings.
+
+1. Install [Tailscale](https://tailscale.com/download) on your computer and phone. Sign in to the same account on both devices.
+2. In HereScribe on your computer, open **Settings → Phone and PC → Add device**.
+3. Scan the QR code with your phone. On your phone, enter the 4-digit code that appears on your computer.
+4. On your phone, tap **Choose audio or video** and send the recording. Keep the page open until the upload finishes.
+
+Leave HereScribe running on your computer and keep Tailscale on for both devices. Only devices signed in to your account and registered with HereScribe can connect.
+
+## How long does it take? How accurate is it?
+
+These tests used recordings of people reading aloud. Lower error rates are better.
+
+| Computer | Time per hour of audio | Japanese error rate | English error rate |
+|---|---|---|---|
+| Mac (M5 Max) | About 6 min | 3.0% | 4.3% |
+| Mac (M3 Ultra) | About 12 min | Not measured | Not measured |
+| Windows 11 | About 8 min (estimated) | 4.1% | 5.9% |
+
+**Expect more errors in real meetings.** We compared HereScribe's transcripts of two Japanese meetings with drafts from another AI. The differences were 19% and 33%. No one checked the drafts in full, so these figures aren't comparable to the error rates above.
+
+The Mac and Windows tests used different methods, so you can't compare the results directly. See [how we measured speed and accuracy](docs/accuracy.md) (in Japanese).
+
+## Before using HereScribe for confidential work
+
+- **Consent and workplace rules.** Check that you have permission to record, store the audio on your computer and use HereScribe.
+- **Storage.** HereScribe saves audio and text without encrypting them. You can use your computer's disk encryption feature, FileVault on Mac or BitLocker on Windows. Check whether your export folder syncs to the cloud.
+- **Network access.** HereScribe uses the internet to install the app, check for and download updates, get AI models, connect your phone and send optional email notifications.
+- **Personal use.** There are no shared workspaces or user accounts to manage.
+- **Accuracy.** Treat transcripts and minutes as drafts and check important details against the recording.
+- **Beta version.** We have tested the full process, but testing is still limited for long meetings and computers with less memory.
+
+## When to use another app
+
+| If you want to… | Try |
+|---|---|
+| Dictate directly into an app | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** |
+| Follow a live transcript during a meeting | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [Meetily](https://github.com/Zackriya-Solutions/meetily) |
+| Transcribe on Linux or a Windows PC without an NVIDIA graphics card | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [Vibe](https://github.com/thewh1teagle/vibe) |
+| Share notes with a team | [Speakr](https://github.com/murtaza-nasir/speakr) |
+| Transcribe languages other than English and Japanese | **[OpenWhispr](https://github.com/OpenWhispr/openwhispr)** or [TranscriptionSuite](https://github.com/homelab-00/TranscriptionSuite) |
+
+Some of these apps offer cloud AI as an option. Check their settings before using them for confidential recordings.
+
+[Rimo](https://rimo.app/), a paid transcription service in Japan, inspired HereScribe. The goal was to offer a similar workflow without sending audio or text to a cloud AI service. HereScribe has no affiliation with Rimo, and we haven't compared their performance.
+
+## Guides and technical details
+
+| Guide | What it covers |
+|---|---|
+| [User guide](docs/guide.en.md) | How to import recordings, edit transcripts, change settings and troubleshoot problems |
+| [Windows setup](docs/windows.md) (Japanese) | Hardware requirements, installation and what we've tested |
+| [AI models](docs/models.en.md) | Which models are installed, how much space they need and how to switch |
+| [Accuracy and speed](docs/accuracy.md) (Japanese) | Test recordings, hardware and how to interpret the error rates |
+| [Security and privacy](docs/SECURITY.md) (Japanese) | Where files are stored, when HereScribe connects to the internet and what to do if you lose a device |
 
 ## License
 
-[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the code and models it builds on.
+HereScribe is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for third-party code and model licenses.
