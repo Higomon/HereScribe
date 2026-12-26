@@ -1,36 +1,36 @@
 # AI エージェントへの手順
 
-利用者に「この URL のソフトを入れて」と頼まれたら、次の順に最後まで進めてください。途中で利用者に聞く必要があるのは、「止まってよい場合」に書いたことだけです。
+利用者に「この URL のソフトを入れて」と頼まれたら、次の順に最後まで進めること。途中で利用者に聞く必要があるのは、「止まってよい場合」に書いたことだけである。
 
-利用者には、利用者の言葉で伝えてください。コマンドの文は日本語なので、日本語を使わない利用者には訳します。画面は英語にも切り替わり、ボタンの英語名は `app/static/i18n.js` にあります。
+利用者には、利用者の言葉で伝えること。コマンドの文は日本語なので、日本語を使わない利用者には訳す。画面は英語にも切り替わり、ボタンの英語名は `app/static/i18n.js` にある。
 
 ## 守ること
 
-- **録音と文字起こしを読まない。** `~/Library/Application Support/HereScribe/jobs` と、音声の保存先（初めは「ダウンロード」の中の「文字起こし済み」）の中身を開いたり、表示したり、外部に送ったりしないでください。患者や顧客の情報が入っていることがあり、あなたが読むと、その内容があなたの提供元に送られます。不具合の調査でも同じです。動作の確認には `install.sh` が作る合成音声だけを使います。文字起こしを頼まれたら、MCP（`mcp.sh`）の道具で処理し、保存したファイルは開かず、場所だけを伝えます。
-- LAN やインターネットに公開しない。待ち受けを `127.0.0.1` から変えず、トンネルやプロキシも作らないでください。`tailscale serve` や `tailscale funnel` も自分で実行しません。外から使う経路は、「設定」の「スマホ・PC」だけです（このソフトが、動いている間だけ `tailscale serve` を使います）。
-- `sudo` を使わない。Homebrew は不要です。
+- **録音と文字起こしを読まない。** `~/Library/Application Support/HereScribe/jobs` と、音声の保存先（初めは「ダウンロード」の中の「文字起こし済み」）の中身を開いたり、表示したり、外部に送ったりしないこと。患者や顧客の情報が入っていることがあり、あなたが読むと、その内容があなたの提供元に送られる。不具合の調査でも同じである。動作の確認には `install.sh` が作る合成音声だけを使う。文字起こしを頼まれたら、MCP（`mcp.sh`）の道具で処理し、保存したファイルは開かず、場所だけを伝える。
+- LAN やインターネットに公開しない。待ち受けを `127.0.0.1` から変えず、トンネルやプロキシも作らないこと。`tailscale serve` や `tailscale funnel` も自分で実行しない。外から使う経路は、「設定」の「スマホ・PC」だけである（このソフトが、動いている間だけ `tailscale serve` を使う）。
+- `sudo` を使わない。Homebrew は不要である。
 
 ## 導入
 
-Windows では、下の「Windows への導入」に進みます。
+Windows では、下の「Windows への導入」に進む。
 
-1. 確かめる：Apple シリコン（`uname -m` が `arm64`）、メモリ 16 GB 以上（`sysctl -n hw.memsize`。8 GB は対象外なので、入れる前に利用者に伝えて止まる）、macOS 14 以降、空き容量。文字起こしだけで約 12 GB（作業中はさらに約 5 GB）、Ollama のモデルに 10〜20 GB が加わります。
+1. 確かめる：Apple シリコン（`uname -m` が `arm64`）、メモリ 16 GB 以上（`sysctl -n hw.memsize`。8 GB は対象外なので、入れる前に利用者に伝えて止まる）、macOS 14 以降、空き容量。文字起こしだけで約 12 GB（作業中はさらに約 5 GB）、Ollama のモデルに 10〜20 GB が加わる。
 2. 次を実行する。
 
    ```bash
    curl -fsSL https://github.com/Higomon/HereScribe/releases/latest/download/install-mac.sh | bash
    ```
 
-   プログラムは `~/Library/Application Support/HereScribe/program` に入ります。`git clone` したものから入れることもできますが、画面からの自動の更新は使えません。
+   プログラムは `~/Library/Application Support/HereScribe/program` に入る。`git clone` したものから入れることもできるが、画面からの自動の更新は使えない。
 
-   10 GB 以上を取り寄せるので、コマンドの時間制限を超えることがあります。バックグラウンドで動かし、出力をファイルに残して、終わるまで見てください。途中で切れたら同じコマンドをもう一度実行します。済んだ分はとばします。
-3. 終了コードが 0 で、最後に「導入が終わりました。」と出れば完了です。動作の確認もこの中で済み、画面が開きます。
+   10 GB 以上を取り寄せるので、コマンドの時間制限を超えることがある。バックグラウンドで動かし、出力をファイルに残して、終わるまで見ること。途中で切れたら同じコマンドをもう一度実行する。済んだ分はとばす。
+3. 終了コードが 0 で、最後に「導入が終わりました。」と出れば完了である。動作の確認もこの中で済み、画面が開く。
 
 ## Windows への導入（試験版）
 
-NVIDIA の GPU（メモリ 8 GB 以上）がある PC だけが対象です。手順と違いは [docs/windows.md](docs/windows.md) にあります。
+NVIDIA の GPU（メモリ 8 GB 以上）がある PC だけが対象である。手順と違いは [docs/windows.md](docs/windows.md) にある。
 
-1. PowerShell で次を、出力をファイルに残してバックグラウンドで動かす。始めに、使える PC かを調べます
+1. PowerShell で次を、出力をファイルに残してバックグラウンドで動かす。始めに、使える PC かを調べる
 
    ```powershell
    curl.exe -fsSL -o "$env:TEMP\install-windows.ps1" https://github.com/Higomon/HereScribe/releases/latest/download/install-windows.ps1; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-windows.ps1"
@@ -41,27 +41,27 @@ NVIDIA の GPU（メモリ 8 GB 以上）がある PC だけが対象です。�
 4. 取り寄せが進まないときは、セキュリティソフトの確認画面が出ていないかを利用者に見てもらう。**セキュリティソフトの設定を自分で変えない**
 5. デスクトップかスタートメニューの「HereScribe」で開く
 
-この文書の `~/Library/Application Support/HereScribe` は、Windows では `%LOCALAPPDATA%\HereScribe` です。`jobs` の中を読まないことも、LAN やインターネットに公開しないことも同じです。
+この文書の `~/Library/Application Support/HereScribe` は、Windows では `%LOCALAPPDATA%\HereScribe` である。`jobs` の中を読まないことも、LAN やインターネットに公開しないことも同じである。
 
 ## スマホや PC から使いたいと言われたら
 
-導入が終わってからの作業です。Mac とスマホに Tailscale が入っていて、同じアカウントで使えることが前提です。入っていなければ、先に利用者に入れてもらいます（<https://tailscale.com/download>）。次のコマンドを実行してください。
+導入が終わってからの作業である。Mac とスマホに Tailscale が入っていて、同じアカウントで使えることが前提である。入っていなければ、先に利用者に入れてもらう（<https://tailscale.com/download>）。次のコマンドを実行すること。
 
 ```bash
 "$HOME/Library/Application Support/HereScribe/program/scripts/connect-device.sh"
 ```
 
-1 回で 1 段進み、JSON を 1 行出します。
+1 回で 1 段進み、JSON を 1 行出す。
 
-- 終了コード 3：利用者の操作待ちです。`ask` の文をそのまま伝え、「できた」と返事をもらったら、同じコマンドをもう一度実行します
-- 終了コード 0：つながりました
-- 終了コード 1：失敗です。`ask` の文に従います
+- 終了コード 3：利用者の操作待ちである。`ask` の文をそのまま伝え、「できた」と返事をもらったら、同じコマンドをもう一度実行する
+- 終了コード 0：つながった
+- 終了コード 1：失敗である。`ask` の文に従う
 
-ログイン、管理画面での設定、スマホの操作は、利用者本人にしかできません。ブラウザを代わりに操作しないでください。**QR コードの画面を撮ったり、読み取ったりしない。Mac に出た登録の番号を、利用者の代わりに読み取ったり、入力したり、「許可」を押したりしない。** Tailscale の auth key や API トークンも使いません。ここが途中でも、導入は完了しています。
+ログイン、管理画面での設定、スマホの操作は、利用者本人にしかできない。ブラウザを代わりに操作しないこと。**QR コードの画面を撮ったり、読み取ったりしない。Mac に出た登録の番号を、利用者の代わりに読み取ったり、入力したり、「許可」を押したりしない。** Tailscale の auth key や API トークンも使わない。ここが途中でも、導入は完了している。
 
 ## AI エージェントから使えるようにする（MCP）
 
-導入が終わったら、自分に登録するかを利用者に聞き、よければ実行します。使えるのは、次に開いた会話からです。
+導入が終わったら、自分に登録するかを利用者に聞き、よければ実行する。使えるのは、次に開いた会話からである。
 
 ```bash
 claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"   # Claude Code
@@ -82,9 +82,9 @@ codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/progra
 ## 止まってよい場合
 
 - Mac の条件や空き容量が足りない
-- macOS の確認画面など、利用者本人の操作が要る。「デスクトップ」へのアクセスを聞かれたら、アイコンを置くためだと伝える（断っても、導入は終わる）。Ollama を新しく入れると、初回にパスワードの確認画面が出ます。利用者に許可してもらってから、同じコマンドをもう一度実行します
-- 同じコマンドを 2 回実行しても同じ所で失敗する。出力をそのまま見せてください
+- macOS の確認画面など、利用者本人の操作が要る。「デスクトップ」へのアクセスを聞かれたら、アイコンを置くためだと伝える（断っても、導入は終わる）。Ollama を新しく入れると、初回にパスワードの確認画面が出る。利用者に許可してもらってから、同じコマンドをもう一度実行する
+- 同じコマンドを 2 回実行しても同じ所で失敗する。出力をそのまま見せること
 
 ## コードを変えるとき
 
-構成は `app/server.py`（受付）→ `app/jobs.py`（保管と順番）→ `app/worker.py`（処理）です。スマホからの通信は Mac の Tailscale（`tailscale serve`）が受けて渡し、`app/remote.py` が管理します。証明書は使いません（名前が公開の記録に残るため）。OS ごとに違う処理は `system_*.py`、`engines_*.py`、`ollama_*.py` に分け、ほかのファイルでは OS を見分けません。テストは `docs/guide.md` の「開発」にあります。外部と通信してよいのは導入用の `fetch_models.py` と `setup_ollama.py`（取り寄せの部品は `download.py`）と、利用者がオンにしたときだけ決めた文面を送る `mail.py`、それに新しい版を確認して取り寄せる `update.py` だけです。`update.py` は GitHub の配布ページからファイルを受け取るだけで、何も送りません。`mail.py` に、録音や本文を渡さないでください。「設定」の「校正・文書のAI」（`app/llm.py`）は、同じ Mac の Ollama にモデルの取り寄せを頼み、Ollama がなければ `setup_ollama.py` で入れます。
+構成は `app/server.py`（受付）→ `app/jobs.py`（保管と順番）→ `app/worker.py`（処理）である。スマホからの通信は Mac の Tailscale（`tailscale serve`）が受けて渡し、`app/remote.py` が管理する。証明書は使わない（名前が公開の記録に残るため）。OS ごとに違う処理は `system_*.py`、`engines_*.py`、`ollama_*.py` に分け、ほかのファイルでは OS を見分けない。テストは `docs/guide.md` の「開発」にある。外部と通信してよいのは導入用の `fetch_models.py` と `setup_ollama.py`（取り寄せの部品は `download.py`）と、利用者がオンにしたときだけ決めた文面を送る `mail.py`、それに新しい版を確認して取り寄せる `update.py` だけである。`update.py` は GitHub の配布ページからファイルを受け取るだけで、何も送らない。`mail.py` に、録音や本文を渡さないこと。「設定」の「校正・文書のAI」（`app/llm.py`）は、同じ Mac の Ollama にモデルの取り寄せを頼み、Ollama がなければ `setup_ollama.py` で入れる。

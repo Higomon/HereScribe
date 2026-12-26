@@ -1,7 +1,7 @@
 HereScribe
 Copyright 2026 HereScribe contributors
 
-app/diarize.py の limit_voices は、OpenWhispr の diarizationPolicy.js を基にしています。
+app/diarize.py の limit_voices は、OpenWhispr の diarizationPolicy.js を基にしている。
 
   https://github.com/OpenWhispr/openwhispr
 
@@ -27,13 +27,13 @@ app/diarize.py の limit_voices は、OpenWhispr の diarizationPolicy.js を基
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-このリポジトリには ffmpeg を含みません。install.sh と install.ps1 が imageio-ffmpeg（BSD-2-Clause）の
-配布物として取り寄せる ffmpeg は GPL 版で、別のプログラムとして呼び出しています。
+このリポジトリには ffmpeg を含まない。install.sh と install.ps1 が imageio-ffmpeg（BSD-2-Clause）の
+配布物として取り寄せる ffmpeg は GPL 版で、別のプログラムとして呼び出している。
 
   https://ffmpeg.org/legal.html
 
-このリポジトリにはモデルを含みません。install.sh と install.ps1 が配布元から取り寄せるモデルは、
-それぞれのライセンスに従います。
+このリポジトリにはモデルを含まない。install.sh と install.ps1 が配布元から取り寄せるモデルは、
+それぞれのライセンスに従う。
 
   Whisper large-v3（OpenAI、MLX 版 mlx-community/whisper-large-v3-mlx）  MIT
   Qwen3-ASR 1.7B（Qwen、MLX 版 mlx-community/Qwen3-ASR-1.7B-bf16）  Apache-2.0
@@ -43,4 +43,4 @@ app/diarize.py の limit_voices は、OpenWhispr の diarizationPolicy.js を基
   pyannote segmentation-3.0（CNRS、sherpa-onnx の ONNX 版）  MIT
   3D-Speaker CAM++（3D-Speaker、sherpa-onnx の ONNX 版）  Apache-2.0
   Windows 版では、同じモデルの別の形式（Systran/faster-whisper-large-v3、Qwen/Qwen3-ASR-1.7B、
-    sherpa-onnx の Parakeet）を取り寄せます。ライセンスは上と同じです。
+    sherpa-onnx の Parakeet）を取り寄せる。ライセンスは上と同じである。
