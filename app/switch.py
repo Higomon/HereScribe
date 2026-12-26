@@ -95,6 +95,7 @@ def begin(plan):
 
 def main(plan):
     home, stage = Path(plan["home"]), Path(plan["stage"])
+    os.chdir(home)  # 入れ替えるフォルダの中にいると、Windows では動かせない
     mark, trial, problem = home / "running", home / "switching", ""
 
     def running():

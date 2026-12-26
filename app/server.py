@@ -835,6 +835,7 @@ def main():
     os.umask(0o077)
     config.HOME.mkdir(mode=system.PRIVATE, parents=True, exist_ok=True)
     config.HOME.chmod(0o700)
+    os.chdir(config.HOME)  # Windows では、作業場所にしたフォルダを、更新で動かせない
     lock = (config.HOME / "lock").open("a")
     if not system.hold(lock):
         # 開くまでの数秒に、もう一度押されることがある。先に始めたほうが開くのを待つ。

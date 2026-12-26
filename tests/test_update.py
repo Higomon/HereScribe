@@ -136,8 +136,11 @@ class Switch(unittest.TestCase):
         )
         plan = dict(pid=2**22 + 1, root=str(root), stage=str(stage), home=str(home), version="2", pause=0)
         plan["start"] = [sys.executable, "-c", code, str(root), str(home)]
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(root)  # アイコンから開くと、入れ替えるフォルダの中で始まる
         with patch.object(switch, "START", 20 if works else 2):
             switch.main(plan)
+        self.assertTrue(home.samefile(os.getcwd()))
         until = time.monotonic() + 10
         while not (home / "running").exists() and time.monotonic() < until:
             time.sleep(0.05)

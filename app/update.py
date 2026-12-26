@@ -25,7 +25,7 @@ import make_launcher
 import signature
 import system
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 REPO = "Higomon/HereScribe"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 FEED = os.environ.get("HERESCRIBE_FEED") or (f"{PAGE}/download/" if REPO else "")  # 環境変数は試験用。署名は同じように確かめる
