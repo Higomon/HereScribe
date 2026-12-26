@@ -641,6 +641,7 @@ async function refresh(){
     showTwice(latest.twice?.[0],rows);
     longest=usage.longest||Infinity;
     showSettings(next);
+    $('version').textContent=latest.version||'';
     showDownload(download);showUpdate(latest.update);
     showUsage(usage);
     for(const id of extractedAudio.keys())if(!rows.some(j=>j.id===id))extractedAudio.delete(id);
@@ -1309,7 +1310,7 @@ function showUpdate(u){
   $('updateLine').hidden=!u;
   if(!u)return;
   const busy=updatePhase(u),bar=$('updateLine').querySelector('progress');
-  $('updateLineName').textContent=busy||t('新しい版')+' '+u.version;
+  $('updateLineName').textContent=busy||t('新しい版')+' '+u.here+' → '+u.version;
   $('updateNow').hidden=$('updateSkip').hidden=!!busy;bar.hidden=!busy;
   if(u.phase==='downloading')bar.value=u.percent;else bar.removeAttribute('value');
   $('updateNow').onclick=()=>startUpdate(u.page);

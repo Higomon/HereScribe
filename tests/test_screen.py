@@ -58,6 +58,7 @@ class Screen(unittest.TestCase):
                     items=self.jobs,
                     settings=self.settings,
                     twice=getattr(self, "twice", []),
+                    version="1.0.0",
                     update=getattr(self, "update", None),
                     usage=dict(
                         running=sum(j["state"] == "running" for j in self.jobs),
@@ -723,7 +724,7 @@ class Screen(unittest.TestCase):
         self.shot("recorder")
         self.assertEqual(p.locator("#recordedList li").count(), 8)
         self.assertIn("ノートは削除済み", p.inner_text("#recordedList"))
-        self.assertEqual(p.locator("#recordedList button").count(), 3)
+        p.wait_for_function("document.querySelectorAll('#recordedList button').length===3")
         p.click("#recordedAll")
         self.assertIn("2件", p.inner_text("#target"))
         p.click("#cancel")
@@ -856,10 +857,11 @@ class Screen(unittest.TestCase):
 
         p.route("**/update", answer)
         self.assertTrue(p.is_hidden("#updateLine"))
-        self.update = dict(version="1.1.0", phase="", percent=0, page="")
+        p.wait_for_function("document.querySelector('#version').textContent==='1.0.0'")
+        self.update = dict(here="1.0.0", version="1.1.0", phase="", percent=0, page="")
         p.evaluate("refresh()")
         p.wait_for_selector("#updateNow")
-        self.assertEqual(p.inner_text("#updateLineName"), "新しい版 1.1.0")
+        self.assertEqual(p.inner_text("#updateLineName"), "新しい版 1.0.0 → 1.1.0")
         self.shot("update-1-phone")
         p.set_viewport_size(dict(width=1100, height=800))
         self.shot("update-1-wide")
@@ -874,7 +876,7 @@ class Screen(unittest.TestCase):
         self.shot("update-2-settings")
         p.click("#updateDo")
         self.assertEqual(asked, ["check", "install"])
-        self.update = dict(version="1.1.0", phase="downloading", percent=45, page="")
+        self.update = dict(here="1.0.0", version="1.1.0", phase="downloading", percent=45, page="")
         p.evaluate("refresh()")
         p.wait_for_function("document.querySelector('#updateLineName').textContent.includes('45%')")
         self.assertFalse(p.evaluate("document.querySelector('#updateNow').checkVisibility()"))

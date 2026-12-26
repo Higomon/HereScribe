@@ -25,7 +25,7 @@ import make_launcher
 import signature
 import system
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 REPO = "Higomon/HereScribe"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 FEED = os.environ.get("HERESCRIBE_FEED") or (f"{PAGE}/download/" if REPO else "")  # 環境変数は試験用。署名は同じように確かめる
@@ -303,7 +303,7 @@ def line():
         busy = phase in ("downloading", "preparing", "waiting", "switching")
         if not FEED or not busy and (not new or new["version"] == state["skip"]):
             return None
-        return dict(version=new["version"] if new else "", phase=phase, percent=percent(), page="" if replaceable() else PAGE)
+        return dict(here=VERSION, version=new["version"] if new else "", phase=phase, percent=percent(), page="" if replaceable() else PAGE)
 
 
 def view():

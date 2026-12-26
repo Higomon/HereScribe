@@ -653,6 +653,7 @@ class Handler(BaseHTTPRequestHandler):
                     more=[] if self.away() else llm.missing(models),
                 ),
                 download=None if self.away() else llm.progress(),
+                version=update.VERSION,
                 update=None if self.away() else update.line(),
                 twice=[] if self.away() else [dict(id=k, note=n) for k, n in list(auto.twice.items())],
                 asking=remote.waiting(self.sender if self.away() else ""),
