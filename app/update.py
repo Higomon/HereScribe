@@ -19,13 +19,15 @@ import threading
 import time
 import zipfile
 
+import backup
 import config
 import jobs
 import make_launcher
 import signature
+import switch
 import system
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 REPO = "Higomon/HereScribe"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 FEED = os.environ.get("HERESCRIBE_FEED") or (f"{PAGE}/download/" if REPO else "")  # 環境変数は試験用。署名は同じように確かめる
@@ -44,11 +46,36 @@ lock = threading.RLock()
 state = dict(auto=True, looked=0.0, new=None, skip="")
 phase = ""  # checking / downloading / preparing / waiting / switching
 problem = ""
+writers = 0
+edit_until = 0.0
 target = None  # 取り寄せている途中のファイル
 
 
 class Untrusted(Exception):
     pass
+
+
+def clean_stages():
+    """前回の強制終了で残った作業場所だけを片付ける。"""
+    root = config.APP.parent
+    known = {"program.zip", "new", "old", "switch.py", "plan.json", "switch.pid"}
+    for stage in (root / ".update", *root.glob(".update-*")):
+        with contextlib.suppress(OSError, ValueError, OverflowError):
+            if stage.is_symlink() or not stage.is_dir() or stage.resolve().parent != root.resolve():
+                continue
+            names = {p.name for p in stage.iterdir()}
+            if names - known or names and names <= {"old", "new"}:
+                continue
+            mark = stage / "switch.pid"
+            if mark.exists():
+                pid = int(mark.read_text())
+                if pid > 0 and switch.alive(pid):
+                    continue
+            elif TRIAL.exists() and (stage / "plan.json").exists():
+                # 前の版には pid の印がない。試す時間を過ぎた古い印は除く。
+                if time.time() - TRIAL.stat().st_mtime <= switch.START + switch.RETRY:
+                    continue
+            shutil.rmtree(stage)
 
 
 def load():
@@ -201,9 +228,28 @@ def run(command, **options):
     return done.stdout
 
 
+@contextlib.contextmanager
+def writing(edit=False):
+    """書き込みの受付と更新の切り替えを同時にしない。"""
+    global writers, edit_until
+    with jobs.lock:
+        accepted = not jobs.switching
+        if accepted:
+            writers += 1
+    try:
+        yield accepted
+    finally:
+        if accepted:
+            with jobs.lock:
+                writers -= 1
+                if edit:
+                    edit_until = time.monotonic() + 4  # 続けて直した分の自動保存を待つ。
+
+
 def idle():
     with jobs.lock:
-        return not any(jobs.busy(j) for j in jobs.items.values())
+        return not (writers or time.monotonic() < edit_until or backup.phase or jobs.uploads or jobs.reserved_bytes
+                    or any(jobs.busy(j) or j["state"] == "ready" for j in jobs.items.values()))
 
 
 def install(stop):
@@ -217,16 +263,16 @@ def install(stop):
     def work():
         global phase, problem, target
         root = config.APP.parent
-        stage = root / ".update"
+        stage = None
         trouble = BROKEN
         try:
+            clean_stages()
             found = read_manifest()  # 古い情報で入れない
             if not newer(found):
                 raise Untrusted
             with lock:
                 state["new"] = found
-            shutil.rmtree(stage, ignore_errors=True)
-            stage.mkdir(mode=system.PRIVATE)
+            stage = Path(tempfile.mkdtemp(prefix=".update-", dir=root))
             target = stage / "program.zip"
             fetch(found["file"], target, found["size"])
             import download
@@ -237,10 +283,17 @@ def install(stop):
             unpack(target, stage / "new")
             prepare(stage / "new", found["version"])
             phase = "waiting"
-            while not idle():
+            # ほかの画面にも保存の時間を残す。
+            if jobs.shutdown.wait(4):
+                return
+            while True:
+                with jobs.lock:
+                    if idle():
+                        jobs.switching = True
+                        phase = "switching"
+                        break
                 if jobs.shutdown.wait(2):
                     return
-            phase = "switching"
             time.sleep(2)  # 画面が「更新中」に変わるのを待つ
             shutil.copyfile(config.APP / "switch.py", stage / "switch.py")
             plan = dict(
@@ -261,7 +314,10 @@ def install(stop):
             trouble = UNTRUSTED
         except Exception as exc:
             print("更新:", type(exc).__name__, exc, file=sys.stderr, flush=True)
-        shutil.rmtree(stage, ignore_errors=True)
+        with jobs.lock:
+            jobs.switching = False
+        if stage:
+            shutil.rmtree(stage, ignore_errors=True)
         shutil.rmtree(config.HOME / "venv.new", ignore_errors=True)
         with lock:
             phase, problem, target = "", trouble, None
@@ -331,6 +387,7 @@ def loop():
 
 
 def begin():
+    clean_stages()
     load()
     started()
     state["looked"] = 0.0  # 開いたときにも 1 回見る

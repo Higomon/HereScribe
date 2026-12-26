@@ -38,7 +38,8 @@ def store(data):
 def view():
     data = load()
     own = [
-        dict(kind=kind, name=row["name"], own=True, templates=dict.fromkeys(reports.LANGUAGES, row["template"]))
+        dict(kind=kind, name=row["name"], own=True, base=reports.can_base(kind),
+             templates=dict.fromkeys(reports.LANGUAGES, row["template"]))
         for kind, row in data["custom"].items()
     ]
     standard = [
@@ -46,6 +47,8 @@ def view():
             kind=kind,
             name=name,
             own=False,
+            base=reports.can_base(kind),
+            sorts=kind == reports.SPLIT,
             templates={x: templates(x, data)[kind] for x in reports.LANGUAGES},
             standard={x: words["defaults"][kind] for x, words in reports.LANGUAGES.items()},
         )

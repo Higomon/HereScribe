@@ -42,16 +42,8 @@ class Screen(unittest.TestCase):
     def mock_service(self, route):
         req = route.request
         path = urlsplit(req.url).path
-        if path in (
-            "/",
-            "/app.css",
-            "/app.js",
-            "/i18n.js",
-            "/notes.js",
-            "/formats.js",
-            "/redo.js",
-        ):
-            return route.fulfill(path=STATIC / (path[1:] or "index.html"))
+        if path in support.server.PAGES:
+            return route.fulfill(path=STATIC / support.server.PAGES[path])
         if path == "/jobs" and req.method == "GET":
             return route.fulfill(
                 json=dict(
@@ -396,7 +388,7 @@ class Screen(unittest.TestCase):
                     "#start",
                     ".listTitle",
                 ]
-                positions = [p.locator(sel).bounding_box()["y"] for sel in controls]
+                positions = p.evaluate("s=>s.map(q=>document.querySelector(q).getBoundingClientRect().y)", controls)  # 一度に測る
                 self.assertEqual(positions, sorted(positions))
                 for selector in ["#start", "#cap", "#attachFile"]:
                     self.assertGreaterEqual(
@@ -554,6 +546,109 @@ class Screen(unittest.TestCase):
         p.wait_for_function("document.querySelectorAll('#corrector option').length===2")
         self.assertEqual(p.input_value("#corrector"), "")
 
+    def editable(self, put, footer=""):
+        p = self.page
+        job = dict(id="2" * 32, name="会議.mp3", kind="speech", state="done", created=1, hasText=True, outputs={})
+        self.jobs[:] = [job]
+        parts = [dict(start=i, end=i+1, label=f"0:00:0{i}", text="発言", original="発言", speaker="話者1") for i in range(2)]
+        data = dict(parts=parts, version="0", footer=footer, templates={}, templateNames={})
+        p.route("**/note", lambda r: put(r) if r.request.method == "PUT" else r.fulfill(json=data))
+        p.evaluate("refresh()")
+        p.click("#list .name")
+        p.wait_for_selector("#reader[open]")
+        return parts
+
+    def test_unheard_times_on_screen_and_in_text(self):
+        warning = "※ 未認識区間　0:00:01–0:00:02"
+        self.editable(self.fail, warning)
+        self.assertIn(warning[2:], self.page.inner_text("#noteEnd"))
+        self.assertTrue(self.page.evaluate("currentText(note)").endswith(warning[2:]))
+
+    def test_external_close_keeps_unsaved_text(self):
+        p, sent = self.page, []
+
+        def reject(route):
+            sent.append(route.request.post_data_json)
+            route.fulfill(status=409, json={})
+
+        self.editable(reject)
+        first = p.locator("#sections textarea").first
+        first.fill("直した文")
+        p.evaluate("syncNote([])")
+        p.wait_for_selector("#saved.error")
+        self.assertEqual(sent[0]["changes"], {"0": "直した文"})
+        p.evaluate("syncNote([{id:note.job.id,hasText:false}])")
+        p.evaluate("showUpdate({phase:'switching'})")
+        self.assertTrue(p.is_visible("#reader"))
+        self.assertTrue(p.is_enabled("#copyText"))
+        self.assertEqual(first.input_value(), "直した文")
+        self.assertIn("直した文", p.evaluate("currentText(note)"))
+        self.assertFalse(p.is_visible("#updatingBox"))
+
+    def test_switch_waits_for_note_save(self):
+        p, waiting = self.page, []
+        self.editable(waiting.append)
+        p.locator("#sections textarea").first.fill("保存中")
+        with p.expect_request(lambda r: r.method == "PUT"):
+            p.evaluate("()=>{showUpdate({phase:'switching'})}")
+        self.assertTrue(p.is_visible("#reader"))
+        waiting.pop().fulfill(json=dict(version="1"))
+        p.wait_for_selector("#updatingBox[open]")
+        p.wait_for_selector("#reader", state="hidden")
+
+    def test_reshape_locks_all_sections_until_reply(self):
+        p, waiting = self.page, []
+        parts = self.editable(waiting.append)
+        for success in (False, True):
+            first = p.locator("#sections textarea").first
+            first.focus()
+            with p.expect_request(lambda r: r.method == "PUT"):
+                if success:
+                    first.press("End")
+                    first.press("ArrowLeft")
+                    first.press("Enter")
+                else:
+                    p.evaluate("()=>{joinUp(1)}")
+            self.assertTrue(first.evaluate("f=>f===document.activeElement"))
+            self.assertTrue(p.evaluate("note.rows.every(r=>r.field.readOnly)"))
+            self.assertFalse(p.evaluate("document.querySelector('#reader').inert"))
+            self.assertTrue(p.locator("#sections .revert").first.is_disabled())
+            p.evaluate("document.querySelector('#renameNote').click()")
+            self.assertTrue(p.is_hidden("#noteName"))
+            second = p.locator("#sections textarea").nth(1)
+            second.evaluate("e=>e.focus()")
+            p.keyboard.type("x")
+            self.assertEqual(second.input_value(), "発言")
+            self.assertFalse(p.locator("#sections .speaker").last.evaluate("b=>{b.focus();return b===document.activeElement}"))
+            reply = waiting.pop()
+            if success:
+                reply.fulfill(json=dict(parts=[parts[0], *parts], doubts=[], version="1"))
+            else:
+                reply.fulfill(status=409, json={})
+            p.wait_for_function("!note.reshaping")
+            self.assertTrue(p.evaluate("note.rows.every(r=>!r.field.readOnly&&!r.speaker.disabled&&!r.undo.disabled)"))
+            second.focus()
+            self.assertTrue(second.evaluate("f=>f===document.activeElement"))
+            self.assertEqual(p.evaluate("note.dirty.size"), 0)
+
+    def test_reshape_unlocks_when_the_previous_edit_cannot_be_saved(self):
+        p, waiting = self.page, []
+        self.editable(waiting.append)
+        first = p.locator("#sections textarea").first
+        first.fill("変更中")
+        with p.expect_request(lambda r: r.method == "PUT"):
+            p.evaluate("()=>{joinUp(1)}")
+        self.assertTrue(p.evaluate("note.rows.every(r=>r.field.readOnly)"))
+        self.assertTrue(p.evaluate("note.rows.every(r=>r.speaker.disabled)"))
+        reply = waiting.pop()
+        self.assertEqual(reply.request.post_data_json["changes"], {"0": "変更中"})
+        reply.fulfill(status=500, json={})
+        p.wait_for_function("!note.reshaping")
+        self.assertTrue(p.evaluate("note.rows.every(r=>!r.field.readOnly&&!r.speaker.disabled)"))
+        self.assertTrue(first.evaluate("f=>f===document.activeElement"))
+        self.assertEqual(first.input_value(), "変更中")
+        self.assertEqual(p.evaluate("note.dirty.size"), 1)
+
     def test_deleted_note_closes_without_a_message(self):
         p = self.page
         base = dict(kind="speech", state="done", created=1, expires=None, hasAudio=True, hasText=True, outputs={})
@@ -609,6 +704,26 @@ class Screen(unittest.TestCase):
         self.shot("tabs-dark")
         p.click("#summaryTab")
         self.assertTrue(p.is_hidden("#splitList"))
+
+    def test_format_base_follows_the_server(self):
+        p = self.page
+        p.evaluate("""()=>{
+          formatList=[{kind:'diary',name:'日記',base:false},{kind:'memo',name:'メモ',base:true}];
+          editFormat(null,'ja',()=>{},true);
+        }""")
+        self.assertEqual(p.eval_on_selector_all("#formatBase option", "rows=>rows.map(r=>r.value)"), ["", "memo"])
+
+    def test_confirmation_answers_only_its_operation(self):
+        p = self.page
+        p.evaluate("window.answers=[]")
+        for key, yes in (("yes", True), ("Escape", False), ("cancel", False)):
+            p.evaluate("()=>{confirmAction('確認','','','実行').then(answer=>answers.push(answer))}")
+            if key == "Escape":
+                p.keyboard.press(key)
+            else:
+                p.click("#" + key)
+            p.wait_for_function("answers.length===1")
+            self.assertEqual(p.evaluate("answers.splice(0)"), [yes])
 
     def test_airdropped_twice_is_asked(self):
         p, asked = self.page, []

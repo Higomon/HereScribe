@@ -178,6 +178,25 @@ class Breaks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 note_store.update(self.folder, dict(version="0", changes={}, **more))
 
+    def test_relabel_keeps_old_pair_if_changes_fail(self):
+        note_store.update(self.folder, dict(version="0", changes={"1": "手修正"}))
+        old = note_store.read(self.folder)
+        fresh = [dict(start=0, end=1, speaker="話者2", original="新しい区間", **{"from": 0})]
+        swap = note_store.system.swap
+
+        def full(tmp, path):
+            if path.name == "changes":
+                raise OSError
+            swap(tmp, path)
+
+        with patch.object(note_store.system, "swap", full), self.assertRaises(OSError):
+            note_store.relabel(self.folder, fresh)
+        self.assertEqual(note_store.read(self.folder), old)
+        version = note_store.relabel(self.folder, fresh, 42)
+        self.assertEqual(note_store.relabel(self.folder, fresh, 42), version)
+        note_store.update(self.folder, dict(version=version, changes={"0": "修正"}))
+        self.assertEqual(note_store.read(self.folder)["parts"][0]["original"], "新しい区間")
+
     def test_new_speakers_keep_text_and_names(self):
         data = dict(version="0", changes={"1": "以上でした。"}, speakers={"0": "田中", "1": "田中"})
         note_store.update(self.folder, data)

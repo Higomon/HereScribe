@@ -42,22 +42,26 @@ def blocks(raw, exact):
     return parts, footer
 
 
-def read(folder: Path):
-    timings = folder / "timings"
-    exact = json.loads(timings.read_text()) if timings.is_file() else []
-    parts, footer = blocks((folder / "result").read_text(), exact)
-    speakers = folder / "speakers"
-    if speakers.is_file():
-        parts = json.loads(speakers.read_text())
-        for part in parts:
-            t = int(part["start"])
-            part["label"] = f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}"
+def edits(folder):
     file = folder / "changes"
-    state = (
+    return (
         json.loads(file.read_text())
         if file.is_file()
         else {"version": "0", "changes": {}}
     )
+
+
+def read(folder: Path):
+    timings = folder / "timings"
+    exact = json.loads(timings.read_text()) if timings.is_file() else []
+    parts, footer = blocks((folder / "result").read_text(), exact)
+    state = edits(folder)
+    speakers = folder / ("speakers.new" if state.get("alternate") else "speakers")
+    if speakers.is_file() or state.get("alternate"):
+        parts = json.loads(speakers.read_text())
+        for part in parts:
+            t = int(part["start"])
+            part["label"] = f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}"
     rows, taken = [], -1
     for i, p in enumerate(parts):
         if i <= taken:  # 上の区間に結合した
@@ -186,7 +190,7 @@ def update(folder, payload):
     return write(folder, parts)
 
 
-def write(folder, parts):
+def write(folder, parts, *, alternate=None, started=None):
     """元の本文からの違いだけを保存する。"""
     changes, speakers, pieces, last = {}, {}, {}, {}
     for base, group in groupby(parts, key=lambda p: p["base"]):
@@ -202,9 +206,14 @@ def write(folder, parts):
         if group[0]["speaker"] != group[0]["initialSpeaker"]:
             speakers[key] = group[0]["speaker"]
     version = secrets.token_hex(12)
-    encoded = json.dumps(
-        dict(changes=changes, speakers=speakers, pieces=pieces, last=last, version=version), ensure_ascii=False
-    ).encode()
+    state = dict(changes=changes, speakers=speakers, pieces=pieces, last=last, version=version)
+    if alternate is None:
+        alternate = edits(folder).get("alternate")
+    if alternate:
+        state["alternate"] = True
+    if started is not None:
+        state["relabelled"] = started
+    encoded = json.dumps(state, ensure_ascii=False).encode()
     if len(encoded) > 8_000_000:
         raise ValueError
     temp = folder / "changes.tmp"
@@ -217,8 +226,11 @@ VAGUE = re.compile(r"／|^(?:|話者不明|Unknown speaker)$")
 NUMBERED = re.compile(r"(?:話者|Speaker )\d+")
 
 
-def relabel(folder, fresh):
+def relabel(folder, fresh, started=None):
     """話者を判定し直した結果に入れ替える。直した本文と、付けてあった名前は引き継ぐ。"""
+    state = edits(folder)
+    if started is not None and state.get("relabelled") == started:
+        return state["version"]  # 本文の確定後、ノートの版を書く前に止まった
     old = read(folder)["parts"]
     shared = Counter()
     for q in fresh:
@@ -237,8 +249,10 @@ def relabel(folder, fresh):
         parts.append(dict(row, base=i, speaker=speaker, initialSpeaker=speaker, text=q.get("text", q["original"])))
     temp = folder / "speakers.tmp"
     temp.write_text(json.dumps(base, ensure_ascii=False))
-    system.swap(temp, folder / "speakers")
-    return write(folder, parts)
+    # 使っていない方に書き、手修正と一緒に参照先を切り替える。
+    alternate = not state.get("alternate")
+    system.swap(temp, folder / ("speakers.new" if alternate else "speakers"))
+    return write(folder, parts, alternate=alternate, started=started)
 
 
 def text(note, footer=True):

@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audio_files
 import audio_place
 import auto
+import backup
 import config
 import dictionary
 import formats
@@ -56,6 +57,10 @@ PAGES = {
     "/notes.js": "notes.js",
     "/redo.js": "redo.js",
     "/formats.js": "formats.js",
+    "/backup.js": "backup.js",
+    "/automation.js": "automation.js",
+    "/mail.js": "mail.js",
+    "/llm.js": "llm.js",
     "/icon.png": "icon.png",
 }
 ORIGIN = f"http://127.0.0.1:{config.values['port']}"
@@ -161,6 +166,10 @@ class Handler(BaseHTTPRequestHandler):
         if mime is None:
             mime = "application/json; charset=utf-8"
             body = json.dumps(body, ensure_ascii=False).encode()
+        return status, body, mime, cookie
+
+    def send_reply(self, status, body, mime, cookie):
+        """応答はロックの中で確定し、通信は解放してから。"""
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
@@ -275,13 +284,19 @@ class Handler(BaseHTTPRequestHandler):
         self.server.silent.pop(id(self.connection), None)
         self.connection.settimeout(self.WORK)
         try:
-            self.route()
+            if self.command == "GET":
+                response = self.route()
+            else:
+                with update.writing(self.command == "PUT" and self.path.endswith("/note")) as accepted:
+                    response = self.route() if accepted else self.reply(409, {})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
-            pass
+            return
         except (ValueError, http.cookies.CookieError, RecursionError):
-            self.reply(400, {})
+            response = self.reply(400, {})
         except OSError:
-            self.reply(503, {})
+            response = self.reply(503, {})
+        if response is not None:  # 音声は直接送る。
+            self.send_reply(*response)
 
     do_GET = do_PUT = do_POST = do_DELETE = handle_request
 
@@ -381,13 +396,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.away() or method != "POST":
                 return self.reply(403, {})
             self.body(256, empty=True)  # 読み残すと、Windows では返事が届く前に切れる
-            self.reply(200, {})
             # 返事が届くのを待って終える。自分の中からは止められないので、別に動かす。
-            return threading.Timer(0.5, self.server.shutdown).start()
+            threading.Timer(0.5, self.server.shutdown).start()
+            return self.reply(200, {})
         if url == "/update":
             return self.reply(403, {}) if self.away() else self.update_settings(method)
         if url == "/place":
             return self.reply(403, {}) if self.away() else self.audio_settings(method)
+        if url == "/backup":
+            return self.reply(403, {}) if self.away() else self.backup_settings(method)
         if url == "/mail":
             return self.reply(403, {}) if self.away() else self.mail_settings(method)
         if url == "/icon":
@@ -591,6 +608,30 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {})
         return self.reply(200 if done else 409, {})
 
+    def backup_settings(self, method):
+        """すべてのノートの書き出しと読み込み。選ぶ画面は Mac に出る。"""
+        if method == "GET":
+            return self.reply(200, backup.view())
+        if method != "POST":
+            return self.reply(405, {})
+        data = self.body(256)
+        action, done = data.get("action"), True
+        if action == "export":
+            done = backup.export(data.get("audio") is True)
+        elif action == "confirm":
+            done = backup.confirm(data.get("token"))
+        elif action == "dismiss":
+            done = backup.dismiss(data.get("token"))
+        elif action == "import":
+            done = backup.load()
+        elif action == "cancel":
+            backup.cancel()
+        elif action == "open":
+            done = backup.show()
+        else:
+            return self.reply(400, {})
+        return self.reply(200 if done else 409, {})
+
     def llm_settings(self, method):
         if method == "GET":
             return self.reply(200, llm.view(local_models(fresh=True)))
@@ -705,6 +746,8 @@ class Handler(BaseHTTPRequestHandler):
                 file = jobs.directory(j) / op
                 file.write_text(json.dumps([r for r in self.doubts(j) if r["id"] != known], ensure_ascii=False))
             return self.reply(200, {})
+        if op == "sound" and method == "PUT":
+            return self.reply(jobs.attach(j, self.rfile, int(self.headers.get("Content-Length", "-1"))), {})
         if op == "note" and method == "PUT":
             payload = self.body(4_000_000)
             with jobs.lock:
@@ -796,7 +839,7 @@ class AwayHandler(Handler):
         if known and self.command == "GET" and self.path == "/" and (here or not remote.mine(self.sender)):
             english = not self.headers.get("Accept-Language", "ja").startswith("ja")
             return self.reply(403, (HERE if here else STRANGER)[english], "text/html; charset=utf-8")
-        super().route()
+        return super().route()
 
 
 def write_opener():
@@ -892,6 +935,7 @@ def main():
     finally:
         OPENER.unlink(missing_ok=True)
         remote.close()
+        backup.close()
         jobs.stop_all()
         server.server_close()
         print("終了しました。", flush=True)

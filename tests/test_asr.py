@@ -1,5 +1,6 @@
 """区切り・統合・用語・話者のまとめ方。認識器と AI は差し替える。"""
 
+import json
 from pathlib import Path
 import tempfile
 import time
@@ -11,6 +12,9 @@ import numpy as np
 
 from . import support
 import asr
+import asr_engine
+import audio_files
+import worker
 import diarize
 import ollama
 import terms
@@ -200,6 +204,62 @@ class Engines(unittest.TestCase):
             patch.object(asr, "run_engine", fake),
         ):
             return asr.recognize(self.dir / "in.m4a", self.dir, engines, quiet)
+
+    def test_batch_failure_keeps_original_segment_number(self):
+        import sys
+
+        for k, size in enumerate((1, 3, 2)):
+            (self.dir / f"{k:05d}.wav").write_bytes(bytes(size))
+        out = self.dir / "out.json"
+
+        def run(wavs):
+            if any(w.stem == "00001" for w in wavs):
+                raise ValueError
+            return ["本文"] * len(wavs)
+
+        with (patch.object(sys, "argv", ["asr_engine", "wl", self.dir, self.dir, out, "ja"]),
+              patch.object(asr_engine.engines, "load", return_value=(run, 3)), patch.object(asr_engine.traceback, "print_exc")):
+            asr_engine.main()
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual((data["failed"], data["missed"]), (1, ["00001"]))
+
+    def test_only_segments_missed_by_every_engine_are_reported(self):
+        def engine(name, *args):
+            missed = ["00001", "00002"] if name == "wl" else ["00001"]
+            return dict(texts={"00000": "本文", "00001": "", "00002": "" if name == "wl" else "続き"},
+                        failed=len(missed), missed=missed)
+
+        with patch.object(asr, "decode", return_value=np.zeros(3 * R, dtype="<i2")), patch.object(asr, "run_engine", engine):
+            data = asr.recognize(None, self.dir, ["wl", "qa"], quiet, parts=[(0, 1), (1, 2), (2, 3)])
+        result = asr.correct(data, None, quiet)
+        self.assertEqual(result["unheard"], [(1, 2)])
+        self.assertIn("* Unrecognized segments 0:00:01–0:00:02", asr.render(dict(result, language="en"), ""))
+        (self.dir / "meta.json").write_text(json.dumps(dict(name="test.mp3")))
+        with (patch.multiple(worker, folder=self.dir, work=self.dir), patch.object(worker.resources, "overlap", return_value=False),
+              patch.object(worker.ollama, "release"), patch.object(asr, "recognize", return_value=data),
+              patch.object(worker, "add_speakers", return_value="")):
+            worker.speech()
+        text = (self.dir / "result").read_text()
+        self.assertIn("続き", text)
+        self.assertTrue(text.endswith("※ 未認識区間　0:00:01–0:00:02\n"))
+        self.assertEqual(json.loads((self.dir / "quality").read_text())["unheard"], 1)
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_decode_rejects_overrun_without_truncating(self):
+        source, pcm = self.dir / "source", self.dir / "audio.pcm"
+        for samples in (R, R + 1, 4 * R):
+            with wave.open(str(source), "wb") as f:
+                f.setnchannels(1)
+                f.setsampwidth(2)
+                f.setframerate(R)
+                f.writeframes(bytes(2 * samples))
+            with patch.object(audio_files, "longest", return_value=1):
+                if samples == R:
+                    self.assertEqual(len(asr.decode(source, pcm)), R)
+                else:
+                    with self.assertRaisesRegex(asr.PipelineError, "長すぎ"):
+                        asr.decode(source, pcm)
+                    self.assertLessEqual(pcm.stat().st_size, 4 * R)
 
     def test_one_failed_engine_keeps_the_others(self):
         result = self.recognize(["wl", "qa", "pk"], {"qa"})

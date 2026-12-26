@@ -1,7 +1,6 @@
 """受け付けた録音の保管と処理の順番。処理は 1 件ずつ、別プロセスの worker.py で行う。"""
 
 import contextlib
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,6 +21,7 @@ import note_store
 import ollama
 import redo
 import reports
+import retention
 import system
 import titles
 from system import terminate
@@ -44,6 +44,9 @@ extraction_slots = threading.BoundedSemaphore(2)
 lock = threading.RLock()
 items = {}
 uploads = {}
+reserved_bytes = 0
+cleanup = set()
+switching = False
 active = None
 shutdown = threading.Event()
 
@@ -68,6 +71,14 @@ def clean_work(j):
         (folder / name).unlink(missing_ok=True)
 
 
+def tidy(j):
+    try:
+        clean_work(j)
+        cleanup.discard(j["id"])
+    except OSError:  # 結果は確定済み。後片付けだけをやり直す。
+        cleanup.add(j["id"])
+
+
 def output_name(j):
     return dict(speech="result", voices="voices", redo="redo").get(j["kind"]) or j["report"]["kind"]
 
@@ -77,9 +88,15 @@ def has_output(j):
     return fresh(j, output_name(j))
 
 
+def output_path(j, name):
+    folder = directory(j)
+    staged = folder / "work/sorted" / name
+    return staged if reports.multiple(name) and staged.is_file() else folder / name
+
+
 def fresh(j, name):
     try:
-        return (directory(j) / name).stat().st_mtime >= j["started"]
+        return output_path(j, name).stat().st_mtime >= j["started"]
     except OSError:
         return False
 
@@ -105,9 +122,47 @@ def remove_unused_audio(j):
         (directory(j) / unused).unlink(missing_ok=True)
 
 
+def undo_sort(folder):
+    """版を確定する前に止まったら、前の組に戻す。"""
+    prior = folder / "work/prior"
+    if not prior.is_dir():
+        return
+    for name in reports.sorted_names():
+        if (prior / name).exists():
+            system.swap(prior / name, folder / name)
+        elif (prior / (name + ".absent")).exists():
+            (folder / name).unlink(missing_ok=True)
+    shutil.rmtree(prior)
+
+
 def complete(j):
     folder = directory(j)
-    finished = (folder / output_name(j)).stat().st_mtime
+    staged = folder / "work/sorted"
+    if j["kind"] != "minutes" or not (staged / reports.SPLIT).is_file():
+        return finish(j)
+    undo_sort(folder)
+    prior = folder / "work/prior"
+    prior.mkdir(mode=system.PRIVATE)
+    try:
+        for name in reports.sorted_names(lambda k: (staged / k).is_file()):
+            path = folder / name
+            if path.exists():
+                system.swap(path, prior / name)
+            else:
+                (prior / (name + ".absent")).touch()
+            if (staged / name).exists():
+                tmp = folder / "work/out"
+                shutil.copyfile(staged / name, tmp)
+                system.swap(tmp, path)
+        finish(j)
+    except BaseException:
+        undo_sort(folder)
+        raise
+
+
+def finish(j):
+    folder = directory(j)
+    finished = output_path(j, output_name(j)).stat().st_mtime
     (folder / "terms").unlink(missing_ok=True)
     if j["kind"] == "redo":  # 本文はまだ変わっていないので、完了の時刻もそのまま
         (folder / "redo-in").unlink(missing_ok=True)
@@ -116,20 +171,22 @@ def complete(j):
     records = dict(j.get("records", {}))
     if j["kind"] == "speech":
         with contextlib.suppress(OSError, ValueError):
-            model, missed, total = json.loads((folder / "quality").read_text())
-            changes["quality"] = dict(model=model, missed=missed, total=total)
+            quality = json.loads((folder / "quality").read_text())
+            if isinstance(quality, list):  # 以前の版
+                model, missed, total = quality
+                quality = dict(model=model, missed=missed, total=total)
+            changes["quality"] = quality
         if Path(j["name"]).suffix.lower() == ".wav":
             changes.update(publish_playback(folder))
         if j.get("titled") and (folder / "title").is_file():
             rename(j, (folder / "title").read_text(encoding="utf-8"))
     elif j["kind"] == "voices":
-        changes["version"] = note_store.relabel(folder, json.loads((folder / "voices").read_text()))
-        (folder / "voices").unlink()
+        changes["version"] = note_store.relabel(folder, json.loads((folder / "voices").read_text()), j.get("started"))
     else:
         opt = j["report"]
         kinds = [opt["kind"]]
-        if opt["kind"] == "split" or opt["kind"] in reports.ONLY and fresh(j, "split"):
-            kinds = [*dict.fromkeys(["split", *kinds])]
+        if reports.multiple(opt["kind"]) and (opt["kind"] == reports.SPLIT or fresh(j, reports.SPLIT)):
+            kinds = [*dict.fromkeys([reports.SPLIT, *kinds])]
             for kind in reports.PARTS:
                 records.pop(kind, None)
             kinds += [kind for kind in reports.PARTS if (folder / kind).is_file()]
@@ -148,6 +205,9 @@ def complete(j):
         error=None,
         **changes,
     )
+    if j["kind"] == "voices":
+        with contextlib.suppress(OSError):
+            (folder / "voices").unlink(missing_ok=True)
     if "playbackBytes" in changes:
         remove_unused_audio(j)
 
@@ -175,14 +235,21 @@ def init():
             print("読めない記録をとばしました:", folder, file=sys.stderr)
             continue
         items[j["id"]] = j
+        (folder / "sound.part").unlink(missing_ok=True)
+        if j.get("imported") and j.get("audioDeleted"):
+            # 受信の確定前に止まった分。以前の版が残した音声も含む。
+            for name in ("source", "playback.mp3"):
+                (folder / name).unlink(missing_ok=True)
         if Path(j["name"]).suffix.lower() == ".wav":
             remove_unused_audio(j)
         if j["state"] in ("running", "stopping", "restarting"):
+            undo_sort(folder)
             if j["state"] == "running" and has_output(j):
                 complete(j)
             else:
                 update(j, state="stopped" if j["state"] == "stopping" else "queued")
-            clean_work(j)
+        if j["state"] in ("done", "stopped", "failed", "queued") or j["id"] in cleanup:
+            tidy(j)
         if j["state"] in ("ready", "uploading"):
             (folder / "incoming").unlink(missing_ok=True)
             (folder / "extract.mp3").unlink(missing_ok=True)
@@ -230,55 +297,23 @@ def poll_job(slot, now):
             update(j, state="failed", error=failure(j, code))
     elif state != "deleting":
         update(j, state="queued" if state == "restarting" else "stopped")
-    clean_work(j)
+    tidy(j)
     return None
 
 
-def audio_end(j, days=None):
-    """音声を消す時刻。消さないときは None。"""
-    days = keep["audio"] if days is None else days
-    return j["created"] + days * 86400 if days else None
-
-
-def note_end(j, days=None, audio_days=None):
-    """ノートを消す時刻。文字起こしができていないものは、音声と同じ。"""
-    if not j.get("finished"):
-        return audio_end(j, audio_days)
-    days = keep["result"] if days is None else days
-    return j["finished"] + days * 86400 if days else None
-
-
-def passed(end, now):
-    return end is not None and now >= end
-
-
 def has_audio(j):
-    return not j.get("audioDeleted") and not passed(audio_end(j), time.time()) and not audio_place.lost(j)
+    return not j.get("audioDeleted") and not retention.passed(retention.audio_end(j, keep), time.time()) and not audio_place.lost(j)
 
 
-def audio_sizes():
+def audio_sizes(notes=None):
     """文字起こしが済んだノートの音声と、その大きさ。古い順。外れたディスクの分は数えない。"""
     rows = []
-    for j in sorted(items.values(), key=lambda j: j["created"]):
-        if j.get("audioDeleted") or j.get("imported"):
+    for j in sorted(items.values() if notes is None else notes, key=lambda j: j["created"]):
+        if j.get("audioDeleted"):
             continue
         with contextlib.suppress(OSError):
             rows.append((j, os.stat(audio_place.find(j, directory(j))).st_size))
     return rows
-
-
-def excess(rows, limit, percent):
-    """容量の決まりで消す音声。処理中や、まだ文字起こしできていないものは消さない。"""
-    if not limit:
-        return []
-    total, line, out = sum(size for _, size in rows), limit * 10**9 * percent / 100, []
-    for j, size in rows:
-        if total <= line:
-            break
-        if j.get("finished") and j["state"] not in (*BUSY, "uploading", "deleting"):
-            out.append(j)
-            total -= size
-    return out
 
 
 def drop_audio(j):
@@ -293,7 +328,7 @@ def trim(now):
     global trimmed
     if keep["limit"] and now - trimmed > TRIM:
         trimmed = now
-        for j in excess(audio_sizes(), keep["limit"], keep["percent"]):
+        for j in retention.excess(audio_sizes(), keep, busy):
             drop_audio(j)
 
 
@@ -307,24 +342,15 @@ def set_keep(audio, result, trial=False, limit=None, percent=None):
     percent = keep["percent"] if percent is None else percent
     if type(limit) is not int or not 0 <= limit <= 10**6 or type(percent) is not int or not 10 <= percent <= 100:
         raise ValueError
-    now, gone, dated = time.time(), dict(notes=0, audio=0), set()
+    policy = dict(audio=audio, result=result, limit=limit, percent=percent)
+    now = time.time()
     with lock:
-        for j in items.values():
-            if j["state"] in (*BUSY, "uploading", "deleting"):
-                continue
-            if passed(note_end(j, result, audio), now):
-                gone["notes"] += 1
-                dated.add(j["id"])
-            elif j.get("finished") and not j.get("audioDeleted") and passed(audio_end(j, audio), now):
-                gone["audio"] += 1
-                dated.add(j["id"])
-        rows = [r for r in audio_sizes() if r[0]["id"] not in dated] if limit else []
-        gone["audio"] += len(excess(rows, limit, percent))
+        gone = retention.preview(items.values(), audio_sizes, policy, now, busy)
         if not trial:
             tmp = KEEP.with_suffix(".tmp")
-            tmp.write_text(json.dumps(dict(audio=audio, result=result, limit=limit, percent=percent)))
+            tmp.write_text(json.dumps(policy))
             system.swap(tmp, KEEP)
-            keep.update(audio=audio, result=result, limit=limit, percent=percent)
+            keep.update(policy)
             trimmed = 0.0  # すぐに調べる
     return gone
 
@@ -346,10 +372,12 @@ def used():
 
 
 def expire(j, now):
-    if j.get("finished") and not j.get("audioDeleted") and passed(audio_end(j), now):
+    if busy(j):
+        return
+    if retention.audio_due(j, keep, now):
         drop_audio(j)
     abandoned = j["state"] == "ready" and now - j["created"] > 600
-    if abandoned or passed(note_end(j), now) and j["state"] not in (*BUSY, "deleting"):
+    if abandoned or retention.passed(retention.note_end(j, keep), now):
         update(j, state="deleting")
 
 
@@ -370,6 +398,11 @@ def tick():
     global active
     now = time.time()
     with lock:
+        for key in list(cleanup):
+            if key in items:
+                tidy(items[key])
+            else:
+                cleanup.discard(key)
         for j in list(items.values()):
             expire(j, now)
             if j["state"] == "deleting":
@@ -388,6 +421,7 @@ def start_job(j, now):
     if not folder.is_dir():
         return None
     clean_work(j)
+    cleanup.discard(j["id"])
     if j["kind"] == "minutes":
         update(j, minutesVersion=j.get("version", "0"))
     update(j, state="running", started=now, error=None)
@@ -441,6 +475,15 @@ def counts():
     )
 
 
+def has_text(j):
+    return (directory(j) / "result").is_file() and (
+        j["state"] == "done"
+        or j["kind"] in ("minutes", "redo")
+        # 話者を分け直している間は、本文を直せないように閉じておく。
+        or (j["kind"] == "voices" and j["state"] in ("failed", "stopped"))
+    )
+
+
 def info(j):
     folder = directory(j)
     keys = ("id", "name", "size", "created", "state", "kind", "started", "duration")
@@ -461,19 +504,14 @@ def info(j):
     ):
         if j.get(k):
             view[k] = j[k]
-    view["expires"] = note_end(j)
+    view["expires"] = retention.note_end(j, keep)
     view["hasAudio"] = has_audio(j)
     if not j.get("audioDeleted") and audio_place.lost(j):
         view["audioLost"] = audio_place.lost(j)  # 移した音声が見当たらない
     if view["hasAudio"] and keep["audio"]:
-        view["audioExpires"] = audio_end(j)
+        view["audioExpires"] = retention.audio_end(j, keep)
     view["language"] = language(j)
-    view["hasText"] = (folder / "result").is_file() and (
-        j["state"] == "done"
-        or j["kind"] in ("minutes", "redo")
-        # 話者を分け直している間は、本文を直せないように閉じておく。
-        or (j["kind"] == "voices" and j["state"] in ("failed", "stopped"))
-    )
+    view["hasText"] = has_text(j)
     if j["state"] == "done" and (folder / "redo").is_file():
         view["redo"] = True  # まだ選んでいない、やり直しの案がある
     if j["kind"] == "minutes":
@@ -522,6 +560,8 @@ def language(j):
 
 def operate(j, op, options=None):
     """画面からの操作。戻り値は HTTP の状態コード。"""
+    if switching:
+        return 409
     state = j["state"]
     if op == "delete":
         update(j, state="deleting")
@@ -584,9 +624,26 @@ def is_video(name):
 
 def available():
     """新しく受け取れる大きさ。受信中の分は先に差し引く。"""
-    reserved = sum(j["size"] for j in items.values() if j["state"] in ("ready", "uploading"))
-    free = shutil.disk_usage(STORE).free if STORE.is_dir() else 0
-    return max(0, free - reserved - FREE_FLOOR)
+    with lock:
+        reserved = sum(j["size"] for j in items.values() if j["state"] in ("ready", "uploading"))
+        free = shutil.disk_usage(STORE).free if STORE.is_dir() else 0
+        return max(0, free - reserved - reserved_bytes - FREE_FLOOR)
+
+
+@contextlib.contextmanager
+def reserve(size):
+    """一覧からは分からないバックアップと追加の受信の分を確保する。"""
+    global reserved_bytes
+    with lock:
+        enough = 0 < size <= available()
+        if enough:
+            reserved_bytes += size
+    try:
+        yield enough
+    finally:
+        if enough:
+            with lock:
+                reserved_bytes -= size
 
 
 def glossary(rows):
@@ -624,7 +681,7 @@ def validate_name(name):
 
 
 def busy(j):
-    return j["state"] in (*BUSY, "uploading", "deleting")
+    return j["state"] in (*BUSY, "uploading", "deleting") or j.get("id") in uploads
 
 
 def rename(j, title):
@@ -640,13 +697,61 @@ def rename(j, title):
     update(j, name=name, titled=False, original=j.get("original", j["name"]), **(dict(audioNamed=j.get("audioNamed", old.stem)) if j.get("audioAt") else {}))
 
 
-def import_note(data):
+def expected_sound(job):
+    return job.get("extractedFingerprint") or (None if is_video(job["name"]) else job.get("audioFingerprint"))
+
+
+def keep_sound(job, folder, stream, length, tell=lambda n: None):
+    """ノートの音声をしまう。ノートの記録と中身が合うものだけ。戻り値は、ノートに書き足すこと。"""
+    expected = expected_sound(job)
+    if not expected or length <= 0:
+        raise ValueError
+    wav = Path(job["name"]).suffix.lower() == ".wav" and job.get("extractedFingerprint")
+    part = folder / "sound.part"
+    try:
+        with part.open("wb") as f:
+            audio_files.copy_sound(stream, f, length, expected, tell)
+        system.swap(part, folder / ("playback.mp3" if wav else "source"))
+    finally:
+        part.unlink(missing_ok=True)
+    return dict(audioDeleted=False, playbackBytes=length if wav else None)
+
+
+def attach(j, stream, length):
+    """音声付きノートを 1 件だけ取り込むとき、あとから届く音声。戻り値は HTTP の状態コード。"""
+    if length <= 0:
+        return 400
+    with reserve(length) as enough:
+        with lock:
+            if (switching or not j.get("imported") or not j.get("audioDeleted")
+                    or j["state"] != "done" or j["id"] in uploads):
+                return 409
+            if not enough:
+                return 507
+            uploads[j["id"]] = threading.Event()
+        folder = directory(j)
+        try:
+            changes = keep_sound(j, folder, stream, length)
+            with lock:
+                try:
+                    if j["state"] == "deleting":
+                        return 410
+                    update(j, restored=time.time(), **changes)
+                finally:
+                    if j.get("audioDeleted"):
+                        audio_place.at_home(changes, folder).unlink(missing_ok=True)
+            return 200
+        finally:
+            with lock:
+                uploads.pop(j["id"], None)
+
+
+def import_note(data, facts=None, sound=None, audio_size=0):
+    """書き出したノートを戻す。facts は、元のノートの id や日時。sound は、フォルダに音声をしまう関数。"""
     validate_name(data["name"])
     size = data["size"]
     if size is not None and (type(size) is not int or not 0 < size <= 10**12):
         raise ValueError
-    if available() < 2 * note_archive.LIMIT:
-        return 507, {}
     now = time.time()
     job = dict(
         id=secrets.token_hex(16),
@@ -662,16 +767,26 @@ def import_note(data):
         audioFingerprint=data["audioFingerprint"],
         extractedFingerprint=data.get("extractedFingerprint"),
     )
-    folder = directory(job)
-    folder.mkdir(mode=system.PRIVATE)
-    try:
-        version, records = note_archive.restore(folder, data)
-        update(job, version=version, records=records)
-    except Exception:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise
-    items[job["id"]] = job
-    return 201, info(job)
+    if "quality" in data:
+        job["quality"] = data["quality"]
+    job.update(facts or {})
+    with reserve(audio_size + 2 * note_archive.LIMIT) as enough:
+        if not enough:
+            return 507, {}
+        folder = directory(job)
+        folder.mkdir(mode=system.PRIVATE)
+        try:
+            if sound:  # 大きいので、ほかの処理を止めずに写す
+                job.update(sound(job, folder))
+            version, records = note_archive.restore(folder, data)
+            with lock:
+                exported = {k: r["finished"] for k, r in records.items()}
+                update(job, version=version, records=records, exported=exported)
+                items[job["id"]] = job
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return 201, info(job)
 
 
 def register(name, size, terms=None, *, max_speakers=8, corrector=None, language="ja", title=False, recorded=None, guess=False):
@@ -689,6 +804,8 @@ def register(name, size, terms=None, *, max_speakers=8, corrector=None, language
     if type(size) is not int or size <= 0:
         raise ValueError
     raw = glossary(terms if terms is not None else [])
+    if switching:
+        return 409, {}
     if size > available():
         return 507, {}
     now = time.time()
@@ -722,13 +839,14 @@ def extract_video(j, stop):
     """最初の音声だけを取り出し、受け取った動画は消す。"""
     folder = directory(j)
     incoming, audio = folder / "incoming", folder / "extract.mp3"
+    error = "動画から音声を取り出せませんでした。音声が入っているか確認してください。"
     try:
         with extraction_slots:
             if stop.is_set() or shutdown.is_set():
                 return
             seconds = audio_files.duration(incoming)
             with subprocess.Popen(
-                audio_files.mp3_command(incoming, audio),
+                audio_files.mp3_command(incoming, audio, check_length=True),
                 **system.APART,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
@@ -756,6 +874,8 @@ def extract_video(j, stop):
                 duration=seconds,
                 extractedFingerprint=fingerprint,
             )
+    except audio_files.TooLong:
+        error = audio_files.TOO_LONG
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
     finally:
@@ -773,7 +893,7 @@ def extract_video(j, stop):
                         extracting=False,
                         videoError=True,
                         audioDeleted=True,
-                        error="動画から音声を取り出せませんでした。音声が入っているか確認してください。",
+                        error=error,
                     )
             except OSError:
                 j.update(state="deleting", extracting=False)
@@ -781,7 +901,7 @@ def extract_video(j, stop):
 
 def upload(j, stream, length):
     with lock:
-        if j["state"] != "ready" or not 0 < length <= j["size"]:
+        if switching or j["state"] != "ready" or not 0 < length <= j["size"]:
             return 409
         update(j, state="uploading")
         stop = uploads[j["id"]] = threading.Event()
@@ -789,28 +909,25 @@ def upload(j, stream, length):
     target = directory(j) / ("incoming" if video else "source")
     extracting = False
     try:
-        fingerprint = hashlib.sha256()
         with target.open("xb") as f:
             try:
-                for block in audio_files.audio_blocks(stream, length):
-                    if stop.is_set():
-                        return 410
-                    f.write(block)
-                    fingerprint.update(hashlib.sha256(block).digest())
+                fingerprint = audio_files.copy_sound(stream, f, length, stop=stop)
             except ValueError:
                 return 400
+            if fingerprint is None:
+                return 410
         seconds = None
         if not video:
             try:
                 seconds = audio_files.duration(target)
+            except audio_files.TooLong:
+                return 413
             except (OSError, ValueError, subprocess.SubprocessError):
                 return 422
         with lock:
             if j["state"] != "uploading":
                 return 410
-            identity = dict(
-                size=length, audioFingerprint="sha256-4m-v1:" + fingerprint.hexdigest()
-            )
+            identity = dict(size=length, audioFingerprint=fingerprint)
             if video:
                 update(j, extracting=True, **identity)
                 threading.Thread(target=extract_video, args=(j, stop), daemon=True).start()

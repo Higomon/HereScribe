@@ -14,6 +14,7 @@ from . import support
 import auto
 import formats
 import jobs
+import recorder_erase
 import reports
 import system
 
@@ -118,7 +119,7 @@ class Auto(unittest.TestCase):
         voice, kept = self.recorder / "VOICE", self.root / "文字起こし済み"
         kept.mkdir()
         there = lambda: sorted(p.name for p in voice.iterdir())
-        support.start(self, auto, erasing={})
+        support.start(self, recorder_erase, erasing={})
         sound(voice / "old.wav")
         auto.watch()
         auto.add(ID, False)
@@ -155,8 +156,8 @@ class Auto(unittest.TestCase):
             finish("early.wav")
             with patch.object(Path, "unlink", side_effect=PermissionError):
                 auto.watch()
-            self.assertEqual((there(), auto.view()["problem"]), (left, auto.NO_ERASE))
-            auto.erasing.clear()
+            self.assertEqual((there(), auto.view()["problem"]), (left, recorder_erase.NO_ERASE))
+            recorder_erase.erasing.clear()
             auto.watch()
             left.remove("early.wav")
             self.assertEqual((there(), auto.view()["problem"]), (left, ""))
@@ -288,6 +289,24 @@ class Auto(unittest.TestCase):
         self.assertEqual(auto.view()["problem"], auto.OWN_FOLDER)
         self.assertEqual(len(jobs.items), 1)
 
+    def test_settings_take_effect_only_after_save(self):
+        auto.set_erase(False)
+        with patch.object(system, "swap", side_effect=OSError):
+            for change, value in ((auto.set_erase, True), (auto.set_language, "en"), (auto.set_clock, True),
+                                  (auto.set_titles, False), (auto.set_folder, "other"), (auto.set_inbox, ""),
+                                  (auto.set_documents, [dict(kind="minutes")])):
+                with self.assertRaises(OSError):
+                    change(value)
+                self.assertEqual(auto.state, json.loads(auto.STORE.read_text()))
+            auto.audio_place.state["folder"] = "before"
+            with self.assertRaises(OSError):
+                auto.audio_place.choose("")
+            self.assertEqual(auto.audio_place.state["folder"], "before")
+        auto.set_erase(True)
+        with patch.object(system, "swap", side_effect=OSError), self.assertRaises(OSError):
+            auto.set_erase(False)
+        self.assertFalse(auto.state["erase"])
+
     def test_clock_of_the_recorder_is_set_only_when_asked(self):
         file, rest = self.recorder / "MRECSET.TXT", "VOR:0\t//音声\r\nPART:60\r\n\r\n".encode()
         file.write_bytes(b"TIME:19:03 2020/12/25\r\n" + rest)
@@ -307,6 +326,58 @@ class Auto(unittest.TestCase):
         self.assertEqual(file.read_bytes(), b"TIME:2020-12-25\r\n")
         with self.assertRaises(ValueError):
             auto.set_clock("on")
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_erase_requires_matching_copy_and_each_original(self):
+        auto.watch()
+        auto.add(ID, True)
+        auto.set_erase(True)
+        self.parts(("090000", 600), ("091000", 5))
+        self.reconnect()
+        j, = jobs.items.values()
+        folder = jobs.directory(j)
+        (folder / "result").write_text("本文")
+        jobs.update(j, state="done")
+        first, second = sorted(self.recorder.rglob("*.WAV"))
+        kept = folder / "source"
+        original = kept.read_bytes()
+        kept.write_bytes(original[:-2] + b"zz")
+        auto.watch()
+        self.assertTrue(first.exists() and second.exists())
+        kept.write_bytes(original)
+        info = first.stat()
+        first.write_bytes(first.read_bytes()[:-2] + b"xx")
+        os.utime(first, ns=(info.st_atime_ns, info.st_mtime_ns))
+        log = auto.state["recorders"][0]["log"]
+        log[auto.mark_of(second, self.recorder, second.stat())].pop("fingerprint")
+        auto.watch()
+        self.assertTrue(first.exists() and second.exists())
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_unregister_while_checking_prevents_erase(self):
+        path = self.recorder / "voice.wav"
+        sound(path)
+        auto.watch()
+        auto.add(ID, True)
+        auto.set_erase(True)
+        self.reconnect()
+        j, = jobs.items.values()
+        (jobs.directory(j) / "result").write_text("本文")
+        jobs.update(j, state="done")
+        safe = recorder_erase.safe
+
+        def unregister(job):
+            done = safe(job)
+            self.assertTrue(done)
+            auto.remove(ID)
+            return done
+
+        with patch.object(recorder_erase, "safe", unregister):
+            auto.watch()
+        self.assertTrue(path.exists())
+
+    def test_split_time_does_not_wrap(self):
+        self.assertEqual(reports.clock(25 * 3600 + 62), "25:01:02")
 
     def parts(self, *rows):
         """(時分秒, 秒数) の録音を、レコーダーの中に作る。"""
@@ -605,6 +676,44 @@ class Auto(unittest.TestCase):
         self.assertEqual(set(j["records"]), {"split", "business", "private", "homeday"})
         auto.export()
         self.assertEqual(len(list((out / "プライベート").iterdir())), 2)
+
+    def test_new_private_document_only_needs_reports(self):
+        import worker
+
+        # 文書の定義だけを足し、自動作成から書き出しまで通す。
+        kind = "diary"
+        for table, value in ((reports.NAMES, "日記"), (reports.DEFAULTS, "短く"), (reports.DEFAULTS_EN, "Brief"),
+                             (reports.ONLY, "private")):
+            self.enterContext(patch.dict(table, {kind: value}))
+        auto.set_documents([dict(kind=kind)])
+        auto.set_folder(str(self.root / "out"))
+        j = self.finished()
+        folder = jobs.directory(j)
+        work = folder / "work"
+        work.mkdir()
+        jobs.update(j, plan=auto.state["documents"])
+        auto.follow_up()
+        self.assertEqual(j["report"]["source"], "private")
+        jobs.update(j, started=0, state="running")
+        parts = [dict(label=str(i), start=i, end=i+1, text=text) for i, text in enumerate(("仕事", "私用"))]
+        with patch.multiple(worker, folder=folder, work=work), patch.object(worker.ollama, "ensure_local"), \
+                patch.object(worker.note_store, "read", return_value=dict(parts=parts)), \
+                patch.object(reports, "sort_parts", return_value=["business", "private"]), \
+                patch.object(reports, "generate", return_value="今日のこと") as generate:
+            worker.minutes()
+        body = generate.call_args.args[0]
+        self.assertIn("私用", body)
+        self.assertNotIn("仕事", body)
+        self.assertTrue(jobs.has_output(j))
+        jobs.complete(j)
+        self.assertEqual(set(j["records"]), {"split", "business", "private", kind})
+        auto.export()
+        files = list((self.root / "out" / "プライベート").glob("*日記*.txt"))
+        self.assertEqual(len(files), 1)
+        self.assertIn("今日のこと", files[0].read_text(encoding="utf-8-sig"))
+        bases = {row["kind"] for row in formats.view()["formats"] if row["base"]}
+        self.assertIn("minutes", bases)
+        self.assertTrue(bases.isdisjoint({kind, "split", "workday", "homeday"}))
 
     def test_private_talk_is_never_used_when_sorting_failed(self):
         auto.set_documents([dict(kind="split"), dict(kind="summary")])

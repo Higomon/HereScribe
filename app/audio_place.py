@@ -26,6 +26,7 @@ OLD_NAME = "音声ノート"  # 前の版の名前。取り込みフォルダと
 POLL = 3
 NO_FOLDER = "音声の保存先が見つかりません。つなぎ直すか、選び直してください。"
 NO_WRITE = "音声の保存先に書き込めません。空き容量と許可を確かめてください。"
+CHANGED = "照合できず削除保留"
 CLOUD = "クラウドと同期するフォルダは、音声の保存先に選べません。"
 lock = threading.RLock()
 state = dict(folder="", leftover=[])  # leftover は、ディスクが外れていて、まだ消せていない音声
@@ -37,17 +38,21 @@ waiting = 0  # これから移す件数
 def load():
     with lock, contextlib.suppress(OSError, ValueError):
         state.update(json.loads(STORE.read_text(encoding="utf-8")))
+        # パスだけの古い控えでは、同じ音声か確かめられない。
+        left = [r for r in state["leftover"] if isinstance(r, dict)]
+        if left != state["leftover"]:
+            save(leftover=left)
         if state["folder"] and Path(state["folder"]).name == OLD_NAME:
-            state["folder"] = str(Path(state["folder"]).with_name(NAME))
-            save()
+            save(folder=str(Path(state["folder"]).with_name(NAME)))
 
 
-def save():
+def save(**changes):
     tmp = STORE.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False)
+        json.dump(dict(state, **changes), f, ensure_ascii=False)
     system.swap(tmp, STORE)
+    state.update(changes)
 
 
 def at_home(j, folder):
@@ -67,28 +72,42 @@ def lost(j):
 
 
 def discard(j):
-    """移した音声を消す。ディスクが外れていれば控えておき、つながったときに消す。"""
+    """大きな音声の照合は次の巡回に任せる。"""
     if j.get("audioAt"):
         with lock:
-            state["leftover"].append(j["audioAt"])
-            save()
-        sweep()
+            row = dict(path=j["audioAt"], fingerprint=j.get("extractedFingerprint") or j.get("audioFingerprint"))
+            save(leftover=[*state["leftover"], row])
 
 
 def sweep():
     with lock:
-        left = []
-        for name in state["leftover"]:
-            path = Path(name)
-            try:
-                if not path.parent.is_dir():
-                    raise OSError
-                path.unlink(missing_ok=True)
-            except OSError:
-                left.append(name)
-        if left != state["leftover"]:
-            state["leftover"] = left
-            save()
+        rows = state["leftover"][:]
+    left = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        path = Path(row["path"])
+        try:
+            if not path.parent.is_dir():
+                raise OSError
+            if not path.exists():
+                continue
+            before = list(audio_files.identity(path))
+            if (not row.get("fingerprint") or path.is_symlink() or before == row.get("changed")
+                    or audio_files.fingerprint(path) != row["fingerprint"]):
+                left.append(dict(row, changed=before))
+                continue
+            with lock:
+                if path.is_symlink() or before != list(audio_files.identity(path)):
+                    left.append(dict(row, changed=before))
+                else:
+                    path.unlink()
+        except (OSError, ValueError):
+            left.append(row)
+    if left != rows:
+        with lock:
+            # 照合中に discard が末尾に足した分を残す。
+            save(leftover=left + state["leftover"][len(rows):])
 
 
 def used(items):
@@ -128,9 +147,8 @@ def choose(folder):
             problem = NO_WRITE
             return
     with lock:
+        save(folder=folder)
         problem = ""
-        state["folder"] = folder
-        save()
 
 
 def suffix(j):
@@ -153,7 +171,7 @@ def heard(j):
 
 def misplaced(j, folder):
     """移す必要がある音声か。処理中のものには触らない。"""
-    if not heard(j) or j.get("audioDeleted") or j.get("imported"):
+    if not heard(j) or j.get("audioDeleted"):
         return False
     now = j.get("audioAt")
     return bool(now) if not folder else not now or not Path(now).is_relative_to(folder) or renamed(j)
@@ -220,14 +238,17 @@ def move(j, jobs, folder):
                 f.write(block)
             f.flush()
             os.fsync(f.fileno())
+        extra = {}
+        if not (j.get("audioFingerprint") or j.get("extractedFingerprint")):
+            extra["audioFingerprint"] = audio_files.fingerprint(part)
         with jobs.lock:
             if part.stat().st_size != size or not misplaced(j, folder) or j["id"] not in jobs.items:
                 return
             system.swap(part, new)
             before = j.get("audioAt")
-            jobs.update(j, audioAt=str(new) if folder else None, audioNamed=title)
+            jobs.update(j, audioAt=str(new) if folder else None, audioNamed=title, **extra)
             if before:
-                discard(dict(audioAt=before))
+                discard(dict(j, audioAt=before))
             else:
                 old.unlink(missing_ok=True)
     finally:
@@ -272,8 +293,7 @@ def begin():
     with contextlib.suppress(OSError):  # macOS の確認で断られたら、この Mac の保存先のまま
         prepare(folder / NAME)
         with lock:
-            state["folder"] = str(folder / NAME)
-            save()
+            save(folder=str(folder / NAME))
 
 
 def run(jobs):
@@ -300,4 +320,6 @@ def view():
     with lock:
         folder = state["folder"]
         shown = system.place_names(folder) if folder else []
-        return dict(folder=folder, shown=shown, problem=problem, waiting=waiting)
+        changed = [Path(r["path"]).name for r in state["leftover"] if isinstance(r, dict) and r.get("changed")]
+        return dict(folder=folder, shown=shown, problem=problem or (CHANGED if changed else ""),
+                    changed=changed, waiting=waiting)

@@ -79,6 +79,7 @@ async function reviewRedo(){
   let rows,terms;
   try{({rows,terms}=await api(noteUrl(n)+'/redo'))}catch(e){n.reviewed=false;return}
   if(n!==note)return;
+  if(n.reshaping){n.reviewed=false;return}  // 分割・結合が済んだ区間で比べる。
   const changed=rows.filter(r=>r.diff.length);
   if(!changed.length){message(t('変わった所はありませんでした。'),true);return drop(n)}
   const find=r=>n.parts.findIndex(p=>p.start===r.start&&p.text===r.before);

@@ -106,6 +106,68 @@ class Update(unittest.TestCase):
             self.assertEqual(update.problem, update.UNTRUSTED)
             self.assertEqual(list(Path(tmp).iterdir()), [app])
 
+    def test_start_and_install_clean_only_unused_stages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app = root / "app"
+            app.mkdir()
+            old, active, mine = (root / name for name in (".update", ".update-live", ".update-mine"))
+            for folder in (old, active, mine):
+                folder.mkdir()
+            (old / "program.zip").touch()
+            (active / "switch.pid").write_text(str(os.getpid()))
+            (mine / "notes.txt").touch()
+            with patch.object(config, "APP", app), patch.object(config, "in_cloud", return_value=False):
+                with patch.object(update.threading, "Thread"):
+                    update.begin()
+                self.assertFalse(old.exists())
+                self.assertTrue(active.exists())
+                (active / "switch.pid").write_text("99999999")
+                update.check()
+                with patch.object(update.switch, "alive", return_value=False):
+                    self.assertTrue(update.install(self.fail))
+                    until = time.monotonic() + 10
+                    while update.phase and time.monotonic() < until:
+                        time.sleep(0.02)
+                self.assertFalse(active.exists())
+                self.assertTrue((mine / "notes.txt").exists())
+
+    def test_legacy_switch_keeps_its_stage_during_trial(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(config, "APP", Path(tmp, "app")):
+            stage = Path(tmp, ".update")
+            stage.mkdir()
+            (stage / "plan.json").touch()
+            with patch.object(update, "TRIAL", Path(tmp, "switching")):
+                update.TRIAL.touch()
+                update.clean_stages()
+                self.assertTrue(stage.is_dir())
+                update.TRIAL.unlink()
+                update.clean_stages()
+                self.assertFalse(stage.exists())
+
+    def test_switch_waits_after_each_note_save(self):
+        with patch.object(time, "monotonic", return_value=20) as clock:
+            for second in (20, 23):
+                clock.return_value = second
+                with update.writing(edit=True):
+                    self.assertFalse(update.idle())
+                clock.return_value += 2
+                self.assertFalse(update.idle())
+            clock.return_value += 3
+            self.assertTrue(update.idle())
+
+    def test_switch_waits_for_sound_and_blocks_new_writes(self):
+        jobs.uploads["note"] = object()
+        self.assertFalse(update.idle())
+        jobs.uploads.clear()
+        with update.writing() as accepted:
+            self.assertTrue(accepted)
+            self.assertFalse(update.idle())
+        self.assertTrue(update.idle())
+        with patch.object(jobs, "switching", True), update.writing() as accepted:
+            self.assertFalse(accepted)
+            self.assertEqual(jobs.register("a.wav", 1)[0], 409)
+
     def test_waits_for_transcription(self):
         jobs.items["1"] = dict(state="running")
         with patch.object(jobs, "busy", lambda j: True):
@@ -127,6 +189,8 @@ class Switch(unittest.TestCase):
         (home / "jobs/note").write_text("keep")
         (root / "app/v").write_text("1")
         (root / "old-file").write_text("1")
+        (root / switch.DISTRIBUTION).write_text(json.dumps(["app/v", "old-file"]))
+        (stage / "new" / switch.DISTRIBUTION).write_text(json.dumps(["app/v"]))
         (stage / "new/app/v").write_text("2")
         (home / "venv/v").write_text("1")
         (home / "venv.new/v").write_text("2")
@@ -156,6 +220,38 @@ class Switch(unittest.TestCase):
         for path in (*root.glob("README*.md"), *(root / "docs").glob("*.md")):
             for link in re.findall(r"releases/[^)\"\s]+\.(?:dmg|exe)", path.read_text(encoding="utf-8")):
                 self.assertRegex(link, rf"^releases/download/v{update.VERSION}/HereScribe(-Setup)?-{update.VERSION}\.(dmg|exe)$")
+
+    def test_release_lists_every_program_file(self):
+        from tools import release
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            release.pack(folder / "release.zip")
+            with zipfile.ZipFile(folder / "release.zip") as z:
+                listing = json.loads(z.read(switch.DISTRIBUTION.as_posix()))
+                self.assertEqual(set(listing) | {switch.DISTRIBUTION.as_posix()}, set(z.namelist()))
+                self.assertIn("app/server.py", listing)
+                self.assertEqual(set(release.FILES), set(switch.LEGACY))
+
+    def test_only_distributed_files_are_swapped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / ".update"
+            (stage / "new/app").mkdir(parents=True)
+            (root / "app").mkdir()
+            (root / switch.DISTRIBUTION).write_text(json.dumps(["app/retired"]))
+            for name in ("mine.zip", "app/mine.txt", "app/retired"):
+                (root / name).write_text(name)
+            (stage / "new/app/code").write_text("new")
+            (stage / "new" / switch.DISTRIBUTION).write_text(json.dumps(["app/code"]))
+            (stage / "new/app/mine.txt").write_text("配布外")
+            moves = switch.Moves()
+            switch.swap(dict(root=root, home=root, stage=stage), moves)
+            self.assertFalse((root / "app/retired").exists())
+            for name in ("mine.zip", "app/mine.txt"):
+                self.assertEqual((root / name).read_text(), name)
+            moves.undo()
+            self.assertTrue((root / "app/retired").is_file())
 
     def test_swaps(self):
         self.assertEqual(self.run_switch(True), ("2", "2", False))

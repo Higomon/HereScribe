@@ -62,6 +62,16 @@ def prepare():
 # --- ファイル ---
 
 
+def publish(part, path):
+    """同名のファイルが先にできていれば置き換えない。"""
+    lib = ctypes.CDLL(None, use_errno=True)
+    if not hasattr(lib, "renamex_np"):
+        return os.link(part, path)
+    if lib.renamex_np(os.fsencode(part), os.fsencode(path), 4):  # RENAME_EXCL
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
 def swap(new, old):
     """書き終えたファイルに置き換える。"""
     new.replace(old)
@@ -210,6 +220,17 @@ def pick_folder():
     """フォルダ選択の画面を出す。取り消したときは空。"""
     done = subprocess.run(
         ["/usr/bin/osascript", "-e", "activate", "-e", "POSIX path of (choose folder)"],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    return "" if done.returncode else done.stdout.strip()
+
+
+def pick_zip():
+    """zip を選ぶ画面を出す。取り消したときは空。"""
+    done = subprocess.run(
+        ["/usr/bin/osascript", "-e", "activate", "-e", 'POSIX path of (choose file of type {"public.zip-archive"})'],
         capture_output=True,
         text=True,
         timeout=600,

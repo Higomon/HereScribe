@@ -18,6 +18,8 @@ import wave
 
 import numpy as np
 
+from audio_files import stamp
+import audio_files
 import config
 from engines import ASIDE, FOLDERS
 import dropped
@@ -51,16 +53,20 @@ class PipelineError(Exception):
 
 
 def decode(src, pcm):
+    limit = audio_files.longest()
     result = subprocess.run(
         [config.FFMPEG, "-nostdin", "-v", "error", *config.SAFE_INPUT]
         + ["-i", str(src), "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(RATE)]
-        + ["-f", "s16le", "-y", str(pcm)],
+        # 上限ちょうどと、途中で切ったものを区別する。
+        + ["-af", "asetpts=N/SR/TB", "-t", str(limit + 1), "-f", "s16le", "-y", str(pcm)],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         timeout=3 * 3600,
     )
     if result.returncode or not pcm.exists() or pcm.stat().st_size < RATE // 5:
         raise PipelineError("音声を取り出せませんでした。ファイルを再生できるか確認してください。")
+    if pcm.stat().st_size > limit * RATE * 2:
+        raise PipelineError(audio_files.TOO_LONG)
     return np.memmap(pcm, dtype="<i2", mode="r")
 
 
@@ -220,7 +226,7 @@ def recognize(src, work, engines, progress, language="ja", parts=None):
             f.writeframes(np.asarray(audio[a:b]).tobytes())
     del audio
     pcm.unlink(missing_ok=True)
-    found, failed = {}, []
+    found, failed, missed = {}, [], {}
 
     def attempt(name, progress):
         try:
@@ -235,6 +241,7 @@ def recognize(src, work, engines, progress, language="ja", parts=None):
             )
             if result.get("failed", 0) >= len(pieces):
                 raise PipelineError(f"{LABELS[name]} が失敗しました。")
+            missed[name] = set(result.get("missed", ()))
             found[name] = [result["texts"].get(f"{k:05d}", "") for k in range(len(pieces))]
         except PipelineError as exc:
             failed.append(LABELS[name])
@@ -271,6 +278,8 @@ def recognize(src, work, engines, progress, language="ja", parts=None):
         duration=total / RATE,
         engines=list(found),
         failed_engines=failed,
+        unheard=[(a / RATE, b / RATE) for k, (a, b) in enumerate(pieces)
+                 if all(f"{k:05d}" in missed[n] for n in found)],
         language=language,
     )
 
@@ -414,11 +423,6 @@ def correct(recognized, model, progress, glossary=None, around=None):
     )
 
 
-def stamp(seconds):
-    s = int(seconds)
-    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
-
-
 def paragraphs(text, size=150):
     """文末で 150 字前後ごとに段落を分ける。文字は変えない。"""
     out, current = [], ""
@@ -442,6 +446,14 @@ def paragraphs_en(text, size=400):
     return out + [current] if current else out or [text]
 
 
+def unheard(result):
+    spans = result.get("unheard")
+    if not spans:
+        return []
+    label = "* Unrecognized segments " if result.get("language") == "en" else "※ 未認識区間　"
+    return [label + ", ".join(f"{stamp(a)}–{stamp(b)}" for a, b in spans)]
+
+
 def footer_en(result, finished):
     how = " + ".join(LABELS[n] for n in result["engines"])
     how += f", corrected by {result['model']}" if result["model"] else " (no AI correction)"
@@ -455,7 +467,7 @@ def footer_en(result, finished):
         lines.append("* " + ", ".join(result["failed_engines"]) + " failed, so the other results were used.")
     if result["uncorrected"]:
         lines.append(f"* {result['uncorrected']} segments could not be corrected and are shown as recognized.")
-    return lines
+    return lines + unheard(result)
 
 
 def render(result, finished):
@@ -478,4 +490,4 @@ def render(result, finished):
         lines.append("※ " + "・".join(result["failed_engines"]) + " は失敗したため、残りの結果を使いました。")
     if result["uncorrected"]:
         lines.append(f"※ {result['uncorrected']} 区間は校正できず、認識結果をそのまま載せています。")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + unheard(result)) + "\n"

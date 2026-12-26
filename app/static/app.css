@@ -321,7 +321,7 @@ b.number:empty{display:none}
 #recordedList .state{flex:none;font-size:13px;color:var(--dim)}
 .using{flex:none;margin-right:6px}
 .using .i{display:block;width:20px;height:20px;stroke-width:2.4}
-#llmProgress progress{background:var(--press)}
+#llmProgress progress,#backupProgress progress{background:var(--press)}
 #llmProblem,#llmAddError,#autoSynced,.autoProblem{color:var(--red)}
 .fileChoice{display:grid;grid-template-columns:1fr 18px;width:100%;gap:12px;align-items:center;text-align:left;border-radius:var(--r-s)}
 .fileChoice{margin-top:10px;padding:16px 18px}
@@ -624,8 +624,9 @@ dialog .foot{margin:8px 18px 0;font-size:13px;line-height:1.5}
 .group.llmAdd{display:flex;align-items:center;gap:6px;padding-right:8px}
 .llmAdd input{flex:1;min-height:54px;padding:8px 0 8px 18px;background:none;font-size:16px}
 .llmAdd button{min-height:38px;border-radius:var(--r-s);white-space:nowrap}
-#llmProgress{padding:18px}
-#llmProgress progress{margin:8px 0}
+#backupAudioSize{margin-left:8px}
+#llmProgress,#backupProgress{padding:18px}
+#llmProgress progress,#backupProgress progress{margin:8px 0}
 #llmProgress p{font-size:12px}
 #llmCancel{width:100%;margin-top:12px;border-radius:var(--r-s);background:var(--soft);color:var(--red)}
 .wide{width:100%;min-height:52px;margin-top:22px;border-radius:var(--r-s);font-size:16px}

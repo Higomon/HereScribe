@@ -51,8 +51,8 @@
 ## はじめる
 
 <p>
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.4/HereScribe-0.1.4.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.4/HereScribe-Setup-0.1.4.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
+<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.5/HereScribe-0.1.5.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
+<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.5/HereScribe-Setup-0.1.5.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
 </p>
 
 開いて待つだけで、必要なものがすべて入る。警告が出たときは [インストールの手順](docs/details.md#インストール) へ。

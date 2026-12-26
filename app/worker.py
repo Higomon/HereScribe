@@ -87,7 +87,6 @@ def speech():
         if early:
             early.kill()
         raise
-    save("quality", json.dumps([model, result["uncorrected"], len(result["chunks"])]))
     text = asr.render(result, time.strftime("%Y-%m-%d %H:%M"))
     timings = [[c["start"], c["end"]] for c in result["chunks"] if c["text"]]
     save("timings", json.dumps(timings))
@@ -96,7 +95,10 @@ def speech():
     if early:
         early.wait()  # 失敗していれば work/voices が無く、このあと普通に判定する
     ollama.release(model)
-    text += add_speakers(text, timings, meta)
+    warning = add_speakers(text, timings, meta)
+    text += warning
+    save("quality", json.dumps(dict(model=model, missed=result["uncorrected"], total=len(result["chunks"]),
+                                    unheard=len(result.get("unheard", ())), speakers=not warning, failed=result["failed_engines"])))
     if Path(meta["name"]).suffix.lower() == ".wav":
         report("再生用MP3を作成中", 99)
         audio_files.prepare_playback(folder / "source", work)
@@ -232,22 +234,25 @@ def sort_talk(options, language):
     if not any(p["text"].strip() for p in parts):
         raise ollama.OllamaError("本文が空のため、文書を作れません。")
     files = reports.split_files(parts, reports.sort_parts(parts, options, report, language), language)
-    for kind in reports.PARTS:
-        (folder / kind).unlink(missing_ok=True)
-    for kind, text in files.items():  # 一覧（split）は最後。これがあれば全部そろっている
-        save(kind, text)
+    # 作業中は前の仕分けを使えるようにし、一覧を最後に確定する。
+    staged = work / "sorted"
+    staged.mkdir(mode=system.PRIVATE)
+    for kind, text in files.items():
+        save(staged / kind, text)
 
 
 def one_side(meta, options, language):
     """片方の発言だけから作る。仕分けがまだか、そのあとで本文を直していれば、先に仕分ける。"""
-    sorted_at = meta.get("records", {}).get("split", {}).get("version")
-    if sorted_at != meta.get("minutesVersion", "0") or not (folder / "split").is_file():
-        sort_talk(dict(formats.find("split", language), model=options["model"]), language)
-    talk = folder / options["source"]
+    sorted_at = meta.get("records", {}).get(reports.SPLIT, {}).get("version")
+    if sorted_at != meta.get("minutesVersion", "0") or not (folder / reports.SPLIT).is_file():
+        sort_talk(dict(formats.find(reports.SPLIT, language), model=options["model"]), language)
+    source = work / "sorted" if (work / "sorted" / reports.SPLIT).is_file() else folder
+    talk = source / options["source"]
+    target = source / options["kind"]
     if not talk.is_file():
-        return save(options["kind"], reports.nothing(options["kind"], language))
+        return save(target, reports.nothing(options["kind"], language))
     made = reports.generate(talk.read_text(), options, report, language)
-    save(options["kind"], made + (reports.left_out(language) if (folder / "unsure").is_file() else ""))
+    save(target, made + (reports.left_out(language) if (source / reports.UNSURE).is_file() else ""))
 
 
 def minutes():
@@ -255,12 +260,12 @@ def minutes():
     options = reports.settings(meta["report"])
     ollama.ensure_local(options["model"])
     language = meta.get("language", "ja")
-    if options["kind"] == "split":
+    if options["kind"] == reports.SPLIT:
         return sort_talk(options, language)
-    if options["kind"] in reports.ONLY:
+    if reports.needs_split(options["kind"]):
         return one_side(meta, options, language)
-    if options.get("source") == "business":
-        body = (folder / "business").read_text()
+    if options.get("source"):
+        body = (folder / options["source"]).read_text()
     else:
         body = note_store.transcript(folder, footer=False)
     save(options["kind"], reports.generate(body, options, report, language))

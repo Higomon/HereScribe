@@ -1,7 +1,7 @@
 """自動の取り込みと保存。
 
 登録したボイスレコーダーがつながったとき、見張るフォルダに録音が入ったときに、新しい録音を受け付けに回す。
-もとの録音は読むだけで、変えない。レコーダーの録音は、利用者がオンにしたときだけ、写しを確かめて消す（erase）。 AirDrop で届いた音声は、保存先に同じものができたら片づける（tidy）。レコーダーに書くのも、利用者がオンにしたときの時刻だけ（recorder_clock.py）。
+もとの録音は読むだけで、変えない。レコーダーの録音は、利用者がオンにしたときだけ、写しを確かめて消す（recorder_erase.py）。 AirDrop で届いた音声は、保存先に同じものができたら片づける（tidy）。レコーダーに書くのも、利用者がオンにしたときの時刻だけ（recorder_clock.py）。
 保存先のフォルダを決めておくと、できあがった文字起こしと文書をそこにも書き出す。
 """
 
@@ -26,6 +26,7 @@ import jobs
 import note_store
 import ollama
 import recorder_clock
+import recorder_erase
 import recorder_parts
 import reports
 import system
@@ -41,7 +42,6 @@ MAX_FILES = 50_000
 NO_INBOX = "見張るフォルダを読めません。つなぎ直すか、選び直してください。"
 NO_FOLDER = "保存先のフォルダが見つかりません。つなぎ直すか、選び直してください。"
 OWN_FOLDER = "文字起こし済みの音声の保存先です。別のフォルダを選んでください。"
-NO_ERASE = "レコーダーの録音を削除できません。書き込み禁止になっていないか確かめてください。"
 TWINS = "同じ番号の機器が2台あり、見分けられません。1台だけを接続してください。"
 WAITING = "空き容量が足りません。空きしだい、続きを取り込みます。"
 lock = threading.RLock()
@@ -49,7 +49,6 @@ choosing = threading.Lock()
 state = dict(folder="", since=0.0, language="ja", recorders=[], inbox=None, documents=[], titles=True, clock=False, erase=False, came=[])
 mounted = {}  # 場所 → 識別子（調べられないものは空）
 adjusted = {}  # 場所 → 次に時刻を合わせる時刻
-erasing = {}  # 識別子 → 削除できなかったレコーダーを、次に試す時刻
 retry = {}  # 識別子 → 次に調べる時刻
 problems = dict(folder="", recorder="", inbox="")
 arrived = {}  # 見張るフォルダの録音の印 → 最初に見た時刻
@@ -74,12 +73,13 @@ def load():
             set_airdrop(True)
 
 
-def save():
+def save(**changes):
     tmp = STORE.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump(state, f)
+        json.dump(dict(state, **changes), f)
     system.swap(tmp, STORE)
+    state.update(changes)
 
 
 def refresh_mounts():
@@ -159,7 +159,7 @@ def take(path, size, recorded=None, guess=False, again=False):
             guess=guess,
         )
         j = jobs.items[made["id"]] if status == 201 else None
-    if status == 507:
+    if status in (409, 507):
         return None
     if status != 201:
         return False
@@ -241,12 +241,14 @@ def collect(source, folder, settle=0):
             return False
         if settle and time.monotonic() - arrived.setdefault(mark, time.monotonic()) < settle:
             continue
+        fingerprints = {}
         before, short = len(jobs.items), recorder and too_short(source, group)
         try:
             if mark in anyway:
                 done = take(path, group[0][2], again=True)
             else:
-                done = not short and take_group(group, *(dated(source, mark, path.name, made) if recorder else ()))
+                with recorder_erase.originals(group) as fingerprints:
+                    done = not short and take_group(group, *(dated(source, mark, path.name, made) if recorder else ()))
         except ValueError:  # 受け付けられない名前
             done = False
         if done is None:
@@ -258,9 +260,9 @@ def collect(source, folder, settle=0):
             for mark, _, _, made in group:
                 source["seen"].append(mark)
                 if recorder:
-                    source.setdefault("log", {})[mark] = dict(
-                        job=done or "", made=made, **(dict(short=True) if short else {}), **(dict(erase=True) if done and state.get("erase") else {})
-                    )
+                    entry = dict(job=done or "", made=made, **(dict(short=True) if short else {}))
+                    recorder_erase.remember(entry, mark, fingerprints, state)
+                    source.setdefault("log", {})[mark] = entry
                 arrived.pop(mark, None)
             save()
             new = len(jobs.items) > before
@@ -307,7 +309,10 @@ def watch():
         if left:
             retry[recorder["id"]] = time.monotonic() + RETRY
     set_clocks()
-    erase()
+    recorder_erase.erase(
+        state, lock, places=places, recordings=recordings, still=still, in_use=in_use,
+        glances=glances, problems=problems, retry=RETRY, save=save,
+    )
 
 
 def set_clocks():
@@ -326,67 +331,6 @@ def set_clocks():
                 recorder_clock.adjust(path)
             except OSError:  # 抜かれたか、書き込めない。次の回に試す
                 print("レコーダーの時刻を書けません", file=sys.stderr, flush=True)
-
-
-def safe(j):
-    """文字起こしと、長さのそろった音声が、手元にあるか。"""
-    kept = audio_place.find(j, jobs.directory(j))
-    if audio_place.state["folder"] and not j.get("audioAt") or not kept.is_file():
-        return False
-    if not (jobs.directory(j) / "result").is_file() or not j.get("duration"):
-        return False
-    try:
-        return abs((audio_files.duration(kept) or 0) - j["duration"]) <= 2
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False
-
-
-def erase():
-    """文字起こしの終わった録音を、レコーダーから消す。
-
-    オンにした後に取り込んだものだけ。印（場所・大きさ・日時）と中身が取り込んだときと同じで、手元に音声があるときに限る。
-    """
-    with lock:
-        found = places()
-        work = [
-            (r, found[r["id"]], {m: e["job"] for m, e in r.get("log", {}).items() if e.get("erase")})
-            for r in state["recorders"]
-            if state.get("erase") and r["id"] in found and time.monotonic() >= erasing.get(r["id"], 0)
-        ]
-    for recorder, mount, marks in work:
-        with jobs.lock:
-            notes = {m: jobs.items.get(key) for m, key in marks.items()}
-            gone = [m for m, j in notes.items() if not j or j["state"] == "deleting" or j.get("audioDeleted")]
-            ready = {m: j for m, j in notes.items() if m not in gone and audio_place.heard(j)}
-        if not gone and not ready:
-            continue
-        try:
-            there = {row[0]: row[1] for row in recordings(mount)} if ready else {}
-            for mark, j in ready.items():
-                path = there.get(mark)
-                if path and not safe(j):
-                    continue  # 音声を保存先に移す前か、ディスクが外れている
-                # つないだ録音は、つなぐときに長さを確かめてある。
-                if path and (j.get("parts") or audio_files.fingerprint(path, jobs.shutdown) == j.get("audioFingerprint")):
-                    with jobs.lock:
-                        if jobs.shutdown.is_set() or not state.get("erase") or jobs.items.get(j["id"]) is not j or j["state"] == "deleting":
-                            return
-                        if not still(recorder, mount):
-                            return
-                        path.unlink()
-                    glances.pop(mount, None)
-                gone.append(mark)
-            if problems["recorder"] == NO_ERASE:
-                problems["recorder"] = ""
-        except OSError:
-            if mount.exists():
-                problems["recorder"] = NO_ERASE
-            erasing[recorder["id"]] = time.monotonic() + RETRY
-        with lock:
-            for mark in gone:
-                recorder.get("log", {}).get(mark, {}).pop("erase", None)
-            if gone:
-                save()
 
 
 def watch_inbox():
@@ -408,13 +352,16 @@ def watch_inbox():
 def follow_up():
     """自動で取り込んだ録音の文字起こしが終わったら、決めておいた文書を 1 つずつ作る。"""
     with jobs.lock:
+        if jobs.switching:
+            return
         for j in jobs.items.values():
             ready = j["state"] == "done" or (j["kind"] != "speech" and j["state"] == "failed")
             if not j.get("plan") or not ready:
                 continue
             step, left = j["plan"][0], j["plan"][1:]
             model = ollama.default()
-            if step.get("source") == "business" and not (jobs.directory(j) / "business").is_file():
+            source = reports.planned_source(step)
+            if source and not (jobs.directory(j) / source).is_file():
                 model = None  # 仕分けに失敗したか、業務の発言がなかった。全体からは作らない
             jobs.update(j, plan=left)
             made = formats.find(step["kind"], jobs.language(j))
@@ -431,7 +378,7 @@ def set_documents(rows):
         raise ValueError
     plan, fresh = [], []
     for row in rows:
-        if not isinstance(row, dict) or not reports.is_report(row.get("kind")) or row["kind"] in reports.PARTS:
+        if not isinstance(row, dict) or not reports.can_make(row.get("kind")):
             raise ValueError
         kind = row["kind"]
         if row.get("template"):
@@ -449,19 +396,14 @@ def set_documents(rows):
             formats.save(*row)
     except formats.Taken:
         raise ValueError from None
-    plan.sort(key=lambda p: p["kind"] != "split")
-    if plan and plan[0]["kind"] == "split":
-        plan[1:] = [p if p["kind"] in reports.ONLY else dict(p, source="business") for p in plan[1:]]
     with lock:
-        state["documents"] = plan
-        save()
+        save(documents=reports.automatic(plan))
 
 
 def drop_document(kind):
     """消した書式を、自動で作る文書から外す。"""
     with lock:
-        state["documents"] = [p for p in state["documents"] if p["kind"] != kind]
-        save()
+        save(documents=[p for p in state["documents"] if p["kind"] != kind])
 
 
 def pending(j):
@@ -501,9 +443,9 @@ def export():
                 text = note_store.transcript(place) if kind == "result" else (place / kind).read_text()
             try:
                 target = Path(folder)
-                part = reports.ONLY.get(kind, kind)
-                if part in reports.PARTS:  # 業務とプライベートは、フォルダも分ける
-                    target /= reports.PARTS[part]
+                part = reports.export_folder(kind)
+                if part:
+                    target /= part
                     target.mkdir(exist_ok=True)
                 note_store.write_new(target, f"{titles.file_stem(j)}_{label}", text)
             except OSError:
@@ -581,8 +523,8 @@ def add(key, old):
             return False
     seen = [] if old else [row[0] for row in recordings(path)]
     with lock:
-        state["recorders"].append(dict(id=key, name=system.volume_name(path), seen=seen))
-        save()
+        recorder = dict(id=key, name=system.volume_name(path), seen=seen)
+        save(recorders=[*state["recorders"], recorder])
         retry[key] = time.monotonic()
     return True
 
@@ -676,8 +618,7 @@ def remove(key):
     with lock:
         left = [r for r in state["recorders"] if r["id"] != key]
         found = len(left) < len(state["recorders"])
-        state["recorders"] = left
-        save()
+        save(recorders=left)
         return found
 
 
@@ -685,44 +626,39 @@ def set_language(value):
     if value not in ("ja", "en"):
         raise ValueError
     with lock:
-        state["language"] = value
-        save()
+        save(language=value)
 
 
 def set_clock(value):
     if type(value) is not bool:
         raise ValueError
     with lock:
-        state["clock"] = value
-        save()
+        save(clock=value)
 
 
 def set_erase(value):
     if type(value) is not bool:
         raise ValueError
     with lock:
-        state["erase"] = value
-        if not value:  # オフにしたら、待っていた分も消さない
-            for r in state["recorders"]:
-                for entry in r.get("log", {}).values():
-                    entry.pop("erase", None)
-        erasing.clear()
-        save()
+        if value:
+            save(erase=True)
+        else:
+            recorder_erase.cancel(state)
+            save()
+        recorder_erase.erasing.clear()
 
 
 def set_titles(value):
     if type(value) is not bool:
         raise ValueError
     with lock:
-        state["titles"] = value
-        save()
+        save(titles=value)
 
 
 def set_folder(folder):
     """決めたあとにできた結果から書き出す。過去の分をまとめて書き出すことはしない。"""
     with lock:
-        state.update(folder=folder, since=time.time())
-        save()
+        save(folder=folder, since=time.time())
 
 
 def free_name(folder, name):
@@ -823,11 +759,10 @@ def set_inbox(folder, airdrop=False):
     """見張るフォルダを決める。いま入っている録音は取り込まない。"""
     inbox = dict(path=folder, airdrop=airdrop, seen=[r[0] for r in recordings(folder, jobs.FORMATS)]) if folder else None
     with lock:
-        state["inbox"] = inbox
+        save(inbox=inbox)
         arrived.clear()
         twice.clear()
         anyway.clear()
-        save()
 
 
 def place(value):

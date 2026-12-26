@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest.mock import patch
 import wave
 
 from . import support
@@ -14,6 +15,16 @@ import jobs
 import mcp
 
 SECRET = "これは会議の本文です"
+
+
+class LocalSave(unittest.TestCase):
+    def test_refuses_cloud_before_writing(self):
+        root = support.isolate(self)
+        with patch.object(mcp.config, "in_cloud", return_value=True), patch.object(mcp, "find") as find:
+            with self.assertRaises(mcp.Failed):
+                mcp.save("", "note", str(root))
+            find.assert_not_called()
+        self.assertFalse(list(root.iterdir()))
 
 
 class Agent(unittest.TestCase):

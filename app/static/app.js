@@ -29,7 +29,7 @@ async function openWanted(rows){
 }
 const away=location.hostname!=='127.0.0.1';
 const addedKey='local-transcribe-added';
-let file,blob,loading=false,again=false,selectedJob,pending,noticeTimer;
+let file,blob,loading=false,again=false,selectedJob,noticeTimer;
 const uploads=new Map(), originals=new Map();
 let attachment=null, submitting=false, editingFile=false;
 let tracked=null,availableBytes=null;
@@ -61,7 +61,7 @@ async function api(path,method='GET',body=null,version=null){
   const headers={'X-Voice':'1'};
   if(version!==null)headers['X-Note-Version']=version;
   await opened;
-  const res=await fetch('.'+path,{method,headers,body,cache:'no-store',signal:AbortSignal.timeout(path.endsWith('/audio')?600000:away?40000:12000)});
+  const res=await fetch('.'+path,{method,headers,body,cache:'no-store',signal:AbortSignal.timeout(path.endsWith('/audio')||method==='POST'&&/^\/(auto|place)$/.test(path)?610000:away?40000:12000)});
   if(!res.ok){
     const err=new Error();
     err.code=res.status;
@@ -93,7 +93,7 @@ function reset(){
 }
 function choose(files){
   if(!files.length||submitting)return;
-  if(files.length===1&&/\.voicenote$/i.test(files[0].name))return chooseNote(files[0]);
+  if(files.length===1&&/\.(herescribe|voicenote)$/i.test(files[0].name))return chooseNote(files[0]);
   const dicts=Array.from(files).filter(f=>/\.txt$/i.test(f.name));
   const audio=Array.from(files).filter(f=>!dicts.includes(f));
   $('pick').value='';
@@ -158,7 +158,7 @@ function speechStep(job){
   return stage?t('文字起こし中'):t('処理を開始中');
 }
 function taskHint(job){
-  if(job.videoError)return t('音声が入っているかと、長すぎないかを確認して選び直してください。');
+  if(job.videoError)return say(job.error)||t('音声が入っているかと、長すぎないかを確認して選び直してください。');
   if(job.extracting)return t('抽出が終わると、受け取った動画は削除します。');
   if(job.state==='failed')return say(job.error)||t('もう一度お試しください。');
   if(job.state==='stopped')return t('もう一度処理できます。');
@@ -292,7 +292,7 @@ function send(id,f){
       if(xhr.status!==200&&!xhr.canceled){
         if(tracked?.id===id)trackUpload(null);
         message((batch.length||tracked?.id!==id?f.name+t('：'):'')+(xhr.status===422?t('音声を読み取れません。再生できるか、長すぎないかを確認してください。'):
-          xhr.status===413?problem({code:413}):t('ファイルを送信できませんでした。接続を確認し、もう一度開始してください。')));
+          xhr.status===413?tooLong():t('ファイルを送信できませんでした。接続を確認し、もう一度開始してください。')));
       }
       refresh();
       resolve(xhr.status===200);
@@ -390,23 +390,30 @@ function button(title,icon,cls,fn){
   return b;
 }
 // 赤いボタンは、消える・使えなくなる操作だけ。足すだけの操作は add を付ける。
-function promptAction(title,subject,details,label,fn,add=false){
+function confirmAction(title,subject,details,label,add=false){
+  const box=$('deleteBox');
+  if(box.open)return Promise.resolve(false);
   $('yes').className=add?'primary':'danger';
   $('confirmTitle').textContent=title;
   $('target').textContent=subject;
   $('explain').textContent=details;
   $('yes').textContent=label;
-  pending=fn;
-  $('deleteBox').showModal();
-  $('cancel').focus();
+  return new Promise(resolve=>{
+    let yes=false;
+    $('yes').onclick=()=>{yes=true;box.close()};
+    box.addEventListener('close',()=>resolve(yes),{once:true});
+    box.showModal();
+    $('cancel').focus();
+  });
+}
+async function promptAction(title,subject,details,label,fn,add=false){
+  if(!await confirmAction(title,subject,details,label,add))return false;
+  try{await fn()}catch(e){message(problem(e))}
+  refresh();
+  return true;
 }
 const askSame=(same,fn)=>promptAction(t('取り込み済みの録音です'),same.name,new Date(same.created*1000).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short'}),t('取り込む'),fn,true);
 $('cancel').onclick=()=>$('deleteBox').close();
-$('yes').onclick=async()=>{
-  $('deleteBox').close();
-  try{await pending()}catch(e){message(problem(e))}
-  refresh();
-};
 function save(name,data){
   const link=document.createElement('a');
   link.href=URL.createObjectURL(data instanceof Blob?data:new Blob(['\uFEFF',data],{type:'text/plain;charset=utf-8'}));
@@ -568,9 +575,7 @@ function showTwice(next,items){
   if(!next||document.querySelector('dialog[open]'))return;
   const same=items.find(j=>j.id===next.note),answer=on=>api('/auto','POST',JSON.stringify({action:'twice',id:next.id,on}));
   if(!same)return void answer(false).catch(()=>{});
-  let on=false;
-  askSame(same,()=>{on=true;return answer(true)});
-  $('deleteBox').addEventListener('close',()=>setTimeout(()=>{if(!on)answer(false).catch(()=>{})}),{once:true});
+  askSame(same,()=>answer(true)).then(yes=>{if(!yes)answer(false).catch(()=>{})});
 }
 async function answerAsking(allow){
   const id=askingNow;
@@ -642,13 +647,13 @@ async function refresh(){
     longest=usage.longest||Infinity;
     showSettings(next);
     $('version').textContent=latest.version||'';
-    showDownload(download);showUpdate(latest.update);
+    showDownload(download);await showUpdate(latest.update);
     showUsage(usage);
     for(const id of extractedAudio.keys())if(!rows.some(j=>j.id===id))extractedAudio.delete(id);
     for(const id of originals.keys())if(!uploads.has(id)&&!rows.some(j=>j.id===id))originals.delete(id);
     syncUpload(rows);
     updateStart();
-    syncNote(rows);
+    if(!$('updatingBox').open)await syncNote(rows);
     if(wanted)openWanted(rows).catch(e=>message(problem(e)));
     $('none').hidden=rows.length>0;
     $('drop').classList.toggle('compact',rows.length>0);
@@ -1133,180 +1138,13 @@ if(away){
   $('remoteClose').onclick=()=>{if(qr){qr=false;show()}else box.close()};
   box.onclose=()=>{clearTimeout(timer);qr=adding=false;$('remoteQr').removeAttribute('src')};
 }
-// 何をすると、どうなるか。仕組みではなく、使う人がすることの順に見せる。
-function showInbox(r){
-  const kind=r.airdrop?'airdrop':r.inbox?'inbox':'clearInbox',folder=kind==='inbox';
-  $('byAirdrop').hidden=r.airdrop==null;
-  document.querySelector('[name=inboxFrom][value='+kind+']').checked=true;
-  $('inboxFolder').hidden=!folder;$('autoInbox').textContent=placeName(r.inboxShown);showPath('autoInboxPath',folder?r.inbox:'');
-  const name=(r.inboxShown||[]).at(-1)||'',end=r.audioShown?.at(-1);
-  const steps=kind==='airdrop'?[t('iPhoneからAirDropでこのMacに送る'),t('自動で文字起こし'),end?t('音声は「')+end+t('」に保存'):t('音声はHereScribeの中に保存')]:
-    folder?[t('音声を入れる　')+t(name),t('自動で文字起こし'),t('元の音声はそのまま')]:[];
-  $('inboxSteps').replaceChildren(...steps.map(x=>node('li','',x)));$('inboxSteps').hidden=!steps.length;
-}
-// 自動化の流れ。取り込み元が 1 つもない間は、その先を選べないようにする。
-function showFlow(r){
-  const bad=k=>r.problems?.[k]?t('要確認'):'',ready=!!(r.recorders.length||r.inbox);
-  $('nowInbox').textContent=bad('inbox')||(r.airdrop?'AirDrop':r.inbox?placeName(r.inboxShown):t('オフ'));
-  $('nowDocuments').textContent=r.documents.length?r.documents.length+t('件'):t('なし');
-  $('nowFlow').textContent=bad('recorder')||bad('inbox')||[r.recorders.length?t('レコーダー'):'',r.airdrop?'AirDrop':r.inbox?t('フォルダ'):''].filter(Boolean).join(' ・ ')||t('未設定');
-  $('flowNext').classList.toggle('off',!ready);
-  for(const x of $('flowNext').querySelectorAll('button,select,input'))x.disabled=!ready;
-}
 // 場所は、Finder と同じ名前で上から順に並べる。長いときは途中を省く。
 // 正確な場所。短い名前だけでは、どこか分からないことがある。
 const showPath=(id,path)=>{$(id).textContent=path||'';$(id).hidden=!path};
 const placeName=(parts=[])=>(parts.length>3?[parts[0],'…',parts.at(-1)]:parts).map((p,i)=>i?p:t(p)).join(' › ');
-function setupAuto(){
-  const boxes=['flow','recorded','inbox','documents','folder'].map(k=>$(k+'Box')),languages=[...document.querySelectorAll('.autoLanguage')];
-  let timer,busy=false;
-  const act=async data=>{
-    busy=true;
-    try{await api('/auto','POST',JSON.stringify(data))}
-    catch(e){if(e.status!==409)message(problem(e))}
-    busy=false;show();
-  };
-  const row=(title,note,label,run,trash)=>{
-    const li=document.createElement('li'),text=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small'),button=document.createElement('button');
-    b.textContent=title;small.textContent=note;button.textContent=label;button.className=trash?'trash':'';
-    button.setAttribute('aria-label',title+' '+label);button.onclick=run;
-    text.append(b,small);li.append(text,button);return li;
-  };
-  let shown='',documents='',recorded='',whole=false;
-  // レコーダーの録音と、取り込んだかどうか。初めは新しいものだけを出す。
-  const FEW=8,recordedAt=s=>new Date(s*1000).toLocaleString(locale,{hourCycle:'h23',year:new Date(s*1000).getFullYear()===new Date().getFullYear()?undefined:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
-  const showRecorded=async r=>{
-    const list=r.recorders.length?await api('/recorded'):{rows:[],total:0,new:0};
-    const tag=JSON.stringify([list,whole]);
-    if(tag===recorded)return;
-    recorded=tag;
-    $('recordedOpen').hidden=!list.total;$('nowRecorded').textContent=list.new?t('未取り込み ')+list.new+t('件'):list.total+t('件');
-    $('recordedList').replaceChildren(...list.rows.slice(0,whole?undefined:FEW).map(d=>{
-      const li=node('li',''),text=node('div',''),when=recordedAt(d.made);
-      text.append(node('b','',d.name||when),node('small','',[d.name?when:'',d.state==='failed'?t('読み取り不可'):d.state==='short'?t('3秒未満'):d.deleted?t('ノートは削除済み'):''].filter(Boolean).join(' ・ ')));
-      li.append(text);
-      if(d.here&&['new','failed','short'].includes(d.state)){
-        const b=button(t('取り込む'),'','',()=>act({action:'fetch',id:d.id}));
-        b.setAttribute('aria-label',(d.name||when)+' '+b.textContent);li.append(b);
-      }else if(!['failed','short'].includes(d.state))li.append(node('span','state',d.state==='waiting'?t('取り込み待ち'):t('取り込み済み')));
-      return li;
-    }));
-    $('recordedAll').hidden=list.new<2;$('recordedAll').textContent=t('未取り込みをすべて取り込む')+' '+list.new+t('件');
-    $('recordedAll').onclick=()=>promptAction(t('すべて取り込みますか？'),list.new+t('件'),t('順番に文字起こし。件数が多いと時間がかかる'),t('取り込む'),()=>act({action:'fetch'}),true);
-    $('recordedMore').hidden=whole||list.rows.length<=FEW;$('recordedMore').textContent=t('すべて表示')+' '+list.total+t('件');
-  };
-  $('recordedMore').onclick=()=>{whole=true;show()};
-  // 名前を押すと中身を直し、右のスイッチで自動作成を切り替える。
-  let chosen=[];
-  const setDocuments=kinds=>act({action:'documents',documents:kinds.map(kind=>({kind}))});
-  const documentLanguage=()=>languages[0].value||'ja';
-  const showDocuments=r=>{
-    chosen=r.documents;
-    const tag=JSON.stringify([r.documents,formatList]);
-    if(tag===documents)return;
-    documents=tag;
-    const line=f=>{
-      const row=node('div','formatRow'),edit=node('button','',formatLabel(f)),box=node('input','');
-      edit.insertAdjacentHTML('beforeend','<svg class="i" aria-hidden="true"><use href="#pencil"/></svg>');
-      edit.title=t('書式を編集');edit.onclick=()=>editFormat(f.kind,documentLanguage(),edited);
-      box.type='checkbox';box.setAttribute('role','switch');box.value=f.kind;box.checked=chosen.includes(f.kind);
-      box.setAttribute('aria-label',formatLabel(f));
-      box.onchange=()=>setDocuments(box.checked?[...chosen,f.kind]:chosen.filter(k=>k!==f.kind));
-      row.append(edit,box);return row;
-    };
-    $('ownDocuments').replaceChildren(...formatList.filter(f=>f.own).map(line),$('addFormat'));
-    $('autoDocuments').replaceChildren(...formatList.filter(f=>!f.own).map(line));
-    $('autoSplit').hidden=!r.documents.includes('split');
-  };
-  // ここで作った書式は、そのまま自動作成に使う。
-  const edited=(kind,fresh)=>fresh?setDocuments([...chosen,kind]):show();
-  $('addFormat').onclick=()=>editFormat(null,documentLanguage(),edited);
-  // 同じ名前の機器が並んでも見分けられるように、大きさと最新の録音を添える。
-  const aboutRecorder=d=>[
-    d.bytes>=1e9?(d.bytes/1e9).toFixed(0)+' GB':(d.bytes/1e6).toFixed(0)+' MB',
-    t('録音')+' '+d.count+t('件'),
-    t('最新')+' '+new Date(d.latest*1000).toLocaleDateString(locale,{month:'numeric',day:'numeric'})+' '+clock(d.latest)
-  ].join(' ・ ');
-  const show=async()=>{
-    clearTimeout(timer);
-    try{
-      const r=await api('/auto');
-      if(busy||!boxes.some(b=>b.open))return;
-      for(const p of document.querySelectorAll('.autoProblem')){p.textContent=say(r.problems?.[p.dataset.of]);p.hidden=!p.textContent}
-      const tag=JSON.stringify([r.recorders,r.found]);
-      if(tag!==shown){
-        shown=tag;
-        $('autoRecorders').replaceChildren(
-          ...r.recorders.map(d=>row(d.name,d.connected?t('接続中'):t('登録済み'),t('解除'),()=>act({action:'remove',id:d.id}),true)),
-          ...r.found.map(d=>row(d.name,aboutRecorder(d),t('登録'),()=>promptAction(t('このレコーダーを登録しますか？'),d.name+'　'+aboutRecorder(d),t('次の録音から自動で文字起こし。いま入っている録音は、登録後に選択'),t('登録'),()=>act({action:'add',id:d.id}),true))));
-        if(!r.recorders.length&&!r.found.length){
-          const li=node('li',''),text=node('div','');
-          text.append(node('b','',t('ボイスレコーダー')),node('small','',t('USBで接続すると、登録ボタンを表示')));
-          li.append(text);$('autoRecorders').append(li);
-        }
-      }
-      showDocuments(r);
-      showFlow(r);
-      if($('flowBox').open||$('recordedBox').open)await showRecorded(r);
-      $('autoTitles').checked=r.titles;$('autoClock').checked=r.clock;$('autoErase').checked=!!r.erase;$('eraseRow').hidden=!r.recorders.length;$('clockRow').hidden=!r.clockable;
-      for(const x of languages)if(document.activeElement!==x)x.value=r.language;
-      $('folderOn').checked=!!r.folder;$('autoChoose').hidden=!r.folder;$('autoFolder').textContent=placeName(r.folderShown);showPath('autoFolderPath',r.folder);
-      showInbox(r);
-      $('folderHint').hidden=!r.folder;$('autoSynced').hidden=!r.synced;
-    }catch(e){message(problem(e))}
-    if(boxes.some(b=>b.open))timer=setTimeout(show,2000);
-  };
-  for(const box of boxes){
-    const name=box.id.slice(0,-3);
-    $(name+'Open').onclick=async()=>{
-      shown=documents='';if(name==='flow'||name==='recorded')recorded='';
-      whole=false;box.showModal();
-      if(name==='documents')await loadFormats().catch(e=>message(problem(e)));
-      show();
-    };
-    $(name+'Close').onclick=()=>box.close();
-  }
-  const choose=action=>()=>{if(!busy)act({action})};
-  $('autoChoose').onclick=choose('choose');$('autoInboxChoose').onclick=choose('inbox');
-  // 「フォルダに入れた音声」を選ぶと、フォルダを選ぶ画面が出る。選ばなければ、前の選択に戻る。
-  for(const x of document.querySelectorAll('[name=inboxFrom]'))x.onchange=()=>act({action:x.value,on:true});
-  $('folderOn').onchange=e=>act({action:e.target.checked?'choose':'clear'});
-  // 元に戻せないので、オンにするときだけ確かめる。
-  $('autoErase').onchange=e=>{
-    if(!e.target.checked)return act({action:'erase',on:false});
-    e.target.checked=false;
-    promptAction(t('レコーダーから録音を削除しますか？'),t('これから取り込む録音が対象'),t('文字起こしと音声の保存を確かめてから削除'),t('オンにする'),()=>act({action:'erase',on:true}));
-  };
-  $('autoClock').onchange=e=>act({action:'clock',on:e.target.checked});
-  $('autoTitles').onchange=e=>act({action:'titles',on:e.target.checked});
-  for(const x of languages)x.onchange=()=>{const v=x.value;x.blur();act({action:'language',language:v})};
-}
-// 一覧にあって、まだこの Mac に入っていない AI。選ぶとダウンロードする。
-function moreOptions(){return (settings?.more||[]).map(m=>new Option(m+t('（ダウンロードして使う）'),m))}
-function fetchChosen(select){
-  const name=select.value;
-  if(!settings?.more?.includes(name))return false;
-  if(select.id==='corrector')chooseDefaultCorrector();else select.value=settings.defaultModel||'';
-  openLlm(name);
-  return true;
-}
-const phases=()=>({ollama:t('Ollamaを準備中'),start:t('ダウンロードを開始中'),download:t('ダウンロード中'),finish:t('仕上げ中')});
-function downloadLeft(d){
-  if(d.phase!=='download')return d.phase==='finish'?t('まもなく終わります'):t('時間を計算中');
-  const size=(d.done/1e9).toFixed(1)+' / '+(d.total/1e9).toFixed(1)+' GB';
-  return size+' ・ '+(d.eta?completion({state:'running',eta:d.eta}):t('残り時間を計算中'));
-}
-function showDownload(d){
-  $('llmLine').hidden=!d;
-  if(!d)return;
-  $('llmLineName').textContent=d.name+' '+phases()[d.phase]+(d.percent==null?'':' '+d.percent+'%');
-  $('llmLineLeft').textContent=downloadLeft(d);
-  const bar=$('llmLine').querySelector('progress');
-  if(d.percent==null)bar.removeAttribute('value');else bar.value=d.percent;
-}
 // 新しい版の知らせ。入れ替えの間は受付が止まるので、続きの画面は、開き直したものが出す。
 const updatePhase=u=>({downloading:t('更新をダウンロード中')+' '+u.percent+'%',preparing:t('更新を準備中'),waiting:t('文字起こしが終わりしだい更新'),switching:t('更新中')})[u.phase]||'';
-function showUpdate(u){
+async function showUpdate(u){
   $('updateLine').hidden=!u;
   if(!u)return;
   const busy=updatePhase(u),bar=$('updateLine').querySelector('progress');
@@ -1314,10 +1152,16 @@ function showUpdate(u){
   $('updateNow').hidden=$('updateSkip').hidden=!!busy;bar.hidden=!busy;
   if(u.phase==='downloading')bar.value=u.percent;else bar.removeAttribute('value');
   $('updateNow').onclick=()=>startUpdate(u.page);
-  if(u.phase==='switching'&&!$('updatingBox').open){for(const d of document.querySelectorAll('dialog[open]'))d.close();$('updatingBox').showModal()}
+  if(u.phase==='waiting'&&note?.dirty.size)await flush(note);
+  if(u.phase==='switching'&&!$('updatingBox').open){
+    if(note&&!await closeNote(true))return;
+    for(const d of document.querySelectorAll('dialog[open]'))d.close();
+    $('updatingBox').showModal();
+  }
 }
 async function startUpdate(page){
   if(page)return window.open(page,'_blank','noreferrer');
+  if(note&&(note.reshaping||!await flush(note)))return;
   try{await api('/update','POST',JSON.stringify({action:'install'}))}catch(e){if(e.code!==409)message(problem(e))}
   refresh();
 }
@@ -1347,165 +1191,6 @@ function setupUpdate(){
   $('updateAuto').onchange=e=>act({action:'auto',on:e.target.checked});
   $('updateSkip').onclick=()=>{$('updateLine').hidden=true;act({action:'skip'})};
 }
-let openLlm=()=>{},rewriteMenu;
-function setupLlm(){
-  const box=$('llmBox');
-  let timer,shown='',note='';
-  const act=async data=>{
-    note='';
-    try{await api('/llm','POST',JSON.stringify(data));return true}
-    catch(e){
-      if(e.code!==409)note=e.code===400?t('この名前は使えません。モデルの名前を確かめてください。'):problem(e);
-      return false;
-    }finally{await show();refresh()}
-  };
-  const use=name=>{
-    // 選んだものを、録音ごとの「まとめるAI」と文書にも使う。
-    try{localStorage.removeItem(correctorKey)}catch{}
-    correctorChosen=false;settingsTag='';
-    return act({action:'use',name});
-  };
-  const row=(m,r)=>{
-    const li=node('li',''),text=node('div','');
-    const size=m.installed&&!m.note?(m.size/1e9).toFixed(0)+' GB':'',state=m.big?t('このMacのメモリには大きすぎます'):'';
-    text.append(node('b','',m.name),node('small','',[say(m.note),state,size].filter(Boolean).join(' ・ ')));
-    li.append(text);
-    if(m.name===r.current){const on=node('span','using');on.innerHTML='<svg class="i" aria-hidden="true"><use href="#checkIcon"/></svg>';on.setAttribute('role','img');on.setAttribute('aria-label',t('使用中'));li.append(on)}
-    else if(r.download?.name!==m.name){
-      const b=button(m.installed?t('使う'):t('入手'),'','',()=>use(m.name));
-      b.disabled=!m.installed&&(m.big||!!r.download);b.setAttribute('aria-label',m.name+' '+b.textContent);li.append(b);
-    }
-    return li;
-  };
-  const show=async()=>{
-    clearTimeout(timer);
-    try{
-      const r=await api('/llm');
-      if(!box.open)return;
-      const d=r.download;
-      const mac=r.machine;
-      $('llmMachine').textContent=mac?t('このMac：')+[mac.chip,(onWindows?t('GPUメモリ '):t('メモリ '))+Math.round(mac.memory/2**30)+' GB',t('空き ')+readableSize(mac.free)].filter(Boolean).join(' ・ '):'';
-      $('llmProblem').textContent=note||say(r.problem);$('llmProblem').hidden=!(note||r.problem);
-      $('llmAddError').textContent=note;$('llmAddError').hidden=!note;
-      $('llmProgress').hidden=!d;
-      if(d){
-        $('llmState').textContent=d.name+' '+phases()[d.phase];
-        $('llmPercent').textContent=d.percent==null?'':d.percent+'%';
-        $('llmLeft').textContent=downloadLeft(d);
-        if(d.percent==null)$('llmBar').removeAttribute('value');else $('llmBar').value=d.percent;
-      }
-      const tag=JSON.stringify([r.models,r.current,d?.name]);
-      if(tag!==shown){shown=tag;$('llmList').replaceChildren(...r.models.map(m=>row(m,r)));
-        $('llmCandidates').replaceChildren(...r.models.filter(m=>m.listed&&!m.installed&&m.name!==d?.name).map(m=>{
-          const li=node('li',''),text=node('div','');text.append(node('b','',m.name));
-          const b=button(t('外す'),'','trash',()=>act({action:'remove',name:m.name}));
-          b.setAttribute('aria-label',m.name+' '+t('候補から外す'));li.append(text,b);return li;
-        }))}
-      $('llmRestore').hidden=!r.edited;
-    }catch(e){$('llmProblem').hidden=false;$('llmProblem').textContent=problem(e)}
-    if(box.open)timer=setTimeout(show,1000);
-  };
-  openLlm=name=>{
-    shown=note='';if(!box.open)box.showModal();
-    if(name)use(name);else show();
-  };
-  $('model').onchange=()=>fetchChosen($('model'));
-  $('llmOpen').onclick=$('llmLineOpen').onclick=()=>openLlm();
-  $('llmClose').onclick=()=>box.close();
-  $('llmEditOpen').onclick=()=>{note='';$('llmAddError').hidden=true;$('llmEditBox').showModal()};
-  $('llmEditClose').onclick=()=>$('llmEditBox').close();
-  box.onclose=()=>clearTimeout(timer);
-  $('llmCancel').onclick=()=>act({action:'cancel'});
-  $('llmEdit').onclick=()=>act({action:'edit'});
-  $('llmRestore').onclick=()=>act({action:'restore'});
-  const add=async()=>{const name=$('llmName').value.trim();if(name&&await act({action:'add',name}))$('llmName').value=''};
-  $('llmAdd').onclick=add;
-  $('llmName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)add()};
-}
-// 完了のメール通知。入力はその場で保存し、届く文面の例を同じ画面に出す。
-function setupMail(){
-  const box=$('mailBox'),texts=[$('mailSubject'),$('mailText')],inputs={account:$('mailAccount'),to:$('mailTo'),subject:texts[0],body:texts[1]};
-  let now=null,target=texts[1],timer,queue=Promise.resolve();
-  const lang=()=>document.documentElement.lang==='en'?'en':'ja';
-  const wrong=text=>{$('mailProblem').textContent=text};
-  // 足りない欄と、形の違う欄は、その欄を赤くする。理由は欄のすぐ下に出す。
-  const asked={account:$('mailAccount'),to:$('mailTo'),password:$('mailPassword')};
-  const mark=(x,bad,why='')=>{
-    const label=x.closest('label');
-    label.classList.toggle('bad',!!(bad||why));x.setAttribute('aria-invalid',!!(bad||why));
-    let note=label.querySelector('small');
-    if(!note){note=node('small','');note.setAttribute('role','alert');label.append(note)}
-    note.textContent=why;
-  };
-  const address=x=>!x.value.trim()||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.value.trim());
-  const secret=()=>$('mailPassword').value.replace(/\s/g,'');
-  const paint=r=>{
-    now=r;
-    wrong(say(r.problem));
-    for(const [key,x] of Object.entries(inputs))if(document.activeElement!==x||!x.value)x.value=r[key];
-    $('mailSteps').hidden=r.password&&!r.refused;
-    for(const [key,x] of Object.entries(asked)){
-      if(x.value&&x.value!==r[key])continue;  // 入力の途中か、受け付けられなかった文字が残っている
-      const none=x.dataset.none||(x.dataset.none=x.placeholder||' ');
-      x.placeholder=r[key]?key==='password'?t('保存済み'):none:t('未入力');
-      mark(x,!r[key],r.refused&&key==='password'?t('Googleが拒否。作り直して貼り付け'):'');
-    }
-    $('mailOn').checked=r.on;$('mailOn').disabled=$('mailTest').disabled=!(r.password&&r.account&&r.to);
-    const names={account:t('アドレス'),to:t('宛先'),password:t('アプリ パスワード')},needs=Object.keys(names).filter(k=>!r[k]);
-    $('mailNeeds').hidden=!needs.length;$('mailNeeds').textContent=t('未入力　')+needs.map(k=>names[k]).join(t('、'));
-    $('mailNeeds').onclick=()=>{asked[needs[0]].scrollIntoView({block:'center'});asked[needs[0]].focus()};
-    $('mailForget').hidden=!r.account;
-    $('mailPreview').firstElementChild.textContent=r.preview.subject;$('mailPreview').lastElementChild.textContent=r.preview.body;
-    const list=r.templates[lang()],same=list.findIndex(x=>x.subject===r.subject&&x.body===r.body);
-    $('mailTemplate').replaceChildren(...(same<0?[new Option(t('自分の文面'),'')]:[]),...list.map((x,i)=>new Option(x.name,i)));
-    $('mailTemplate').value=same<0?'':same;
-    $('mailUnlinked').hidden=r.reachable||!/\{(リンク|題名とリンク|アドレス|links|titled links|address)\}/.test(r.body);
-    $('mailNames').hidden=!/\{(ファイル名|文書名|題名とリンク|files|documents|titled links)\}/.test(r.subject+r.body);
-    $('mailFields').replaceChildren(...r.fields[lang()].map(name=>{
-      const b=button(name,'','',()=>{target.setRangeText('{'+name+'}',target.selectionStart,target.selectionEnd,'end');target.focus();edited()});
-      b.setAttribute('aria-label',t('差し込む：')+name);b.onpointerdown=e=>e.preventDefault();return b;
-    }));
-  };
-  // 送る順番と届く順番が入れ替わらないよう、1 つずつ送る。
-  const post=data=>queue=queue.then(async()=>{
-    try{paint(await api('/mail','POST',JSON.stringify(data)));return true}
-    catch(e){wrong(e.code===400?t('入力の形が違います'):problem(e));return false}
-  });
-  const texted=()=>{clearTimeout(timer);timer=0;return texts.every(x=>x.value.trim())?post({action:'save',subject:texts[0].value,body:texts[1].value}):queue};
-  const edited=()=>{clearTimeout(timer);timer=setTimeout(texted,400)};
-  for(const x of texts){x.oninput=edited;x.onfocus=()=>{target=x}}
-  $('mailTemplate').onchange=e=>{
-    const x=now.templates[lang()][e.target.value];
-    if(x){texts[0].value=x.subject;texts[1].value=x.body;texted()}
-  };
-  for(const key of ['account','to'])asked[key].onchange=()=>address(asked[key])?post({action:'save',[key]:asked[key].value.trim()}):mark(asked[key],true,t('メールアドレスの形ではありません'));
-  // 16 文字そろったら、欄の外を押さなくても保存する。
-  const keepSecret=async()=>{
-    const x=asked.password,password=secret();
-    if(!password)return;
-    if(!/^[A-Za-z0-9]{16}$/.test(password))return mark(x,true,/^[A-Za-z0-9]*$/.test(password)?t('16文字ではありません。いま ')+password.length+t('文字'):t('英字だけの16文字です。いつものパスワードとは別'));
-    if(!address(asked.account)||!asked.account.value.trim())return mark(asked.account,true,t('先にアドレスを入力'));
-    x.value='';
-    if(!await post({action:'save',account:asked.account.value.trim(),password}))mark(x,true,t('保存できません。もう一度貼り付け'));
-  };
-  asked.password.onchange=keepSecret;
-  asked.password.oninput=()=>{if(secret().length===16)keepSecret();else mark(asked.password,false)};
-  $('mailOn').onchange=e=>post({action:'save',on:e.target.checked});
-  $('mailTest').onclick=async()=>{
-    if(timer)await texted();
-    const b=$('mailTest');b.disabled=true;b.textContent=t('送信中');
-    const sent=await post({action:'test'})&&!now.problem;
-    b.disabled=false;b.textContent=sent?t('送信済み。受信箱を確認'):t('テスト送信');
-  };
-  $('mailForget').onclick=()=>promptAction(t('アカウントを削除しますか？'),now.account,t('アドレスとパスワードを削除。文面は残る'),t('削除'),()=>post({action:'forget'}));
-  $('mailOpen').onclick=async()=>{
-    $('mailTest').textContent=t('テスト送信');$('mailPassword').value='';
-    try{paint(await api('/mail'))}catch(e){return message(problem(e))}
-    box.showModal();
-  };
-  $('mailClose').onclick=()=>box.close();
-  box.addEventListener('close',()=>{if(timer)texted()});
-}
 // 音声の保存先。選ぶ画面は Mac に出る。
 function setupAudio(){
   const box=$('audioBox');
@@ -1514,7 +1199,7 @@ function setupAudio(){
     clearTimeout(timer);
     try{
       const r=await api('/place');
-      $('audioProblem').textContent=say(r.problem);
+      $('audioProblem').textContent=[say(r.problem),...(r.changed||[])].filter(Boolean).join(' ・ ');
       $('audioOn').checked=!!r.folder;$('audioChoose').hidden=$('audioShow').hidden=!r.folder;
       $('audioFolder').textContent=placeName(r.shown);showPath('audioFolderPath',r.folder);
       $('audioHint').hidden=!!r.folder;$('audioRules').hidden=!r.folder;
@@ -1568,10 +1253,9 @@ function setupKeep(){
     try{
       const gone=await send(true);
       if(gone.notes||gone.audio){
-        promptAction(t('いま消えるものがあります'),[gone.notes?t('ノート ')+gone.notes+t('件'):'',gone.audio?t('音声 ')+gone.audio+t('件'):''].filter(Boolean).join(' ・ '),
-          t('決まりに当てはまるもの。変更と同時に削除、復元は不可'),t('変えて消す'),async()=>{await send(false);show()});
-        $('deleteBox').addEventListener('close',show,{once:true});
-        return;
+        const yes=await confirmAction(t('いま消えるものがあります'),[gone.notes?t('ノート ')+gone.notes+t('件'):'',gone.audio?t('音声 ')+gone.audio+t('件'):''].filter(Boolean).join(' ・ '),
+          t('決まりに当てはまるもの。変更と同時に削除、復元は不可'),t('変えて消す'));
+        if(!yes)return show();
       }
       await send(false);
     }catch(e){message(problem(e))}
@@ -1582,11 +1266,11 @@ function setupKeep(){
   $('keepClose').onclick=()=>box.close();
 }
 if(away){
-  for(const id of ['flowOpen','audioOpen','folderOpen','llmOpen','keepOpen'])$(id).hidden=true;
+  for(const id of ['flowOpen','audioOpen','folderOpen','llmOpen','keepOpen','backupOpen'])$(id).hidden=true;
   $('iconRow').hidden=$('iconGroup').hidden=$('updateGroup').hidden=true;
   for(const title of $('menu').querySelectorAll('h3:not(.last)'))title.hidden=true;  // 残るのは用語辞書だけ
 }
-else{setupAuto();setupLlm();setupMail();setupAudio();setupKeep();setupUpdate()}
+else{setupAuto();setupLlm();setupMail();setupAudio();setupKeep();setupBackup();setupUpdate()}
 // スマホでは、URL を打たずに開けるよう、ホーム画面にアイコンを置いてもらう。
 // iPhone のアイコンは Safari と別の入れ物で開くので、登録を引き継ぐ鍵を、追加する間だけ URL に付ける。
 function homeSteps(){

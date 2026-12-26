@@ -58,6 +58,18 @@ def load(path):
     return values
 
 
+PROGRAM = "プログラムの中は保存先に指定不可"
+
+
+def in_program(path):
+    path, root = Path(path).resolve(), APP.parent.resolve()
+    if path.is_relative_to(root):
+        return True
+    # 大文字・小文字だけが違う指定も同じ場所になることがある。
+    return any(p.exists() and root.exists() and p.samefile(root) for p in (path, *path.parents)
+               if p.name.casefold() == root.name.casefold())
+
+
 def place(key, name):
     """既定は HOME の中。指定されたときは、そのフォルダの中に専用のフォルダを作る。"""
     if not values[key]:
@@ -65,7 +77,10 @@ def place(key, name):
     path = Path(values[key]).expanduser()
     if not path.is_absolute():
         raise ConfigError(f"{key} は、フォルダの場所を最初から（/ や ~、C:\\ などから）指定してください")
-    return path / ("HereScribe-" + name)
+    folder = path / ("HereScribe-" + name)
+    if key == "data_dir" and (in_program(path) or in_program(folder)):
+        raise ConfigError(PROGRAM)
+    return folder
 
 
 def in_cloud(path):

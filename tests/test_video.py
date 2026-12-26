@@ -81,6 +81,15 @@ class Video(unittest.TestCase):
                 s.tick()
                 self.assertFalse((d / "source").exists())
 
+    def test_unknown_duration_over_limit_fails(self):
+        duration = s.audio_files.duration
+        with (patch.object(s.audio_files, "longest", return_value=1),
+              patch.object(s.audio_files, "duration", lambda path: None if path.name == "incoming" else duration(path))):
+            j, folder = self.receive()
+        self.assertEqual(j["state"], "failed")
+        self.assertIn("長すぎ", j["error"])
+        self.assertFalse((folder / "source").exists())
+
     def test_video_without_sound(self):
         j, d = self.receive(sound=False)
         self.assertTrue(s.info(j)["videoError"])
@@ -152,9 +161,7 @@ class Video(unittest.TestCase):
             self.assertGreater(audio.evaluate("a=>a.currentTime"), 0)
             p.reload()
             p.click("#list .name")
-            p.wait_for_selector("#relink")
-            p.set_input_files("#original", bundle)
-            p.locator("#sections .transport button:enabled").first.wait_for()
+            p.locator("#sections .transport button:enabled").first.wait_for()  # 開き直しても、音声が残る
             self.assertGreater(p.locator("#reviewAudio").evaluate("a=>a.duration"), 2)
             self.assertEqual(len(s.items), 1)
             b.close()

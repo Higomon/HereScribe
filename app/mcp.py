@@ -103,7 +103,7 @@ TOOLS = [
     tool(
         "save",
         "Save the transcript and the created documents as text files in a folder on this Mac, and return their "
-        "paths. Existing files are never overwritten.",
+        "paths. Cloud-synced folders are refused. Existing files are never overwritten.",
         dict(id=KEY, folder=dict(type="string", description="Absolute path of an existing folder.")),
         ["id", "folder"],
     ),
@@ -314,6 +314,8 @@ def save(cookie, id, folder):
     folder = absolute(folder)
     if not folder.is_dir():
         raise Failed("The folder was not found.")
+    if config.in_cloud(folder):
+        raise Failed("Choose a folder that does not sync to a cloud service.")
     j = find(cookie, id)
     if not j["hasText"]:
         raise Failed("The transcript is not ready yet. Check status first.")
@@ -324,8 +326,7 @@ def save(cookie, id, folder):
         texts.append((made["name"], ask(cookie, "GET", f"/jobs/{id}/{kind}").decode()))
     return dict(
         files=[note_store.write_new(folder, f"{stem}_{label}", text) for label, text in texts],
-        note="Made by AI. Important parts should be checked against the recording."
-        + (" This folder syncs to the cloud, so tell the user the text will leave this Mac." if config.in_cloud(folder) else ""),
+        note="Made by AI. Important parts should be checked against the recording.",
     )
 
 

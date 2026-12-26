@@ -20,6 +20,16 @@ SPEECH = dict(
 )
 
 
+def check_quality(quality, model):
+    problems = list(quality["failed"])
+    if not quality["speakers"]:
+        problems.append("話者分離")
+    if quality["model"] != model:
+        problems.append("AI による校正")
+    if problems:
+        raise SystemExit("動作の確認に失敗　" + "・".join(problems))
+
+
 def main():
     os.umask(0o077)
     system.prepare()
@@ -52,10 +62,8 @@ def main():
         if done.returncode or not any(word in text for word in words):
             print(done.stderr[-3000:], file=sys.stderr)
             raise SystemExit("動作の確認に失敗しました。上の記録を確かめてください。")
-        problems = [line for line in text.splitlines() if line.startswith("※") and "失敗" in line]
-        used = json.loads((folder / "quality").read_text())[0]
-    if problems or used != model:
-        raise SystemExit("一部が動いていません: " + "".join(problems or ["AI による校正"]))
+        quality = json.loads((folder / "quality").read_text())
+    check_quality(quality, model)
     print("文字起こし: 動きました")
     print("AI による校正と文書作成: " + (f"使えます（{model}）" if model else "使えません（モデルなし）"))
 

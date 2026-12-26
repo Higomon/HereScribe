@@ -5,12 +5,15 @@ from html.parser import HTMLParser
 import json
 import re
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from . import support
 from .test_screen import AUDIO, SETTINGS, STATIC, URL
 import asr
+import audio_files
 import audio_place
+import backup
 import diarize
 import jobs
 import llm
@@ -37,10 +40,19 @@ def table(name):
 
 
 class Translations(unittest.TestCase):
+    def test_scripts_are_served_and_loaded(self):
+        scripts = {p.name for p in STATIC.glob("*.js")}
+        page = (STATIC / "index.html").read_text()
+        loaded = re.findall(r'<script src="\./([^"]+)" defer></script>', page)
+        self.assertCountEqual(loaded, scripts)
+        self.assertEqual(loaded[-1], "app.js")
+        for name in scripts:
+            self.assertEqual(support.server.PAGES["/" + name], name)
+
     def test_every_screen_text_has_english(self):
         used = set()
-        for name in ("app.js", "notes.js", "redo.js", "formats.js"):
-            code = (STATIC / name).read_text()
+        for path in STATIC.glob("*.js"):
+            code = path.read_text()
             used |= {m[1] for m in re.finditer(r"\bt\('((?:[^'\\]|\\.)*)'\)", code)}
 
         class Page(HTMLParser):
@@ -60,8 +72,8 @@ class Translations(unittest.TestCase):
     def test_every_message_from_the_mac_has_english(self):
         used = {llm.TOO_BIG, llm.NO_ROOM, system.LOST, llm.UNKNOWN, system.NO_OLLAMA, *dict(llm.STANDARD).values()}
         used |= set(reports.NAMES.values()) | set(reports.PARTS.values()) | set(remote.WAITING.values()) | set(remote.FAILED.values())
-        used |= {mail.REFUSED, mail.UNSENT, mail.NO_SECRET, audio_place.NO_FOLDER, audio_place.NO_WRITE, audio_place.CLOUD}
-        used |= {update.UNREACHED, update.UNTRUSTED, update.BROKEN, update.RETURNED}
+        used |= {mail.REFUSED, mail.UNSENT, mail.NO_SECRET, audio_place.NO_FOLDER, audio_place.NO_WRITE, audio_place.CLOUD, audio_place.CHANGED, backup.config.PROGRAM}
+        used |= {audio_files.TOO_LONG, update.UNREACHED, update.UNTRUSTED, update.BROKEN, update.RETURNED}
         for path in APP.glob("*.py"):
             for node in ast.walk(ast.parse(path.read_text())):
                 if not isinstance(node, ast.Call):
@@ -78,6 +90,24 @@ class Translations(unittest.TestCase):
 
 
 class EnglishRecording(unittest.TestCase):
+    def test_selftest_detects_english_speaker_failure(self):
+        import selftest
+
+        root = support.isolate(self)
+        work = root / "work"
+        work.mkdir()
+        (root / "meta.json").write_text(json.dumps(dict(language="en", name="test.aiff")))
+        result = dict(chunks=[dict(start=0, end=1, text="meeting")], uncorrected=0, failed_engines=[])
+        with patch.multiple(worker, folder=root, work=work), patch.object(worker.resources, "overlap", return_value=False), \
+                patch.object(worker.ollama, "release"), patch.object(asr, "recognize"), \
+                patch.object(asr, "correct", return_value=result), patch.object(asr, "render", return_value="meeting"), \
+                patch.object(worker, "find_speakers", side_effect=ValueError):
+            worker.speech()
+        quality = json.loads((root / "quality").read_text())
+        self.assertIn("Speaker separation failed", (root / "result").read_text())
+        with self.assertRaisesRegex(SystemExit, "話者分離"):
+            selftest.check_quality(quality, None)
+
     def test_correction_is_in_english(self):
         data = dict(
             chunks=[dict(start=0, end=5, cands=SAMPLE)],
@@ -183,6 +213,9 @@ class EnglishScreen(unittest.TestCase):
             return route.fulfill(json=dict(view, **text, templates=mail.TEMPLATES, fields=fields))
         if path == "/place":
             return route.fulfill(json=dict(folder="/Volumes/SSD/x", shown=["ダウンロード", "x"], problem=audio_place.CLOUD, waiting=3))
+        if path == "/backup":
+            last = dict(kind="export", notes=3, left=1, silent=1, known=1, name="HereScribe.zip")
+            return route.fulfill(json=dict(notes=3, audioBytes=2e9, phase="", percent=0, problem=backup.NO_WRITE, last=last, cloud=None))
         if path == "/update":
             return route.fulfill(json=dict(on=True, version="1.0.0", auto=True, looked=1.0, new=dict(version="1.1.0", notes=dict(en=["Faster"])), phase="", percent=0, problem=update.UNREACHED, page=""))
         if path == "/remote":
@@ -268,6 +301,10 @@ class EnglishScreen(unittest.TestCase):
         p.wait_for_function("document.querySelector('#audioMoving').textContent")
         self.clean(p, "en-7-audio", "#audioBox")
         p.click("#audioClose")
+        p.click("#backupOpen")
+        p.wait_for_selector("#backupResult:not([hidden])")
+        self.clean(p, "en-7-backup", "#backupBox")
+        p.click("#backupClose")
         p.click("#llmOpen")
         self.clean(p, "en-9-llm", "#llmBox")
         p.click("#llmEditOpen")

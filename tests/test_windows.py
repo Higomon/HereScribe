@@ -119,7 +119,7 @@ class Parts(unittest.TestCase):
             return [f" {wavs[0]} "]
 
         with patch.object(asr_engine.traceback, "print_exc"):
-            self.assertEqual(asr_engine.recognize(run, ["a", "bad", "c"]), (["a", "", "c"], 1))
+            self.assertEqual(asr_engine.recognize(run, ["a", "bad", "c"]), (["a", "", "c"], ["bad"]))
 
 
 @unittest.skipUnless(support.sync_playwright, "Playwright と Chrome が必要")

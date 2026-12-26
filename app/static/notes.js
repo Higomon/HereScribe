@@ -10,7 +10,7 @@ const unknown=name=>name==='話者不明'||name==='Unknown speaker';
 const dateText=t=>new Date(t*1000).toLocaleString(locale,{hourCycle:'h23',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const noteUrl=n=>'/jobs/'+n.job.id;
 const transcript=n=>n.parts.map(p=>'['+p.label+']'+(p.speaker?' '+p.speaker+'：':'')+'\n'+p.text).join('\n\n');
-const currentText=n=>n.page==='text'?transcript(n):n.reportText||'';
+const currentText=n=>n.page==='text'?transcript(n)+(n.unheard?'\n\n'+n.unheard:''):n.reportText||'';
 
 function filterNotes(){
   const key=$('filter').value.normalize('NFKC').toLowerCase();
@@ -20,16 +20,15 @@ function filterNotes(){
   for(const el of entries)el.hidden=!el.querySelector('.name').textContent.normalize('NFKC').toLowerCase().includes(key);
   $('nothing').hidden=!entries.length||entries.some(el=>!el.hidden);
 }
-function syncNote(jobs){
+async function syncNote(jobs){
   if(!note)return;
   const j=jobs.find(j=>j.id===note.job.id&&j.state!=='deleting');
-  if(j&&!j.hasText){
-    for(const id of ['saveBox','speakerBox','glossary','formatBox','voicesBox','redoBox','reader'])$(id).close();
-    message(t('話者を分け直しています。終わると、一覧から開けます。'),true);return;
-  }
-  if(!j){
-    for(const id of ['saveBox','speakerBox','glossary','formatBox','redoBox','reader'])$(id).close();
-    message(t('このノートは削除されました。'));return;
+  if(!j?.hasText){
+    if(await closeNote(true)){
+      if(j)message(t('話者を分け直しています。終わると、一覧から開けます。'),true);
+      else message(t('このノートは削除されました。'));
+    }
+    return;
   }
   const expired=note.job.hasAudio&&!j.hasAudio;
   note.job=j;
@@ -128,6 +127,11 @@ async function openNote(job){
   showName();
   $('noteEnd').textContent=(job.quality&&!job.quality.model?t('AIによる校正をしていない文字起こしです。'):job.quality?.missed?job.quality.missed+t('区間は校正できず、認識結果をそのまま載せています。'):t('AIによる文字起こしです。'))+t('人名・数字・決定事項は音声でご確認ください。');
   if(/話者分離に失敗|Speaker separation failed/.test(data.footer||''))$('noteEnd').textContent=t('話者分離に失敗しました。話者を手動で設定できます。');
+  const times=data.footer?.match(/^(?:※ 未認識区間　|\* Unrecognized segments )(.+)$/m)?.[1];
+  if(times){
+    note.unheard=t('未認識区間　')+times;
+    $('noteEnd').append(document.createElement('br'),note.unheard);
+  }
   $('saved').textContent=t('自動保存');
   $('saved').className='';
   $('retry').hidden=true;
@@ -200,11 +204,15 @@ function otherSpeaker(i){
   let k=1;while(used.has(word+k))k++;
   return word+k;
 }
-async function reshape(i,change,focus,caret){
-  const n=note,row=n.rows[i];
+async function reshape(change,focus,caret){
+  const n=note;
   if(n.reshaping)return;
-  n.reshaping=true;row.field.readOnly=true;
+  // 区間番号が変わる間も、スマホのキーボードを閉じない。
+  const rows=n.rows,buttons=$('sections').querySelectorAll('.edit button:enabled:not(.hear)');
+  n.reshaping=true;
   try{
+    for(const row of rows)row.field.readOnly=true;
+    for(const b of buttons)b.disabled=true;
     if(!await flush(n)||n!==note)return;
     const r=await api(noteUrl(n)+'/note','PUT',JSON.stringify({version:n.version,changes:{},...change}));
     if(n!==note)return;
@@ -220,14 +228,19 @@ async function reshape(i,change,focus,caret){
     $('saved').textContent=t('保存済み');$('saved').className='';
   }catch(e){
     if(n===note){$('saved').className='error';$('saved').textContent=e.code===409?t('別の画面で更新されました。変更をダウンロードして開き直してください。'):problem(e)}
-  }finally{n.reshaping=false;row.field.readOnly=false}
+  }finally{
+    n.reshaping=false;
+    for(const row of rows)row.field.readOnly=false;
+    for(const b of buttons)b.disabled=false;
+  }
 }
 // i 番目を、ひとつ上につなげる。話者は上に合わせる。
 async function joinUp(i){
+  if(note.reshaping)return;
   const n=note,a=n.parts[i-1],b=n.parts[i];
   if(a.text.length+b.text.length>=20000)return message(t('長すぎるため結合できません。'));
   const last={index:i-1,at:Array.from(a.text).length,speaker:b.speaker};
-  await reshape(i,{join:i},i-1,a.text.length);
+  await reshape({join:i},i-1,a.text.length);
   if(n===note)n.lastJoin=last;
 }
 function editBreaks(field,i){
@@ -246,7 +259,7 @@ function editBreaks(field,i){
     if(!head.trim()||!field.value.slice(head.length).trim())return;
     const at=Array.from(head).length,last=note.lastJoin;
     // 結合した所でそのまま分けると、元の話者に戻る。
-    reshape(i,{split:{index:i,at,speaker:last?.index===i&&last.at===at?last.speaker:otherSpeaker(i)}},i+1,0);
+    reshape({split:{index:i,at,speaker:last?.index===i&&last.at===at?last.speaker:otherSpeaker(i)}},i+1,0);
   });
 }
 function markChanged(i,value){
@@ -289,11 +302,21 @@ async function flush(n){
   n.saving=null;
   return !n.dirty.size;
 }
-async function closeNote(){
+async function closeNote(automatic=false){
   const n=note;
-  if(!n)return;
+  if(!n||n.reshaping)return false;
   $('reviewAudio').pause();
-  if(await flush(n)||confirm(t('未保存の修正を破棄して閉じますか？')))$('reader').close();
+  const saved=await flush(n);
+  if(n!==note||n.reshaping)return false;
+  if(!saved||n.dirty.size){
+    if(automatic){
+      if(n.page!=='text')selectTab('text');
+      return false;
+    }
+    if(!confirm(t('未保存の修正を破棄して閉じますか？')))return false;
+  }
+  for(const id of ['saveBox','speakerBox','glossary','formatBox','voicesBox','redoBox','reader'])$(id).close();
+  return true;
 }
 function timestamp(t){
   const s=Math.floor(t||0),m=Math.floor(s/60);
@@ -506,7 +529,7 @@ async function audioFingerprint(file,n=null){
   const final=new Uint8Array(await sha256(digests));
   return 'sha256-4m-v1:'+Array.from(final,b=>b.toString(16).padStart(2,'0')).join('');
 }
-// The optional audio stays in the browser. Only the bounded JSON slice goes to /jobs/import.
+// The bounded JSON slice goes to /jobs/import, then the audio to /jobs/<id>/sound.
 // VNOTE01 + LF, little-endian uint32 JSON length, JSON, verified original audio or extracted MP3.
 const bundleTag='VNOTE01\n',noteLimit=16000000,audioLimit=20000000000;
 const extractedAudio=new Map();
@@ -566,7 +589,7 @@ async function relinkAudio(file){
   if(!file||!n||n.checking)return;
   const job=n.job,status=$('audioNote');
   $('original').value='';
-  if(bundleFingerprint(job)&&/\.voicenote$/i.test(file.name)){
+  if(bundleFingerprint(job)&&/\.(herescribe|voicenote)$/i.test(file.name)){
     n.checking=true;
     $('relink').disabled=true;
     status.textContent=t('音声を確認中…');
@@ -810,6 +833,10 @@ async function generate(){
   }catch(e){$('reportInfo').textContent=problem(e);$('reportInfo').className='error'}
   finally{$('generate').disabled=!settings?.models.length}
 }
+async function sendSound(job,audio){
+  const sent=await fetch('./jobs/'+job.id+'/sound',{method:'PUT',headers:{'X-Voice':'1'},body:audio}).catch(()=>null);
+  if(!sent?.ok)message(sent?.status===507?problem({code:507}):t('音声を保存できませんでした。この画面を閉じるまでは再生できます。'));
+}
 async function chooseNote(file){
   if(!file)return;
   let data,archive;
@@ -818,7 +845,7 @@ async function chooseNote(file){
     data=JSON.parse(await archive.json.text());
     if(data?.format!=='voice-note/1'||typeof data.name!=='string'||!Array.isArray(data.parts)||
       !data.parts.length||!data.documents)throw new Error();
-  }catch{return message(t('ノートを読み取れません。保存した .voicenote ファイルを確認してください。'))}
+  }catch{return message(t('ノートを読み取れません。保存した .herescribe ファイルを確認してください。'))}
   const box=$('importBox'),apply=$('importApply');
   if(document.querySelector('dialog[open]'))return;
   $('importName').textContent=data.name;
@@ -831,7 +858,10 @@ async function chooseNote(file){
     apply.disabled=$('importCancel').disabled=true;
     try{
       const job=await api('/jobs/import','POST',archive.json);
-      if(archive.audio)extractedAudio.set(job.id,archive.audio);
+      if(archive.audio){
+        extractedAudio.set(job.id,archive.audio);
+        await sendSound(job,archive.audio);
+      }
       $('filter').value='';
       box.close();
       refresh();
@@ -924,7 +954,7 @@ function setupNotes(){
         blob=withAudio(blob,audio);
       }
       if(note!==n||!$('saveBox').open)return;
-      save(n.job.name.replace(/\.[^.]+$/,'')+(includeAudio?t('_音声付き'):'')+'.voicenote',blob);
+      save(n.job.name.replace(/\.[^.]+$/,'')+(includeAudio?t('_音声付き'):'')+'.herescribe',blob);
       $('saveBox').close();
     }catch(e){
       $('saveError').textContent=e.code===413?t('ノートが16MBを超えています。テキストで保存してください。'):
@@ -955,7 +985,11 @@ function setupNotes(){
     if(note===n)showName();
   };
   $('filter').oninput=filterNotes;
-  $('back').onclick=closeNote;
+  // 定期更新でボタンが有効に戻っても、編集中の区間は書き換えない。
+  $('reader').addEventListener('click',e=>{
+    if(note?.reshaping&&e.target.closest('#renameNote,#makeMinutes,#noteActs,#redoBar,#retry,.edit button:not(.hear)'))e.stopPropagation();
+  },true);
+  $('back').onclick=()=>closeNote();
   $('reader').oncancel=e=>{e.preventDefault();closeNote()};
   $('reader').onclose=()=>{
     if(note)clearTimeout(note.timer);

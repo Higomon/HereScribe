@@ -6,6 +6,8 @@ import re
 
 import audio_files
 import note_store
+import ollama
+import redo
 import reports
 
 LIMIT = 16_000_000
@@ -56,6 +58,11 @@ def pack(folder, view):
         footer=note["footer"],
         documents=docs,
     )
+    if "quality" in view:
+        data["quality"] = view["quality"]
+    doubts = folder / "doubts"
+    if doubts.is_file():
+        data["doubts"] = json.loads(doubts.read_text())
     if view.get("audioFingerprint"):
         data["audioFingerprint"] = view["audioFingerprint"]
     if view.get("extractedFingerprint"):
@@ -63,6 +70,43 @@ def pack(folder, view):
     return json.dumps(
         data, ensure_ascii=False, allow_nan=False, separators=(",", ":")
     ).encode()
+
+
+def checks(data, parts):
+    """以前の版にない確認事項。本文にない位置は受け付けない。"""
+    extra = {}
+    if "doubts" in data:
+        rows = data["doubts"]
+        if not isinstance(rows, list) or len(rows) > 30000:
+            raise ValueError
+        length = sum(len(redo.squeeze(p["original"])) for p in parts)
+        previous = -1
+        for r in rows:
+            if (not isinstance(r, dict) or set(r) != {"id", "place", "time", "text"}
+                    or type(r["id"]) is not int or not previous < r["id"] <= LIMIT
+                    or type(r["place"]) is not int or not 0 <= r["place"] <= length
+                    or type(r["time"]) not in (int, float) or not 0 <= r["time"] <= LAST_TIMESTAMP):
+                raise ValueError
+            string(r["text"], 20000)
+            previous = r["id"]
+        extra["doubts"] = rows
+    if "quality" in data:
+        q = data["quality"]
+        if (not isinstance(q, dict) or set(q) - {"model", "total", "missed", "unheard", "speakers", "failed"}
+                or "model" not in q or q["model"] is not None and not ollama.NAME.fullmatch(string(q["model"], 160))
+                or type(q.get("total")) is not int or type(q.get("missed")) is not int
+                or not 0 <= q["missed"] <= q["total"] <= LIMIT
+                or type(q.get("unheard", 0)) is not int or not 0 <= q.get("unheard", 0) <= q["total"]
+                or type(q.get("speakers", True)) is not bool):
+            raise ValueError
+        failed = q.get("failed", [])
+        if not isinstance(failed, list) or len(failed) > 3:
+            raise ValueError
+        for name in failed:
+            if re.search(r"[\x00-\x1f]", string(name, 160)):
+                raise ValueError
+        extra["quality"] = q
+    return extra
 
 
 def unpack(raw):
@@ -184,6 +228,7 @@ def unpack(raw):
         changes=changes,
         speakers=speakers,
         documents=documents,
+        **checks(data, original),
     )
 
 
@@ -195,6 +240,8 @@ def restore(folder, data):
     version = note_store.update(
         folder, dict(version="0", changes=data["changes"], speakers=data["speakers"])
     )
+    if "doubts" in data:
+        (folder / "doubts").write_text(json.dumps(data["doubts"], ensure_ascii=False))
     records = {}
     for key, doc in data["documents"].items():
         (folder / key).write_text(doc["text"])

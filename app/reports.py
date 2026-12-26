@@ -1,8 +1,8 @@
 """本文から文書を作る。長い記録は区間ごとに要点を抜き出してからまとめる。"""
 
 import re
-import time
 
+import audio_files
 import ollama
 
 NAMES = {
@@ -16,6 +16,8 @@ NAMES = {
     "split": "業務とプライベートの仕分け",
 }
 # 仕分けでできる文書。業務と言い切れないものは「要確認」に入れる。
+SPLIT = "split"
+UNSURE = "unsure"
 PARTS = {"business": "業務", "private": "プライベート", "unsure": "要確認"}
 # 仕分けた片方だけから作る文書。もう片方の発言は、AI に見せない。
 ONLY = {"workday": "business", "homeday": "private"}
@@ -453,6 +455,47 @@ def is_report(kind):
     return isinstance(kind, str) and (kind in NAMES or kind in PARTS or bool(CUSTOM.fullmatch(kind)))
 
 
+def can_make(kind):
+    return is_report(kind) and kind not in PARTS
+
+
+def needs_split(kind):
+    return kind in ONLY
+
+
+def multiple(kind):
+    """仕分けの一覧と各本文も一緒にできるか。"""
+    return kind == SPLIT or needs_split(kind)
+
+
+def sorted_names(present=None):
+    """仕分けの一覧は最後に確定する。片方から作る文書は今回の分だけ。"""
+    sides = [k for k in ONLY if present is None or present(k)]
+    return (*PARTS, *sides, SPLIT)
+
+
+def can_base(kind):
+    # 仕分けの決まりや、片方だけを読む書式を全文用に流用しない。
+    return can_make(kind) and not multiple(kind)
+
+
+def export_folder(kind):
+    return PARTS.get(ONLY.get(kind, kind))
+
+
+def automatic(plan):
+    """仕分けを先にし、本文の指定がない文書には業務の分だけを渡す。"""
+    plan.sort(key=lambda p: p["kind"] != SPLIT)
+    if plan and plan[0]["kind"] == SPLIT:
+        plan[1:] = [p if needs_split(p["kind"]) else dict(p, source="business") for p in plan[1:]]
+    return plan
+
+
+def planned_source(step):
+    # 以前の設定からも、業務の指定だけを受け付ける。
+    return "business" if step.get("source") == "business" else None
+
+
 def title(kind):
     return NAMES.get(kind) or PARTS.get(kind, "ユーザー定義文書")
 
@@ -461,16 +504,15 @@ def settings(data):
     if not isinstance(data, dict):
         raise ValueError
     kind, model = data.get("kind", "minutes"), data.get("model")
-    if not is_report(kind) or kind in PARTS or not isinstance(model, str) or not ollama.NAME.fullmatch(model):
+    if not can_make(kind) or not isinstance(model, str) or not ollama.NAME.fullmatch(model):
         raise ValueError
     prompt = data.get("template", DEFAULTS.get(kind))
     if not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 2000:
         raise ValueError
     config = dict(kind=kind, model=model, template=prompt.strip())
-    if kind in ONLY:
-        config["source"] = ONLY[kind]
-    elif data.get("source") == "business":  # 仕分けた業務の分だけから作る
-        config["source"] = "business"
+    source = ONLY.get(kind) or planned_source(data)
+    if source:
+        config["source"] = source
     if CUSTOM.fullmatch(kind):
         name = data.get("name")
         if (
@@ -601,7 +643,7 @@ def sort_parts(parts, config, progress, language="ja"):
 
 
 def clock(seconds):
-    return time.strftime("%H:%M:%S", time.gmtime(seconds))
+    return audio_files.stamp(seconds).zfill(8)
 
 
 def split_files(parts, marks, language="ja"):
@@ -623,5 +665,5 @@ def split_files(parts, marks, language="ja"):
         if language == "ja"
         else "Sorted by AI. Check for misplaced parts before sharing."
     )
-    files["split"] = "\n".join([*rows, "", note]) + "\n"
+    files[SPLIT] = "\n".join([*rows, "", note]) + "\n"
     return files

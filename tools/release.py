@@ -63,6 +63,9 @@ def pack(path):
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = (0o100755 if p.suffix in (".sh", ".command") else 0o100644) << 16
             z.writestr(info, p.read_bytes())
+        # 次の更新では、この版だけの配布物も片付ける。
+        listing = zipfile.ZipInfo("app/distribution.json", (2020, 1, 1, 0, 0, 0))
+        z.writestr(listing, json.dumps(z.namelist()))
 
 
 def point(number):

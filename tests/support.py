@@ -13,6 +13,7 @@ os.environ["HERESCRIBE_HOME"] = HOME.name
 sys.path.insert(0, str(ROOT / "app"))
 
 import audio_place
+import backup
 import config
 import dictionary
 import formats
@@ -44,7 +45,7 @@ def isolate(case):
     tmp = tempfile.TemporaryDirectory()
     case.addCleanup(tmp.cleanup)
     root = Path(tmp.name)
-    start(case, jobs, STORE=root, items={}, uploads={}, active=None)
+    start(case, jobs, STORE=root, items={}, uploads={}, active=None, cleanup=set(), reserved_bytes=0, switching=False)
     settings = tempfile.TemporaryDirectory()
     case.addCleanup(settings.cleanup)
     start(case, jobs, KEEP=Path(settings.name) / "keep.json", keep=dict(audio=3, result=14, limit=0, percent=80), trimmed=0.0)
@@ -58,7 +59,8 @@ def isolate(case):
     start(case, remote, state=dict(remote.CLEAN, phase="off"), people={}, looked=0.0, asking={}, missed={})
     start(case, system, TAILSCALE=("/nonexistent",), alone=lambda: True)  # この Mac の本物に聞かない
     start(case, server, local_models=lambda: [dict(name=MODEL, size=1)])
-    start(case, update, STORE=Path(settings.name) / "update.json", FEED="", state=dict(auto=True, looked=0.0, new=None, skip=""), phase="", problem="")
+    start(case, update, edit_until=0.0, STORE=Path(settings.name) / "update.json", FEED="", state=dict(auto=True, looked=0.0, new=None, skip=""), phase="", problem="")
+    start(case, backup, counts=(0, 0), phase="", problem="", last=None, asked=None, done=0, total=0, unwritten=None)
     disk = patch.object(jobs.shutil, "disk_usage")
     disk.start().return_value.free = jobs.FREE_FLOOR + 2 * 10**12
     case.addCleanup(disk.stop)

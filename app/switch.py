@@ -71,17 +71,44 @@ class Moves:
             rename(new, old)
 
 
+DISTRIBUTION = Path("app/distribution.json")
+# 一覧を持たない版の直下にあった配布物。
+LEGACY = ("AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE", "README.md", "README.en.md", "pyproject.toml", "uv.lock")
+
+
+def distributed(folder):
+    listing = folder / DISTRIBUTION
+    if not listing.is_file():
+        return None
+    try:
+        names = json.loads(listing.read_text(encoding="utf-8"))
+        if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+            raise ValueError
+        return {Path(name) for name in names} | {DISTRIBUTION}
+    except (TypeError, ValueError) as exc:
+        raise OSError from exc
+
+
 def swap(plan, moves):
     root, stage, home = Path(plan["root"]), Path(plan["stage"]), Path(plan["home"])
-    (stage / "old").mkdir()
-    names = {p.name for p in (stage / "new").iterdir()}
-    gone = [p for p in sorted(root.iterdir()) if p.name not in names and p != stage]
-    for now in gone:  # 新しい版でなくなったもの
-        moves.move(now, stage / "old" / now.name)
-    pairs = [(root / name, stage / "old" / name, stage / "new" / name) for name in sorted(names)]
+    new, old = stage / "new", stage / "old"
+    old.mkdir()
+    names = distributed(new) or {p.relative_to(new) for p in new.rglob("*") if p.is_file()}
+    previous = distributed(root) or {Path(name) for name in LEGACY} | names
+    for name in sorted(previous | names):
+        now = root / name
+        if (name.anchor or ".." in name.parts or not name.parts or "\0" in str(name)
+                or not now.resolve().is_relative_to(root.resolve()) or now.is_relative_to(stage)
+                or now.is_symlink() or now.exists() and (not now.is_file() or name not in previous)):
+            raise OSError("配布物以外と重複")
+        if now.exists():
+            (old / name).parent.mkdir(parents=True, exist_ok=True)
+            moves.move(now, old / name)
+        if name in names:
+            now.parent.mkdir(parents=True, exist_ok=True)
+            moves.move(new / name, now)
     if (home / "venv.new").is_dir():
-        pairs.append((home / "venv", home / "venv.old", home / "venv.new"))
-    for now, old, new in pairs:
+        now, old, new = home / "venv", home / "venv.old", home / "venv.new"
         if now.exists():
             moves.move(now, old)
         moves.move(new, now)
@@ -95,6 +122,7 @@ def begin(plan):
 
 def main(plan):
     home, stage = Path(plan["home"]), Path(plan["stage"])
+    (stage / "switch.pid").write_text(str(os.getpid()))
     os.chdir(home)  # 入れ替えるフォルダの中にいると、Windows では動かせない
     mark, trial, problem = home / "running", home / "switching", ""
 

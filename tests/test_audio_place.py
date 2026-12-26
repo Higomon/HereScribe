@@ -50,6 +50,8 @@ class AudioPlace(Base):
         self.assertTrue((jobs.directory(busy) / "source").exists())  # 処理が終わるまで動かさない
         audio_place.choose("")
         audio_place.step(jobs)
+        self.assertEqual(self.files(), names)
+        audio_place.step(jobs)
         self.assertEqual(self.files(), [])
         self.assertEqual((jobs.directory(first) / "source").read_bytes(), b"abc")
 
@@ -60,6 +62,8 @@ class AudioPlace(Base):
         self.assertEqual(len(self.files()), 1)
         jobs.set_keep(30, 0)
         jobs.tick()
+        self.assertEqual(len(self.files()), 1)
+        audio_place.step(jobs)
         self.assertEqual(self.files(), [])
         self.assertIn(j["id"], jobs.items)
         self.assertFalse(jobs.info(j)["hasAudio"])
@@ -67,6 +71,8 @@ class AudioPlace(Base):
         audio_place.step(jobs)
         jobs.operate(gone, "delete")
         jobs.tick()
+        self.assertEqual(len(self.files()), 1)
+        audio_place.step(jobs)
         self.assertEqual(self.files(), [])
         self.assertNotIn(gone["id"], jobs.items)
 
@@ -127,6 +133,61 @@ class Names(Base):
         path = self.root / "sample"
         path.write_bytes(b"abc")
         return path
+
+    def test_reconnected_disk_never_loses_replacement_or_legacy_file(self):
+        j = self.placed()
+        file = Path(j["audioAt"])
+        away = self.disk.with_name(self.disk.name + "-off")
+        self.disk.rename(away)
+        self.addCleanup(shutil.rmtree, away, True)
+        jobs.operate(j, "delete")
+        jobs.tick()
+        away.rename(self.disk)
+        file.write_bytes(b"xyz")
+        old = self.disk / "old.mp3"
+        old.write_bytes(b"abc")
+        audio_place.state["leftover"].append(str(old))
+        audio_place.save()
+        audio_place.load()
+        audio_place.sweep()
+        self.assertEqual((file.read_bytes(), old.read_bytes()), (b"xyz", b"abc"))
+        self.assertEqual(len(audio_place.state["leftover"]), 1)
+        self.assertTrue(audio_place.view()["problem"])
+        file.write_bytes(b"abc")
+        audio_place.sweep()
+        self.assertFalse(file.exists())
+
+    def test_discard_waits_for_sweep_without_locks(self):
+        j = self.placed()
+        file = Path(j["audioAt"])
+        fingerprint = audio_place.audio_files.fingerprint
+
+        def check(path):
+            self.assertFalse(jobs.lock._is_owned() or audio_place.lock._is_owned())
+            result = fingerprint(path)
+            audio_place.discard(dict(j, audioAt=str(self.disk / "next.mp3")))
+            file.write_bytes(b"replacement")
+            return result
+
+        with patch.object(audio_place.audio_files, "fingerprint", side_effect=check) as verify:
+            with jobs.lock:
+                jobs.drop_audio(j)
+            verify.assert_not_called()
+            audio_place.step(jobs)
+            verify.assert_called_once_with(file)
+        self.assertEqual(file.read_bytes(), b"replacement")
+        self.assertEqual(len(audio_place.state["leftover"]), 2)
+
+    def test_changed_names_without_parent(self):
+        files = [Path(self.placed()["audioAt"]) for _ in range(2)]
+        for j in jobs.items.values():
+            jobs.drop_audio(j)
+        for file in files:
+            file.write_bytes(b"xyz")
+        audio_place.sweep()
+        view = audio_place.view()
+        self.assertEqual(view["problem"], audio_place.CHANGED)
+        self.assertEqual(view["changed"], [file.name for file in files])
 
     def test_file_follows_the_name_of_the_note(self):
         j = self.placed()
@@ -208,6 +269,8 @@ class Names(Base):
         (jobs.directory(j) / "source").unlink()
         jobs.update(j, audioAt=str(old))
         audio_place.load()
+        audio_place.step(jobs)
+        self.assertTrue(old.exists())
         audio_place.step(jobs)
         self.assertFalse(old.exists())
         self.assertEqual(Path(j["audioAt"]).parent.name, audio_place.NAME)

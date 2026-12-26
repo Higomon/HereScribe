@@ -16,6 +16,11 @@ HOUR_BYTES = 10**9
 MEMORY_SHARE = 0.5
 
 
+def stamp(seconds):
+    s = int(seconds)
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
 def longest():
     memory = system.ram()
     return min(MAX_SECONDS, int(memory * MEMORY_SHARE / HOUR_BYTES) * 3600)
@@ -24,9 +29,18 @@ def longest():
 ENCODE_TIMEOUT = 2 * 3600
 
 
+TOO_LONG = "録音が長すぎるため処理不可"
+
+
+class TooLong(ValueError):
+    pass
+
+
 def checked_duration(seconds):
     # MP3 encoder delay and frame padding can add a fraction of a second.
-    if not 0 < seconds <= longest() + 0.1:
+    if seconds > longest() + 0.1:
+        raise TooLong(TOO_LONG)
+    if not seconds > 0:
         raise ValueError("duration")
     return min(seconds, longest())
 
@@ -49,7 +63,7 @@ def audio_blocks(stream, length):
         yield block
 
 
-def mp3_command(incoming, audio):
+def mp3_command(incoming, audio, *, check_length=False):
     return [
         config.FFMPEG,
         "-nostdin",
@@ -67,7 +81,7 @@ def mp3_command(incoming, audio):
         "-1",
         "-vn",
         "-t",
-        str(longest()),
+        str(longest() + (1 if check_length else 0)),
         "-ac",
         "1",
         "-ar",
@@ -81,14 +95,32 @@ def mp3_command(incoming, audio):
     ]
 
 
-def fingerprint(path, stop=None):
+def identity(path):
+    """照合中の差し替えや書き換えにも気づくための印。"""
+    info = path.stat()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def copy_sound(source, target, length, expected=None, tell=None, stop=None):
+    """写しながら指紋を計算する。照合だけなら target は None。"""
     digest = hashlib.sha256()
+    for block in audio_blocks(source, length):
+        if stop and stop.is_set():
+            return None
+        if target is not None:
+            target.write(block)
+        digest.update(hashlib.sha256(block).digest())
+        if tell:
+            tell(len(block))
+    result = "sha256-4m-v1:" + digest.hexdigest()
+    if expected is not None and result != expected:
+        raise ValueError
+    return result
+
+
+def fingerprint(path, stop=None):
     with path.open("rb") as f:
-        for block in audio_blocks(f, path.stat().st_size):
-            if stop and stop.is_set():
-                return None
-            digest.update(hashlib.sha256(block).digest())
-    return "sha256-4m-v1:" + digest.hexdigest()
+        return copy_sound(f, None, path.stat().st_size, stop=stop)
 
 
 def prepare_playback(source, work):

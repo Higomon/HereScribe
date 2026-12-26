@@ -304,7 +304,7 @@ class Remote(unittest.TestCase):
         self.assertEqual(self.call("GET", "/dictionary", Cookie=away).status, 200)
         r = self.call("POST", "/keep", dict(audio=1, result=1), Cookie=away)
         self.assertEqual(r.status, 403)
-        for path in ("/auto", "/llm", "/icon", "/quit", "/recorded", "/place", "/mail"):  # Mac の前にいる人だけの設定
+        for path in ("/auto", "/llm", "/icon", "/quit", "/recorded", "/place", "/mail", "/backup"):  # Mac の前にいる人だけの設定
             self.assertEqual(self.call("GET", path, Cookie=away).status, 403)
             r = self.call("POST", path, dict(action="use", name="x:1"), Cookie=away)
             self.assertEqual(r.status, 403)

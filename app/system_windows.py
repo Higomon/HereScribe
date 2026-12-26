@@ -89,6 +89,11 @@ def prepare():
 # --- ファイル ---
 
 
+def publish(part, path):
+    """Windows の rename は、同名のファイルがあれば失敗する。"""
+    part.rename(path)
+
+
 def swap(new, old):
     """書き終えたファイルに置き換える。ほかが読んでいる一瞬は断られるので、待ってやり直す。"""
     until = time.monotonic() + 5
@@ -292,6 +297,7 @@ $owner = New-Object Windows.Forms.Form -Property @{TopMost = $true; ShowInTaskba
 $box = New-Object Windows.Forms.FolderBrowserDialog
 if ($box.ShowDialog($owner) -eq 'OK') { $box.SelectedPath }
 """
+PICK_ZIP = PICK.replace("FolderBrowserDialog", "OpenFileDialog -Property @{Filter = 'zip|*.zip'}").replace("SelectedPath", "FileName")
 
 
 def known_folder(name, usual):
@@ -320,8 +326,17 @@ def downloads():
 
 def pick_folder():
     """フォルダ選択の画面を出す。取り消したときは空。"""
+    return pick(PICK)
+
+
+def pick_zip():
+    """zip を選ぶ画面を出す。取り消したときは空。"""
+    return pick(PICK_ZIP)
+
+
+def pick(script):
     done = subprocess.run(
-        [*POWERSHELL, "-STA", "-Command", PICK], capture_output=True, encoding="utf-8", timeout=600, **APART
+        [*POWERSHELL, "-STA", "-Command", script], capture_output=True, encoding="utf-8", timeout=600, **APART
     )
     return "" if done.returncode else done.stdout.strip()
 

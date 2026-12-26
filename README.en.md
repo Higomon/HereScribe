@@ -51,8 +51,8 @@
 ## Get started
 
 <p>
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.4/HereScribe-0.1.4.dmg"><img src="docs/images/en-get-mac.png" width="408" alt="Download for Mac. M-series chip, 16 GB of memory or more (64 GB recommended)"></a> &nbsp;
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.4/HereScribe-Setup-0.1.4.exe"><img src="docs/images/en-get-windows.png" width="408" alt="Download for Windows (experimental). NVIDIA graphics card with 8 GB of its own memory or more"></a>
+<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.5/HereScribe-0.1.5.dmg"><img src="docs/images/en-get-mac.png" width="408" alt="Download for Mac. M-series chip, 16 GB of memory or more (64 GB recommended)"></a> &nbsp;
+<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.5/HereScribe-Setup-0.1.5.exe"><img src="docs/images/en-get-windows.png" width="408" alt="Download for Windows (experimental). NVIDIA graphics card with 8 GB of its own memory or more"></a>
 </p>
 
 Open the file and wait while everything is installed. If you see a warning, follow the [installation steps](docs/details.en.md#install-herescribe).

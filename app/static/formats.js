@@ -16,7 +16,7 @@ function editFormat(kind,language,done,middle){
   name.hidden=!own;name.value=now&&own?now.name:'';
   text.value=now?now.templates[language]:'';
   $('formatFrom').hidden=!!now;
-  base.replaceChildren(new Option(t('なし'),''),...formatList.filter(f=>!['split','workday','homeday'].includes(f.kind)).map(f=>new Option(formatLabel(f),f.kind)));
+  base.replaceChildren(new Option(t('なし'),''),...formatList.filter(f=>f.base).map(f=>new Option(formatLabel(f),f.kind)));
   base.disabled=false;
   // 自分で書き始めたら、上書きしないよう選べなくする。
   base.onchange=()=>{text.value=formatOf(base.value)?.templates[language]||''};

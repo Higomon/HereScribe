@@ -20,6 +20,29 @@ class Jobs(unittest.TestCase):
         self.job = s.items[data["id"]]
         self.folder = s.directory(self.job)
 
+    def test_note_response_sent_after_unlock(self):
+        server = support.server
+        self.job["state"] = "done"
+        (self.folder / "result").write_text("[0:00:00]\n本文\n")
+        handler = object.__new__(server.Handler)
+        handler.server = handler.connection = Mock()
+        handler.server.silent = {}
+        handler.command = "GET"
+        handler.path = f"/jobs/{self.job['id']}/note"
+        handler.headers = {"X-Voice": "1"}
+        handler.entrance = lambda: "local"
+        handler.signed_in = lambda: True
+        handler.requestline = ""
+        handler.request_version = "HTTP/1.1"
+        handler.wfile = Mock()
+        handler.wfile.write.side_effect = lambda data: self.assertFalse(s.lock._is_owned())
+        handler.handle_request()
+        self.assertIn("本文", handler.wfile.write.call_args.args[0].decode())
+        handler.command = "PUT"
+        handler.body = lambda limit: dict(version="0", changes={"0": "修正"})
+        handler.handle_request()
+        self.assertFalse(support.update.idle())
+
     def test_speaker_cap_is_kept(self):
         self.assertEqual(self.job["maxSpeakers"], 8)
         s.items.clear()
@@ -45,6 +68,10 @@ class Jobs(unittest.TestCase):
             stop.assert_not_called()
             s.poll_job((job, proc), self.now + 8 * 3600 + 1)
             stop.assert_called_once_with(proc)
+
+    def test_too_long_is_distinct_from_unreadable(self):
+        with patch.object(s.audio_files, "duration", side_effect=s.audio_files.TooLong):
+            self.assertEqual(s.upload(self.job, io.BytesIO(b"abc"), 3), 413)
 
     def test_abort_upload(self):
         self.assertEqual(400, s.upload(self.job, io.BytesIO(b"abc"), 30))
@@ -191,6 +218,80 @@ class Jobs(unittest.TestCase):
         s.active = (x, None)
         self.assertEqual(s.counts(), {"running": 1, "waiting": 1})
         self.assertEqual(s.info(y)["ahead"], 1)
+
+    def test_busy_finished_audio_waits_for_expiry(self):
+        self.finish_speech()
+        s.update(self.job, state="running", kind="voices", created=self.now - 60 * 86400)
+        self.assertEqual(s.set_keep(30, 0), dict(notes=0, audio=0))
+        s.expire(self.job, self.now)
+        self.assertTrue((self.folder / "source").exists())
+        s.update(self.job, state="done")
+        s.expire(self.job, self.now)
+        self.assertFalse((self.folder / "source").exists())
+
+    def test_cleanup_retries_without_stopping_done_job(self):
+        (self.folder / "result").write_text("本文")
+        (self.folder / "work").mkdir()
+        s.update(self.job, state="running", started=self.now - 1)
+        proc = Mock()
+        proc.poll.return_value = 0
+        s.active = (self.job, proc)
+        with patch.object(s, "clean_work", side_effect=PermissionError):
+            s.tick()
+        self.assertIsNone(s.active)
+        s.tick()
+        self.assertEqual(self.job["state"], "done")
+        self.assertFalse((self.folder / "work").exists())
+
+    def test_restart_after_relabel_before_metadata(self):
+        self.finish_speech()
+        s.update(self.job, state="running", kind="voices", started=self.now - 1)
+        fresh = [dict(start=0, end=1, speaker="話者1", original="前", **{"from": 0}),
+                 dict(start=1, end=2, speaker="話者2", original="後", **{"from": 0})]
+        (self.folder / "voices").write_text(json.dumps(fresh))
+        with patch.object(s, "update", side_effect=OSError), self.assertRaises(OSError):
+            s.complete(self.job)
+        once = s.note_store.read(self.folder)
+        s.items.clear()
+        s.init()
+        restarted = s.items[self.job["id"]]
+        self.assertEqual((restarted["state"], restarted["version"]), ("done", once["version"]))
+        self.assertEqual(s.note_store.read(self.folder), once)
+
+    def test_restart_during_sort_exchange(self):
+        self.finish_speech()
+        s.update(self.job, state="stopping", kind="minutes", report=dict(kind="split", model="m"))
+        prior = self.folder / "work/prior"
+        prior.mkdir(parents=True)
+        (prior / "private").write_text("元の文書")
+        (prior / "business.absent").touch()
+        (self.folder / "private").write_text("変更中")
+        (self.folder / "business").write_text("変更中")
+        s.items.clear()
+        s.init()
+        self.assertEqual((self.folder / "private").read_text(), "元の文書")
+        self.assertFalse((self.folder / "business").exists())
+
+    def test_sort_keeps_previous_set_until_commit(self):
+        import worker
+
+        self.finish_speech()
+        s.update(self.job, kind="minutes", report=dict(kind="split", model="m"), state="running", started=self.now - 1)
+        work = self.folder / "work"
+        work.mkdir()
+        old = {"business": "旧業務", "private": "旧私用", "split": "旧一覧"}
+        for name, text in old.items():
+            (self.folder / name).write_text(text)
+        with patch.multiple(worker, folder=self.folder, work=work), patch.object(s.reports, "sort_parts", return_value=["business"]):
+            worker.sort_talk({}, "ja")
+        self.assertEqual({k: (self.folder / k).read_text() for k in old}, old)
+        with patch.object(s, "update", side_effect=OSError), self.assertRaises(OSError):
+            s.complete(self.job)
+        self.assertEqual({k: (self.folder / k).read_text() for k in old}, old)
+        s.complete(self.job)
+        self.assertFalse((self.folder / "private").exists())
+        self.assertIn("result", (self.folder / "business").read_text())
+        self.assertEqual(set(self.job["records"]), {"business", "split"})
 
     def test_waiting_and_running_jobs_do_not_expire(self):
         for state in ("queued", "running"):

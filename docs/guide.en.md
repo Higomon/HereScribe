@@ -172,6 +172,16 @@ The MCP server has no tool that returns audio or text, but it cannot stop an age
 - Saved data is not encrypted by the app. FileVault on your Mac can protect it
 - The app is for one person on one Mac. It is not designed to be shared
 
+### Backing up and moving to another computer
+
+**Settings** → **Backup** exports all your notes to one zip file. Import it on another computer or after reinstalling.
+
+- **What's inside:** one folder per note, with the transcript and documents (.txt), the audio, and a record used to restore the note (`note.json`). The text and audio open without HereScribe. The file is not encrypted
+- **Importing:** brings back your corrections, speaker names, documents, dates and audio. Notes you already have are never overwritten, and audio is checked against the original before it is restored
+- **Not included:** notes still being processed, the glossary and your settings. Imported notes cannot use **Redo** or speaker splitting
+- **Auto-delete:** days are counted from the day you import
+- **A single note:** use **Save** in the note to get a `.herescribe` file, and **Import note** in the list to bring it back. Older `.voicenote` files still work
+
 ## Settings, troubleshooting and development
 
 See the [Japanese guide](guide.md).
