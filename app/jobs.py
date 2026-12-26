@@ -16,9 +16,12 @@ import unicodedata
 import audio_files
 import audio_place
 import config
+from gate import Gate
+from job_store import JobStore
 import note_archive
 import note_store
 import ollama
+from receiving import Receiving
 import redo
 import reports
 import retention
@@ -26,14 +29,7 @@ import system
 import titles
 from system import terminate
 
-STORE = config.DATA
 FREE_FLOOR = config.values["min_free_gb"] * 10**9
-KEEP = config.HOME / "keep.json"
-# 自動で消すまでの日数。0 は、利用者が消すまで残す。音声は受付から、文字起こしと文書は作成から数える。
-# 音声には、容量の上限（GB。0 はなし）も決められる。上限のうち percent まで使ったら、古い順に消す。
-keep = dict(audio=config.values["audio_days"], result=config.values["result_days"], limit=0, percent=80)
-TRIM = 20  # 容量を調べる間隔（秒）
-trimmed = 0.0
 FORMATS = set(
     "mp3 m4a wav aac flac ogg opus wma mp4 mov aiff aif caf webm mkv amr 3gp".split()
 )
@@ -41,26 +37,14 @@ VIDEO_FORMATS = {".mp4", ".mov", ".mkv", ".webm", ".3gp"}
 BUSY = ("queued", "running", "stopping", "restarting")
 KEY = re.compile("[a-f0-9]{32}")
 extraction_slots = threading.BoundedSemaphore(2)
-lock = threading.RLock()
-items = {}
-uploads = {}
-reserved_bytes = 0
+store = JobStore(config.DATA)
+lock, directory, update = store.lock, store.directory, store.update
+receiving = Receiving(lock)
+gate = Gate(lock)
+keeper = retention.Keeper(config.HOME / "keep.json", retention.Policy(config.values["audio_days"], config.values["result_days"]))
 cleanup = set()
-switching = False
 active = None
 shutdown = threading.Event()
-
-
-def directory(j):
-    return STORE / j["id"]
-
-
-def update(j, **changes):
-    folder = directory(j)
-    tmp = folder / "update.tmp"
-    tmp.write_text(json.dumps(dict(j, **changes)))
-    system.swap(tmp, folder / "meta.json")
-    j.update(changes)
 
 
 def clean_work(j):
@@ -214,14 +198,14 @@ def finish(j):
 
 def init():
     """前回の終わり方にかかわらず、保存済みの仕事を読み直す。"""
-    if config.values["data_dir"] and not STORE.parent.is_dir():
-        raise config.ConfigError(f"data_dir のフォルダがありません: {STORE.parent}")
-    config.check_private(STORE)
-    STORE.mkdir(mode=system.PRIVATE, parents=True, exist_ok=True)
-    STORE.chmod(0o700)
-    load_keep()
+    if config.values["data_dir"] and not store.root.parent.is_dir():
+        raise config.ConfigError(f"data_dir のフォルダがありません: {store.root.parent}")
+    config.check_private(store.root)
+    store.root.mkdir(mode=system.PRIVATE, parents=True, exist_ok=True)
+    store.root.chmod(0o700)
+    keeper.load()
     audio_place.load()
-    for folder in STORE.iterdir():
+    for folder in store.root.iterdir():
         if not KEY.fullmatch(folder.name) or folder.is_symlink():
             continue
         try:
@@ -234,7 +218,7 @@ def init():
         except (OSError, ValueError, KeyError, TypeError):
             print("読めない記録をとばしました:", folder, file=sys.stderr)
             continue
-        items[j["id"]] = j
+        store.add(j)
         (folder / "sound.part").unlink(missing_ok=True)
         if j.get("imported") and j.get("audioDeleted"):
             # 受信の確定前に止まった分。以前の版が残した音声も含む。
@@ -258,7 +242,7 @@ def init():
 
 def exclude_from_backup():
     """保存期限を過ぎた録音が、バックアップの側に残らないようにする。数秒かかることがある。"""
-    system.exclude_from_backup(STORE)
+    system.exclude_from_backup(store.root)
 
 
 def failure(j, code):
@@ -302,13 +286,13 @@ def poll_job(slot, now):
 
 
 def has_audio(j):
-    return not j.get("audioDeleted") and not retention.passed(retention.audio_end(j, keep), time.time()) and not audio_place.lost(j)
+    return not j.get("audioDeleted") and not retention.passed(keeper.policy.audio_end(j), time.time()) and not audio_place.lost(j)
 
 
 def audio_sizes(notes=None):
     """文字起こしが済んだノートの音声と、その大きさ。古い順。外れたディスクの分は数えない。"""
     rows = []
-    for j in sorted(items.values() if notes is None else notes, key=lambda j: j["created"]):
+    for j in sorted(store.all() if notes is None else notes, key=lambda j: j["created"]):
         if j.get("audioDeleted"):
             continue
         with contextlib.suppress(OSError):
@@ -325,73 +309,53 @@ def drop_audio(j):
 
 
 def trim(now):
-    global trimmed
-    if keep["limit"] and now - trimmed > TRIM:
-        trimmed = now
-        for j in retention.excess(audio_sizes(), keep, busy):
+    if keeper.time_to_trim(now):
+        for j in keeper.policy.excess(audio_sizes(), busy):
             drop_audio(j)
 
 
 def set_keep(audio, result, trial=False, limit=None, percent=None):
     """自動削除の決まりを変える。戻り値は、変えるとすぐに消えるノートと音声の数。trial なら数えるだけ。"""
-    global trimmed
-    low, high = config.RANGES["audio_days"]
-    if any(type(d) is not int or not low <= d <= high for d in (audio, result)):
-        raise ValueError
-    limit = keep["limit"] if limit is None else limit
-    percent = keep["percent"] if percent is None else percent
-    if type(limit) is not int or not 0 <= limit <= 10**6 or type(percent) is not int or not 10 <= percent <= 100:
-        raise ValueError
-    policy = dict(audio=audio, result=result, limit=limit, percent=percent)
-    now = time.time()
     with lock:
-        gone = retention.preview(items.values(), audio_sizes, policy, now, busy)
+        now = keeper.policy
+        policy = retention.Policy(audio, result, now.limit if limit is None else limit, now.percent if percent is None else percent)
+        gone = policy.preview(store.all(), audio_sizes, time.time(), busy)
         if not trial:
-            tmp = KEEP.with_suffix(".tmp")
-            tmp.write_text(json.dumps(policy))
-            system.swap(tmp, KEEP)
-            keep.update(policy)
-            trimmed = 0.0  # すぐに調べる
+            keeper.save(policy)
     return gone
-
-
-def load_keep():
-    with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
-        data = json.loads(KEEP.read_text())
-        set_keep(data["audio"], data["result"], limit=data.get("limit", 0), percent=data.get("percent", 80))
 
 
 def used():
     """録音と文書が使っている大きさ。"""
     total = 0
-    for folder, _, files in os.walk(STORE):
+    for folder, _, files in os.walk(store.root):
         for name in files:
             with contextlib.suppress(OSError):
                 total += os.lstat(os.path.join(folder, name)).st_size
-    return total + audio_place.used(list(items.values()))
+    return total + audio_place.used(store.all())
 
 
 def expire(j, now):
     if busy(j):
         return
-    if retention.audio_due(j, keep, now):
+    if keeper.policy.audio_due(j, now):
         drop_audio(j)
     abandoned = j["state"] == "ready" and now - j["created"] > 600
-    if abandoned or retention.passed(retention.note_end(j, keep), now):
+    if abandoned or retention.passed(keeper.policy.note_end(j), now):
         update(j, state="deleting")
 
 
 def remove(j):
-    if j["id"] in uploads:
-        uploads[j["id"]].set()
-    elif not (active and active[0] is j):
+    if receiving.cancel(j["id"]):
+        return  # 受け取りが止まったら、次の見回りで消す
+    if not (active and active[0] is j):
         with contextlib.suppress(OSError):
             audio_place.discard(j)
             j.pop("audioAt", None)
             if directory(j).exists():
                 shutil.rmtree(directory(j))
-            if STORE.is_dir() and not directory(j).exists():
-                del items[j["id"]]
+            if store.root.is_dir() and not directory(j).exists():
+                store.forget(j)
 
 
 def tick():
@@ -399,19 +363,19 @@ def tick():
     now = time.time()
     with lock:
         for key in list(cleanup):
-            if key in items:
-                tidy(items[key])
+            if key in store.items:
+                tidy(store.items[key])
             else:
                 cleanup.discard(key)
-        for j in list(items.values()):
+        for j in store.all():
             expire(j, now)
             if j["state"] == "deleting":
                 remove(j)
         trim(now)
         active = poll_job(active, now)
-        if active or shutdown.is_set() or not STORE.is_dir():
+        if active or shutdown.is_set() or not store.root.is_dir():
             return
-        queue = [j for j in items.values() if j["state"] == "queued"]
+        queue = [j for j in store.all() if j["state"] == "queued"]
         if queue:
             active = start_job(min(queue, key=lambda j: j["order"]), now)
 
@@ -471,7 +435,7 @@ def stop_all():
 def counts():
     return dict(
         running=int(active is not None),
-        waiting=sum(j["state"] == "queued" for j in items.values()),
+        waiting=sum(j["state"] == "queued" for j in store.all()),
     )
 
 
@@ -504,12 +468,12 @@ def info(j):
     ):
         if j.get(k):
             view[k] = j[k]
-    view["expires"] = retention.note_end(j, keep)
+    view["expires"] = keeper.policy.note_end(j)
     view["hasAudio"] = has_audio(j)
     if not j.get("audioDeleted") and audio_place.lost(j):
         view["audioLost"] = audio_place.lost(j)  # 移した音声が見当たらない
-    if view["hasAudio"] and keep["audio"]:
-        view["audioExpires"] = retention.audio_end(j, keep)
+    if view["hasAudio"] and keeper.policy.audio:
+        view["audioExpires"] = keeper.policy.audio_end(j)
     view["language"] = language(j)
     view["hasText"] = has_text(j)
     if j["state"] == "done" and (folder / "redo").is_file():
@@ -534,7 +498,7 @@ def info(j):
     if j["state"] == "queued":
         view["ahead"] = sum(
             k["state"] == "running" or (k["state"] == "queued" and k["order"] < j["order"])
-            for k in items.values()
+            for k in store.all()
         )
     return view
 
@@ -542,7 +506,7 @@ def info(j):
 def same_recording(path, size):
     """中身が同じ録音のノート。なければ None。大きさが合うものがあるときだけ、中身を読む。"""
     with lock:
-        rows = [j for j in items.values() if j["state"] != "deleting" and not j.get("videoError")]
+        rows = [j for j in store.living() if not j.get("videoError")]
         rows = [
             j
             for j in rows
@@ -560,7 +524,7 @@ def language(j):
 
 def operate(j, op, options=None):
     """画面からの操作。戻り値は HTTP の状態コード。"""
-    if switching:
+    if gate.closed or not store.holds(j):
         return 409
     state = j["state"]
     if op == "delete":
@@ -625,25 +589,13 @@ def is_video(name):
 def available():
     """新しく受け取れる大きさ。受信中の分は先に差し引く。"""
     with lock:
-        reserved = sum(j["size"] for j in items.values() if j["state"] in ("ready", "uploading"))
-        free = shutil.disk_usage(STORE).free if STORE.is_dir() else 0
-        return max(0, free - reserved - reserved_bytes - FREE_FLOOR)
+        reserved = sum(j["size"] for j in store.all() if j["state"] in ("ready", "uploading"))
+        free = shutil.disk_usage(store.root).free if store.root.is_dir() else 0
+        return max(0, free - reserved - receiving.reserved - FREE_FLOOR)
 
 
-@contextlib.contextmanager
 def reserve(size):
-    """一覧からは分からないバックアップと追加の受信の分を確保する。"""
-    global reserved_bytes
-    with lock:
-        enough = 0 < size <= available()
-        if enough:
-            reserved_bytes += size
-    try:
-        yield enough
-    finally:
-        if enough:
-            with lock:
-                reserved_bytes -= size
+    return receiving.reserve(size, available)
 
 
 def glossary(rows):
@@ -681,7 +633,7 @@ def validate_name(name):
 
 
 def busy(j):
-    return j["state"] in (*BUSY, "uploading", "deleting") or j.get("id") in uploads
+    return j["state"] in (*BUSY, "uploading", "deleting") or receiving.has(j.get("id"))
 
 
 def rename(j, title):
@@ -723,12 +675,12 @@ def attach(j, stream, length):
         return 400
     with reserve(length) as enough:
         with lock:
-            if (switching or not j.get("imported") or not j.get("audioDeleted")
-                    or j["state"] != "done" or j["id"] in uploads):
+            if (gate.closed or not j.get("imported") or not j.get("audioDeleted")
+                    or j["state"] != "done" or receiving.has(j["id"])):
                 return 409
             if not enough:
                 return 507
-            uploads[j["id"]] = threading.Event()
+            receiving.begin(j["id"])
         folder = directory(j)
         try:
             changes = keep_sound(j, folder, stream, length)
@@ -742,8 +694,7 @@ def attach(j, stream, length):
                         audio_place.at_home(changes, folder).unlink(missing_ok=True)
             return 200
         finally:
-            with lock:
-                uploads.pop(j["id"], None)
+            receiving.end(j["id"])
 
 
 def import_note(data, facts=None, sound=None, audio_size=0):
@@ -782,7 +733,7 @@ def import_note(data, facts=None, sound=None, audio_size=0):
             with lock:
                 exported = {k: r["finished"] for k, r in records.items()}
                 update(job, version=version, records=records, exported=exported)
-                items[job["id"]] = job
+                store.add(job)
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -804,7 +755,7 @@ def register(name, size, terms=None, *, max_speakers=8, corrector=None, language
     if type(size) is not int or size <= 0:
         raise ValueError
     raw = glossary(terms if terms is not None else [])
-    if switching:
+    if gate.closed:
         return 409, {}
     if size > available():
         return 507, {}
@@ -831,7 +782,7 @@ def register(name, size, terms=None, *, max_speakers=8, corrector=None, language
     except OSError:
         shutil.rmtree(directory(j), ignore_errors=True)
         raise
-    items[j["id"]] = j
+    store.add(j)
     return 201, {"id": j["id"]}
 
 
@@ -880,7 +831,7 @@ def extract_video(j, stop):
         pass
     finally:
         with lock:
-            uploads.pop(j["id"], None)
+            receiving.end(j["id"])
             try:
                 incoming.unlink(missing_ok=True)
                 audio.unlink(missing_ok=True)
@@ -901,10 +852,10 @@ def extract_video(j, stop):
 
 def upload(j, stream, length):
     with lock:
-        if switching or j["state"] != "ready" or not 0 < length <= j["size"]:
+        if gate.closed or not store.holds(j) or j["state"] != "ready" or not 0 < length <= j["size"]:
             return 409
         update(j, state="uploading")
-        stop = uploads[j["id"]] = threading.Event()
+        stop = receiving.begin(j["id"])
     video = is_video(j["name"])
     target = directory(j) / ("incoming" if video else "source")
     extracting = False
@@ -938,6 +889,6 @@ def upload(j, stream, length):
     finally:
         if not extracting:
             with lock:
-                uploads.pop(j["id"], None)
+                receiving.end(j["id"])
                 if j["state"] == "uploading":
                     update(j, state="deleting")

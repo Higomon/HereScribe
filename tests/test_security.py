@@ -91,7 +91,7 @@ class Entrance(unittest.TestCase):
 
     def test_audio_needs_only_the_cookie(self):
         _, data = jobs.register("a.mp3", 3)
-        job = jobs.items[data["id"]]
+        job = jobs.store.items[data["id"]]
         (jobs.directory(job) / "source").write_bytes(b"abc")
         jobs.update(job, state="done", finished=job["created"])
         url = f"/jobs/{job['id']}/audio"
@@ -137,7 +137,7 @@ class Entrance(unittest.TestCase):
             self.assertEqual(self.call("POST", "/jobs", body, **ok).status, 400)
         self.assertEqual(self.call("GET", "/../config.py", **ok).status, 404)
         self.assertEqual(self.call("GET", "/jobs/" + "a" * 32 + "/meta.json", **ok).status, 404)
-        self.assertFalse(jobs.items)
+        self.assertFalse(jobs.store.items)
 
     def test_idle_connections_cannot_use_up_the_server(self):
         held = []

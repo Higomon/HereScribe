@@ -34,16 +34,16 @@ import backup
 import config
 import dictionary
 import formats
-import dropped
 import jobs
 import llm
 import login_start
 import mail
 import make_launcher
 import note_archive
-import note_store
+import note_service
 import ollama
 import remote
+import remote_devices
 import reports
 import setup_ollama
 import system
@@ -149,6 +149,9 @@ class Server(ThreadingHTTPServer):
             self.seats.release()
 
 
+NOTE_OPS = ("note", "name", "doubts", "redo", "backup")
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 10  # 用件を言い終えるまで。受け付けた後は WORK まで待つ
     WORK = 90
@@ -180,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Content-Security-Policy", CSP)
         if cookie:
-            kind = f"; Max-Age={remote.DEVICE_SECONDS}" if self.away() else ""
+            kind = f"; Max-Age={remote_devices.DEVICE_SECONDS}" if self.away() else ""
             self.send_header(
                 "Set-Cookie",
                 f"{self.cookie_name()}={cookie}; Path=/; HttpOnly; SameSite=Strict{kind}",
@@ -288,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET":
                 response = self.route()
             else:
-                with update.writing(self.command == "PUT" and self.path.endswith("/note")) as accepted:
+                with jobs.gate.writing(self.command == "PUT" and self.path.endswith("/note")) as accepted:
                     response = self.route() if accepted else self.reply(409, {})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             return
@@ -312,7 +315,7 @@ class Handler(BaseHTTPRequestHandler):
     def signed_in(self):
         value = self.token()
         if self.away():
-            return remote.known(value, self.device())
+            return remote.registry.known(value, self.device())
         return secrets.compare_digest(value.encode(), session.encode())
 
     def route(self):
@@ -346,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.away():
                 if self.signed_in():  # アイコンは、開くたびに使い終えた鍵を送ってくる
                     return self.reply(200, {})
-                cookie = remote.inherit(given, self.device())
+                cookie = remote.registry.inherit(given, self.device())
             else:
                 cookie = secrets.compare_digest(given.encode(), entry.encode()) and session
             return self.reply(200, {}, cookie=cookie) if cookie else self.reply(401, {})
@@ -356,9 +359,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401, {})
         if url == "/allow" and method == "POST":
             data = self.body(256)
-            return self.reply(200 if remote.decide(data.get("id"), data.get("allow") is True, self.sender if self.away() else "") else 404, {})
+            return self.reply(200 if remote.pairing.decide(data.get("id"), data.get("allow") is True, self.sender if self.away() else "") else 404, {})
         if url == "/home" and method == "POST" and self.away():
-            key = remote.home_key(self.token(), self.device(), self.sender)
+            key = remote.registry.home_key(self.token(), self.device(), self.sender)
             return self.reply(200, dict(key=key)) if key else self.reply(401, {})
         if url == "/jobs" and method == "GET":
             return self.reply(200, self.listing())
@@ -372,7 +375,7 @@ class Handler(BaseHTTPRequestHandler):
                     max_speakers=data.get("maxSpeakers", 8),
                     corrector=data.get("corrector"),
                     language=data.get("language", "ja"),
-                    title=auto.state["titles"],
+                    title=auto.automation.settings["titles"],
                 )
             return self.reply(status, answer)
         if url == "/jobs/import" and method == "POST":
@@ -392,7 +395,7 @@ class Handler(BaseHTTPRequestHandler):
         if url == "/recorded":
             if self.away():
                 return self.reply(403, {})
-            return self.reply(200, auto.listed()) if method == "GET" else self.reply(405, {})
+            return self.reply(200, auto.automation.recorders.listed()) if method == "GET" else self.reply(405, {})
         if url == "/quit":
             if self.away() or method != "POST":
                 return self.reply(403, {})
@@ -436,10 +439,10 @@ class Handler(BaseHTTPRequestHandler):
         ticket, number = data.get("ticket"), data.get("number")
         if ticket is None:
             # 送り元の IP アドレスは、同じ機械のほかのアカウントなら偽れる。その人がいる機械では、番号を省かない。
-            cookie = remote.adopt(address) if system.alone() else None
+            cookie = remote.registry.adopt(address) if system.alone() else None
             if cookie:
                 return self.reply(200, dict(added=True), cookie=cookie)
-            if remote.tired(address):
+            if remote.pairing.tired(address):
                 return self.reply(423, {})
             made = remote.request(address)
             if not made:
@@ -447,10 +450,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, dict(ticket=made["ticket"], qr=picture(made["link"])))
         if not isinstance(ticket, str) or not isinstance(number, (str, type(None))):
             return self.reply(400, {})
-        cookie = remote.enter(ticket, address, number) if number else None
-        if number and not cookie and remote.tired(address):
+        cookie = remote.pairing.enter(ticket, address, number) if number else None
+        if number and not cookie and remote.pairing.tired(address):
             return self.reply(423, {})
-        wait, cookie = (False, cookie) if cookie else remote.collect(ticket, address)
+        wait, cookie = (False, cookie) if cookie else remote.pairing.collect(ticket, address)
         if cookie:
             return self.reply(200, dict(added=True), cookie=cookie)
         return self.reply(200, dict(wait=True)) if wait else self.reply(410, {})  # 番号が違っても、待つのは同じ
@@ -467,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "off":
             remote.forget()
         elif action == "remove":
-            return self.reply(200 if remote.remove(data.get("id")) else 404, {})
+            return self.reply(200 if remote.registry.remove(data.get("id")) else 404, {})
         elif action == "page":
             return self.reply(200 if remote.open_page() else 409, {})
         elif action == "qr":
@@ -509,46 +512,46 @@ class Handler(BaseHTTPRequestHandler):
 
     def auto_settings(self, method):
         if method == "GET":
-            return self.reply(200, auto.view())
+            return self.reply(200, auto.automation.view())
         if method != "POST":
             return self.reply(405, {})
         data = self.body(65536)
         action, done = data.get("action"), True
         if action == "choose":
-            done = auto.choose_folder(auto.set_folder)
+            done = auto.choose_folder(auto.automation.exporter.set_folder)
         elif action == "inbox":
-            done = auto.choose_folder(auto.set_inbox)
+            done = auto.choose_folder(auto.automation.inbox.set)
         elif action == "airdrop":
-            auto.set_airdrop(data.get("on"))
+            auto.automation.inbox.set_airdrop(data.get("on"))
         elif action == "twice":
-            done = auto.answer(data.get("id"), data.get("on") is True)
+            done = auto.automation.inbox.answer(data.get("id"), data.get("on") is True)
         elif action == "clearInbox":
-            auto.set_inbox("")
+            auto.automation.inbox.set("")
         elif action == "clear":
-            auto.set_folder("")
+            auto.automation.exporter.set_folder("")
         elif action == "add":
-            done = auto.add(data.get("id"), data.get("old") is True)
+            done = auto.automation.recorders.add(data.get("id"), data.get("old") is True)
         elif action == "remove":
-            done = auto.remove(data.get("id"))
+            done = auto.automation.recorders.remove(data.get("id"))
         elif action == "fetch":
             mark = data.get("id")
             if mark is not None and not isinstance(mark, str):
                 return self.reply(400, {})
-            done = auto.fetch(mark)
+            done = auto.automation.recorders.fetch(mark)
         elif action == "documents":
-            auto.set_documents(data.get("documents"))
+            auto.automation.documents.set(data.get("documents"))
         elif action == "inboxPath":
-            auto.set_inbox(auto.place(data.get("path")))
+            auto.automation.inbox.set(auto.place(data.get("path")))
         elif action == "folderPath":
-            auto.set_folder(auto.place(data.get("path")))
+            auto.automation.exporter.set_folder(auto.place(data.get("path")))
         elif action == "clock":
-            auto.set_clock(data.get("on"))
+            auto.automation.switch("clock", data.get("on"))
         elif action == "erase":
-            auto.set_erase(data.get("on"))
+            auto.automation.switch("erase", data.get("on"))
         elif action == "titles":
-            auto.set_titles(data.get("on"))
+            auto.automation.switch("titles", data.get("on"))
         elif action == "language":
-            auto.set_language(data.get("language"))
+            auto.automation.set_language(data.get("language"))
         else:
             return self.reply(400, {})
         return self.reply(200 if done else 409, {})
@@ -568,7 +571,7 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "delete":
             if not isinstance(kind, str) or not formats.delete(kind):
                 return self.reply(404, {})
-            auto.drop_document(kind)
+            auto.automation.documents.drop(kind)
         elif action == "adopt":
             formats.adopt(data.get("custom"), data.get("edits"))
         else:
@@ -580,7 +583,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET":
             with jobs.lock:
                 audio = sum(size for _, size in jobs.audio_sizes())
-            return self.reply(200, dict(jobs.keep, bytes=jobs.used(), audioBytes=audio, free=audio_place.free(jobs.STORE)))
+            return self.reply(200, dict(jobs.keeper.policy.view(), bytes=jobs.used(), audioBytes=audio, free=audio_place.free(jobs.store.root)))
         if self.away():
             return self.reply(403, {})
         if method != "POST":
@@ -694,7 +697,7 @@ class Handler(BaseHTTPRequestHandler):
     def listing(self):
         models = local_models()
         with jobs.lock:
-            rows = [jobs.info(j) for j in jobs.items.values()]
+            rows = [jobs.info(j) for j in jobs.store.all()]
             return dict(
                 items=sorted(rows, key=lambda j: -j["created"]),
                 usage=dict(
@@ -703,8 +706,8 @@ class Handler(BaseHTTPRequestHandler):
                     longest=audio_files.longest(),
                 ),
                 settings=dict(
-                    audioDays=jobs.keep["audio"],
-                    resultDays=jobs.keep["result"],
+                    audioDays=jobs.keeper.policy.audio,
+                    resultDays=jobs.keeper.policy.result,
                     dictionary=dictionary.view()["version"],
                     models=[m["name"] for m in models],
                     defaultModel=ollama.default(models),
@@ -713,106 +716,81 @@ class Handler(BaseHTTPRequestHandler):
                 download=None if self.away() else llm.progress(),
                 version=update.VERSION,
                 update=None if self.away() else update.line(),
-                twice=[] if self.away() else [dict(id=k, note=n) for k, n in list(auto.twice.items())],
-                asking=remote.waiting(self.sender if self.away() else ""),
+                twice=[] if self.away() else [dict(id=k, note=n) for k, n in auto.automation.inbox.duplicates()],
+                asking=remote.pairing.waiting(self.sender if self.away() else ""),
             )
 
     def job(self, method, key, op):
-        with jobs.lock:
-            j = jobs.items.get(key)
-        if not j or j["state"] == "deleting":
+        j = jobs.store.get(key)
+        if not j:
             return self.reply(404, {})
-        if method == "PUT" and not op:
-            return self.reply(
-                jobs.upload(j, self.rfile, int(self.headers.get("Content-Length", "-1"))), {}
-            )
+        try:
+            return self.note(method, j, op) if op in NOTE_OPS or reports.is_report(op) and method == "GET" else self.work(method, j, op)
+        except note_service.Gone:
+            return self.reply(404, {})
+        except note_service.Stale:
+            return self.reply(409, {})
+
+    def work(self, method, j, op):
+        """受信と処理。"""
+        if method == "PUT" and op in (None, "", "sound"):
+            receive = jobs.attach if op else jobs.upload
+            return self.reply(receive(j, self.rfile, int(self.headers.get("Content-Length", "-1"))), {})
         if method == "DELETE" and not op:
-            with jobs.lock:
-                return self.reply(jobs.operate(j, "delete"), {})
-        if method == "POST" and op in ("minutes", "stop", "restart"):
+            op, options = "delete", None
+        elif method == "POST" and op in ("minutes", "stop", "restart"):
             options = reports.settings(self.body(32768)) if op == "minutes" else None
-            with jobs.lock:
-                return self.reply(jobs.operate(j, op, options), {})
-        if method == "POST" and op == "name":
-            title = self.body(4096).get("name")
-            with jobs.lock:
-                jobs.rename(j, title)
-                return self.reply(200, dict(name=j["name"]))
-        if method == "POST" and op == "voices":
-            count = self.body(256).get("count")
-            if type(count) is not int or not 1 <= count <= 8:
+        elif method == "POST" and op == "voices":
+            options = self.body(256).get("count")
+            if type(options) is not int or not 1 <= options <= 8:
                 return self.reply(400, {})
-            with jobs.lock:
-                return self.reply(jobs.operate(j, op, count), {})
-        if method == "POST" and op == "redo":
-            # 最初に使った AI でやり直す。もう無ければ標準のもの。校正なしを選んであれば、そのまま。
-            ask, names, model = self.body(65536), [m["name"] for m in local_models()], j.get("corrector")
-            if model and model not in names:
-                model = ollama.default(local_models())
-            rows = ask.get("terms")  # 画面で選んだ辞書。無ければ、保存してあるもの
-            options = dict(ask=ask, model=model, terms=jobs.glossary(dictionary.rows() if rows is None else rows))
-            with jobs.lock:
-                return self.reply(jobs.operate(j, op, options), {})
-        if op == "redo" and method == "DELETE":
-            with jobs.lock:
-                (jobs.directory(j) / "redo").unlink(missing_ok=True)
-            return self.reply(200, {})
-        if op == "doubts" and method == "POST":
-            known = self.body(1000).get("id")
-            with jobs.lock:
-                file = jobs.directory(j) / op
-                file.write_text(json.dumps([r for r in self.doubts(j) if r["id"] != known], ensure_ascii=False))
-            return self.reply(200, {})
-        if op == "sound" and method == "PUT":
-            return self.reply(jobs.attach(j, self.rfile, int(self.headers.get("Content-Length", "-1"))), {})
-        if op == "note" and method == "PUT":
-            payload = self.body(4_000_000)
-            with jobs.lock:
-                if not jobs.info(j)["hasText"]:
-                    return self.reply(404, {})
-                version = note_store.update(jobs.directory(j), payload)
-                if version is None:
-                    return self.reply(409, {})
-                jobs.update(j, version=version)
-                done = dict(version=version)
-                if "split" in payload or "join" in payload:
-                    done["parts"] = note_store.read(jobs.directory(j))["parts"]
-                    done["doubts"] = dropped.located(self.doubts(j), done["parts"])
-            return self.reply(200, done)
-        if method != "GET":
-            return self.reply(405, {})
-        if op == "audio":
+        elif method == "POST" and op == "redo":
+            options = self.redo_options(j, self.body(65536))
+        elif method == "GET" and op == "audio":
             if not j.get("finished") or not jobs.has_audio(j):
                 return self.reply(404, {})
             return self.audio(j)
+        else:
+            return self.reply(404 if method == "GET" else 405, {})
         with jobs.lock:
-            view, folder = jobs.info(j), jobs.directory(j)
-            if op == "note" and view["hasText"]:
-                note = note_store.read(folder)
-                note.update(
-                    doubts=dropped.located(self.doubts(j), note["parts"]),
-                    templates=formats.templates(jobs.language(j)),
-                    templateNames=reports.NAMES,
-                )
-                return self.reply(200, note)
-            if op == "redo" and view.get("redo"):
-                return self.reply(200, dict(rows=json.loads((folder / op).read_text()), terms=j.get("redoTerms", 0)))
+            return self.reply(jobs.operate(j, op, options), {})
+
+    @staticmethod
+    def redo_options(j, ask):
+        """最初に使った AI でやり直す。もう無ければ標準のもの。校正なしを選んであれば、そのまま。"""
+        models, model = local_models(), j.get("corrector")
+        if model and model not in [m["name"] for m in models]:
+            model = ollama.default(models)
+        rows = ask.get("terms")  # 画面で選んだ辞書。無ければ、保存してあるもの
+        return dict(ask=ask, model=model, terms=jobs.glossary(dictionary.rows() if rows is None else rows))
+
+    def note(self, method, j, op):
+        """できあがったノートを読む、直す。"""
+        note = note_service.Note(j)
+        if method == "GET":
+            if op == "note":
+                return self.reply(200, note.read())
+            if op == "redo":
+                return self.reply(200, note.redo())
             if op == "backup":
-                return self.backup(j, view, folder)
-            if reports.is_report(op) and (folder / op).is_file():
-                return self.reply(200, (folder / op).read_bytes(), "text/plain; charset=utf-8")
-        return self.reply(404, {})
+                return self.archive(note)
+            if reports.is_report(op):
+                return self.reply(200, note.report(op), "text/plain; charset=utf-8")
+            return self.reply(404, {})
+        if method == "PUT" and op == "note":
+            return self.reply(200, note.edit(self.body(4_000_000)))
+        if method == "POST" and op == "name":
+            return self.reply(200, dict(name=note.rename(self.body(4096).get("name"))))
+        if method == "POST" and op == "doubts":
+            note.dismiss_doubt(self.body(1000).get("id"))
+            return self.reply(200, {})
+        if method == "DELETE" and op == "redo":
+            note.discard_redo()
+            return self.reply(200, {})
+        return self.work(method, j, op)
 
-    def doubts(self, j):
-        file = jobs.directory(j) / "doubts"
-        return json.loads(file.read_text()) if file.is_file() else []
-
-    def backup(self, j, view, folder):
-        if not view["hasText"] or j["state"] not in ("done", "failed", "stopped"):
-            return self.reply(409, {})
-        if self.headers.get("X-Note-Version") != j.get("version", "0"):
-            return self.reply(409, {})
-        data = note_archive.pack(folder, view)
+    def archive(self, note):
+        data = note.archive(self.headers.get("X-Note-Version"))
         if len(data) > note_archive.LIMIT:
             return self.reply(413, {})
         try:
@@ -843,19 +821,17 @@ class AwayHandler(Handler):
 
     def entrance(self):
         host = self.headers.get("Host")
-        with remote.lock:
-            known = host in remote.state["hosts"] and self.sender not in remote.state["own"]
-        return f"http://{host}" if known and remote.mine(self.sender) else None
+        return f"http://{host}" if remote.inspect(host, self.sender) == "owner" else None
 
     def away(self):
         return True
 
     def route(self):
-        with remote.lock:
-            known, here = self.headers.get("Host") in remote.state["hosts"], self.sender in remote.state["own"]
-        if known and self.command == "GET" and self.path == "/" and (here or not remote.mine(self.sender)):
-            english = not self.headers.get("Accept-Language", "ja").startswith("ja")
-            return self.reply(403, (HERE if here else STRANGER)[english], "text/html; charset=utf-8")
+        if self.command == "GET" and self.path == "/":
+            who = remote.inspect(self.headers.get("Host"), self.sender)
+            if who in ("here", "stranger"):
+                english = not self.headers.get("Accept-Language", "ja").startswith("ja")
+                return self.reply(403, (HERE if who == "here" else STRANGER)[english], "text/html; charset=utf-8")
         return super().route()
 
 
@@ -938,7 +914,7 @@ def main():
         signal.signal(sig, stop)
     threading.Thread(target=jobs.scheduler, daemon=True).start()
     threading.Thread(target=jobs.exclude_from_backup, daemon=True).start()
-    auto.run()
+    auto.automation.run()
     audio_place.run(jobs)
     mail.run()
     threading.Thread(target=setup_ollama.wake, daemon=True).start()

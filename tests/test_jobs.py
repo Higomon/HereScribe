@@ -17,7 +17,7 @@ class Jobs(unittest.TestCase):
         self.now = time.time()
         code, data = s.register("録音.wav", 10**9)
         self.assertEqual(code, 201)
-        self.job = s.items[data["id"]]
+        self.job = s.store.items[data["id"]]
         self.folder = s.directory(self.job)
 
     def test_note_response_sent_after_unlock(self):
@@ -45,11 +45,11 @@ class Jobs(unittest.TestCase):
 
     def test_speaker_cap_is_kept(self):
         self.assertEqual(self.job["maxSpeakers"], 8)
-        s.items.clear()
+        s.store.items.clear()
         for cap in (1, 4, 8):
             status, data = s.register("a.wav", 1, max_speakers=cap)
             self.assertEqual(status, 201)
-            self.assertEqual(s.items[data["id"]]["maxSpeakers"], cap)
+            self.assertEqual(s.store.items[data["id"]]["maxSpeakers"], cap)
 
     def test_full_day_media_and_job_budget(self):
         support.start(self, s.audio_files, longest=lambda: 86400)
@@ -104,7 +104,7 @@ class Jobs(unittest.TestCase):
     def tick_at(self, when):
         with patch.object(time, "time", return_value=when):
             s.tick()
-            if self.job["id"] in s.items:
+            if self.job["id"] in s.store.items:
                 return s.info(self.job)
 
     def test_audio_and_transcript_expire_separately(self):
@@ -198,21 +198,21 @@ class Jobs(unittest.TestCase):
                 s.glossary(bad)
 
     def test_space_and_size_limits(self):
-        s.items.clear()
+        s.store.items.clear()
         gb = 10**9
         s.shutil.disk_usage.return_value.free = s.FREE_FLOOR + 100 * gb
         for name in ("a.mp4", "a.wav"):  # 決まった上限はなく、空き容量だけで決まる
             self.assertEqual(s.register(name, 100 * gb + 1)[0], 507)
         self.assertEqual(s.register("a.mp4", 100 * gb)[0], 201)
         self.assertEqual(s.register("a.wav", 1)[0], 507)  # 受信中の分も差し引く
-        job = next(iter(s.items.values()))
+        job = next(iter(s.store.items.values()))
         self.assertEqual(s.upload(job, io.BytesIO(b""), 100 * gb + 1), 409)
 
     def test_queue_order_and_counts(self):
-        s.items.clear()
+        s.store.items.clear()
         for name in ("a.wav", "b.wav"):
             self.assertEqual(s.register(name, 300)[0], 201)
-        x, y = s.items.values()
+        x, y = s.store.items.values()
         s.update(x, state="running")
         s.update(y, state="queued", order=2)
         s.active = (x, None)
@@ -252,9 +252,9 @@ class Jobs(unittest.TestCase):
         with patch.object(s, "update", side_effect=OSError), self.assertRaises(OSError):
             s.complete(self.job)
         once = s.note_store.read(self.folder)
-        s.items.clear()
+        s.store.items.clear()
         s.init()
-        restarted = s.items[self.job["id"]]
+        restarted = s.store.items[self.job["id"]]
         self.assertEqual((restarted["state"], restarted["version"]), ("done", once["version"]))
         self.assertEqual(s.note_store.read(self.folder), once)
 
@@ -267,7 +267,7 @@ class Jobs(unittest.TestCase):
         (prior / "business.absent").touch()
         (self.folder / "private").write_text("変更中")
         (self.folder / "business").write_text("変更中")
-        s.items.clear()
+        s.store.items.clear()
         s.init()
         self.assertEqual((self.folder / "private").read_text(), "元の文書")
         self.assertFalse((self.folder / "business").exists())
@@ -365,14 +365,14 @@ class Jobs(unittest.TestCase):
     def test_restart_after_crash_resumes_waiting_jobs(self):
         s.update(self.job, state="running", started=self.now)
         (self.folder / "source").write_bytes(b"x")
-        broken = s.STORE / ("f" * 32)
+        broken = s.store.root / ("f" * 32)
         broken.mkdir()
         (broken / "meta.json").write_text("{壊れた記録")
-        s.items.clear()
+        s.store.items.clear()
         s.init()
-        self.assertEqual([j["state"] for j in s.items.values()], ["queued"])
+        self.assertEqual([j["state"] for j in s.store.items.values()], ["queued"])
         self.assertTrue(broken.is_dir())  # 読めない記録は勝手に消さない
-        support.private(self, s.STORE, 0o700)
+        support.private(self, s.store.root, 0o700)
 
 
 if __name__ == "__main__":

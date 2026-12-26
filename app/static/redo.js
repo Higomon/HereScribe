@@ -48,12 +48,16 @@ async function runRedo(){
   const n=note,sections=picked();
   $('redoRun').disabled=true;
   try{
-    if(!await flush(n))throw Object.assign(new Error(),{code:409});
+    if(!await n.flush())throw Object.assign(new Error(),{code:409});
     await api(noteUrl(n)+'/redo','POST',JSON.stringify({version:n.version,sections,...{none:{terms:[]},file:{terms:redoWords?.rows}}[$('redoTerms').value]}));
     n.reviewed=false;
-    pickSections(false);
-    Object.assign(n.job,{kind:'redo',state:'queued',redo:false});syncRedo();refresh();
-  }catch(e){$('redoRun').disabled=false;message(problem(e))}
+    Object.assign(n.job,{kind:'redo',state:'queued',redo:false});
+    if(n===note){pickSections(false);syncRedo()}  // 待つ間に別のノートを開いていれば、そちらの画面は変えない
+    refresh();
+  }catch(e){
+    if(n===note)$('redoRun').disabled=false;
+    message(problem(e));
+  }
 }
 function syncRedo(){
   const n=note,j=n.job,busy=redoing(j);
@@ -108,6 +112,7 @@ async function reviewRedo(){
   $('redoSame').textContent=same?t('変化なし ')+same+t('区間'):'';
   count();
   $('redoUse').onclick=async()=>{
+    if(n!==note)return $('redoBox').close();
     $('redoUse').disabled=true;
     for(const {r,box} of lines){
       const i=find(r),field=n.rows[i]?.field;
@@ -115,7 +120,7 @@ async function reviewRedo(){
       field.value=field.parentElement.dataset.value=r.after;
       markChanged(i,r.after);
     }
-    if(await flush(n))await drop(n).catch(()=>{});
+    if(await n.flush())await drop(n).catch(()=>{});
     $('redoBox').close();
   };
   $('redoDrop').onclick=async()=>{

@@ -7,9 +7,10 @@ import time
 import audio_files
 import audio_place
 import jobs
+import taking
 
 NO_ERASE = "レコーダーの録音を削除できません。書き込み禁止になっていないか確かめてください。"
-erasing = {}  # 識別子 → 削除できなかったレコーダーを、次に試す時刻
+RETRY = 60  # 消せなかったとき、もう一度試すまでの秒数
 
 
 @contextlib.contextmanager
@@ -22,21 +23,6 @@ def originals(group):
     yield fingerprints
     if fingerprints and any(audio_files.identity(p) != identities[m] for m, p, _, _ in group):
         fingerprints.clear()  # 結合中に変わった原本は消さない
-
-
-def remember(entry, mark, fingerprints, state):
-    if entry["job"] and state.get("erase"):
-        entry["erase"] = True
-    if mark in fingerprints:
-        entry["fingerprint"] = fingerprints[mark]
-
-
-def cancel(state):
-    # 保存に失敗しても、この起動中は削除を止める。
-    state["erase"] = False
-    for r in state["recorders"]:
-        for entry in r.get("log", {}).values():
-            entry.pop("erase", None)
 
 
 def safe(j):
@@ -55,66 +41,92 @@ def safe(j):
         return False
 
 
-def erase(state, lock, *, places, recordings, still, in_use, glances, problems, retry, save):
-    """文字起こしの終わった録音を、レコーダーから消す。
+class RecorderEraser:
+    """どの録音を消してよいかの控えと、削除。"""
 
-    オンにした後に取り込んだものだけ。印（場所・大きさ・日時）と中身が取り込んだときと同じで、手元に音声があるときに限る。
-    """
-    with lock:
-        found = places()
-        work = [
-            (r, found[r["id"]], {m: e["job"] for m, e in r.get("log", {}).items() if e.get("erase")})
-            for r in state["recorders"]
-            if state.get("erase") and r["id"] in found and time.monotonic() >= erasing.get(r["id"], 0)
-        ]
-    for recorder, mount, marks in work:
-        with jobs.lock:
-            notes = {m: jobs.items.get(key) for m, key in marks.items()}
-            gone = [m for m, j in notes.items() if not j or j["state"] == "deleting" or j.get("audioDeleted")]
-            ready = {m: j for m, j in notes.items() if m not in gone and audio_place.heard(j)}
-        if not gone and not ready:
-            continue
-        try:
-            there = {row[0]: row[1] for row in recordings(mount)} if ready else {}
-            checked = {}  # 分割録音の保存済みの音声は、変わらない限り一度だけ照合する。
-            for mark, j in ready.items():
-                path = there.get(mark)
-                if path:
-                    entry = recorder.get("log", {}).get(mark, {})
-                    expected = entry.get("fingerprint") if j.get("parts") else j.get("audioFingerprint")
-                    kept = audio_place.find(j, jobs.directory(j))
-                    if not kept.is_file() or kept.is_symlink():
-                        continue
-                    copy = audio_files.identity(kept)
-                    key = (j["id"], kept, copy)
-                    if key not in checked:
-                        checked[key] = safe(j)
-                    if not checked[key]:
-                        continue
-                    original = audio_files.identity(path)
-                    if not expected or audio_files.fingerprint(path, jobs.shutdown) != expected:
-                        gone.append(mark)
-                        continue
-                    with jobs.lock, lock:
-                        if (jobs.shutdown.is_set() or not state.get("erase") or not in_use(recorder)
-                                or recorder.get("log", {}).get(mark) is not entry or not entry.get("erase")
-                                or jobs.items.get(j["id"]) is not j or not audio_place.heard(j) or j.get("audioDeleted")
-                                or kept != audio_place.find(j, jobs.directory(j)) or not kept.is_file()
-                                or not (jobs.directory(j) / "result").is_file() or kept.is_symlink()
-                                or not still(recorder, mount) or kept.samefile(path) or path.is_symlink()
-                                or copy != audio_files.identity(kept) or original != audio_files.identity(path)):
+    def __init__(self, settings):
+        self.settings = settings
+        self.retry = {}  # 識別子 → 消せなかったレコーダーを、次に試す時刻
+
+    def remember(self, entry, mark, fingerprints):
+        """取り込んだときの控えに、消してよいことと、照合に使う指紋を書き足す。"""
+        if entry["job"] and self.settings["erase"]:
+            entry["erase"] = True
+        if mark in fingerprints:
+            entry["fingerprint"] = fingerprints[mark]
+
+    def switch(self, on):
+        with self.settings.lock:
+            self.retry.clear()
+            if on:
+                return self.settings.save(erase=True)
+            # 保存に失敗しても、この起動中は削除を止める。
+            self.settings.values["erase"] = False
+            for r in self.settings["recorders"]:
+                for entry in r.get("log", {}).values():
+                    entry.pop("erase", None)
+            self.settings.save()
+
+    def erase(self, recorders):
+        """文字起こしの終わった録音を、レコーダーから消す。
+
+        オンにした後に取り込んだものだけ。印（場所・大きさ・日時）と中身が取り込んだときと同じで、手元に音声があるときに限る。
+        """
+        with self.settings.lock:
+            found = recorders.places()
+            work = [
+                (r, found[r["id"]], {m: e["job"] for m, e in r.get("log", {}).items() if e.get("erase")})
+                for r in self.settings["recorders"]
+                if self.settings["erase"] and r["id"] in found and time.monotonic() >= self.retry.get(r["id"], 0)
+            ]
+        for recorder, mount, marks in work:
+            with jobs.lock:
+                notes = {m: jobs.store.get(key) for m, key in marks.items()}
+                gone = [m for m, j in notes.items() if not j or j.get("audioDeleted")]
+                ready = {m: j for m, j in notes.items() if m not in gone and audio_place.heard(j)}
+            if not gone and not ready:
+                continue
+            try:
+                there = {row[0]: row[1] for row in taking.recordings(mount)} if ready else {}
+                checked = {}  # 分割録音の保存済みの音声は、変わらない限り一度だけ照合する。
+                for mark, j in ready.items():
+                    path = there.get(mark)
+                    if path:
+                        entry = recorder.get("log", {}).get(mark, {})
+                        expected = entry.get("fingerprint") if j.get("parts") else j.get("audioFingerprint")
+                        kept = audio_place.find(j, jobs.directory(j))
+                        if not kept.is_file() or kept.is_symlink():
                             continue
-                        path.unlink()
-                    glances.pop(mount, None)
-                gone.append(mark)
-            if problems["recorder"] == NO_ERASE:
-                problems["recorder"] = ""
-        except (OSError, ValueError):
-            if mount.exists():
-                problems["recorder"] = NO_ERASE
-            erasing[recorder["id"]] = time.monotonic() + retry
-        with lock:
-            for mark in gone:
-                recorder.get("log", {}).get(mark, {}).pop("erase", None)
-            if gone:
-                save()
+                        copy = audio_files.identity(kept)
+                        key = (j["id"], kept, copy)
+                        if key not in checked:
+                            checked[key] = safe(j)
+                        if not checked[key]:
+                            continue
+                        original = audio_files.identity(path)
+                        if not expected or audio_files.fingerprint(path, jobs.shutdown) != expected:
+                            gone.append(mark)
+                            continue
+                        with jobs.lock, self.settings.lock:
+                            if (jobs.shutdown.is_set() or not self.settings["erase"] or not self.settings.in_use(recorder)
+                                    or recorder.get("log", {}).get(mark) is not entry or not entry.get("erase")
+                                    or not jobs.store.holds(j) or not audio_place.heard(j) or j.get("audioDeleted")
+                                    or kept != audio_place.find(j, jobs.directory(j)) or not kept.is_file()
+                                    or not (jobs.directory(j) / "result").is_file() or kept.is_symlink()
+                                    or not recorders.connected(recorder, mount) or kept.samefile(path) or path.is_symlink()
+                                    or copy != audio_files.identity(kept) or original != audio_files.identity(path)):
+                                continue
+                            path.unlink()
+                        recorders.glances.pop(mount, None)
+                    gone.append(mark)
+                if recorders.problem == NO_ERASE:
+                    recorders.problem = ""
+            except (OSError, ValueError):
+                if mount.exists():
+                    recorders.problem = NO_ERASE
+                self.retry[recorder["id"]] = time.monotonic() + RETRY
+            with self.settings.lock:
+                for mark in gone:
+                    recorder.get("log", {}).get(mark, {}).pop("erase", None)
+                if gone:
+                    self.settings.save()

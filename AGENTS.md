@@ -73,7 +73,7 @@ codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/progra
 - 次からはデスクトップの「HereScribe」をダブルクリックして開く。消したときは Spotlight で「HereScribe」を検索して開き、「設定」の「デスクトップのアイコン」で置き直せる。窓を出さずに裏で動くので、ブラウザを閉じても処理は続く。終えるときは「設定」のいちばん下の「HereScribeを終了」
 - 「設定」→「起動」の「ログイン時に起動」をオンにすると、ログインのたびに裏で始まる（初めはオフ。画面は開かない）
 - AI による校正と文書作成が使えるか（`install.sh` の出力にある）
-- 音声と文字起こしは、自分で削除するまで残る。画面の「設定」→「音声・ノートの自動削除」で、30 日で消す、容量の上限を超えたら古い順に消す、などに変えられる
+- 音声と文字起こしは、自分で削除するまで残る。画面の「設定」→「自動化」→「音声・ノートの削除」で、30 日で消す、容量の上限を超えたら古い順に消す、などに変えられる
 - 音声は、文字起こしのあと「ダウンロード」の中の「文字起こし済み」に入る。画面の「設定」→「取り込んだ音声の保存先」で変えられる。macOS が「ダウンロード」へのアクセスを聞いたら、許可してもらう（断ったときは、音声は `~/Library/Application Support/HereScribe/jobs` に残る）
 - 保存データは暗号化されない。Mac の FileVault で守れることを 1 回だけ伝える。有効にするかは利用者が決めることなので、設定を変えたり、繰り返し勧めたりしない
 - Ollama を、途中のデータをディスクに残さない設定にした。同じ Mac で Ollama を使うほかのソフトにも効く
@@ -88,4 +88,4 @@ codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/progra
 
 ## コードを変えるとき
 
-構成は `app/server.py`（受付）→ `app/jobs.py`（保管と順番）→ `app/worker.py`（処理）である。スマホからの通信は Mac の Tailscale（`tailscale serve`）が受けて渡し、`app/remote.py` が管理する。証明書は使わない（名前が公開の記録に残るため）。OS ごとに違う処理は `system_*.py`、`engines_*.py`、`ollama_*.py` に分け、ほかのファイルでは OS を見分けない。テストは `docs/guide.md` の「開発」にある。外部と通信してよいのは導入用の `fetch_models.py` と `setup_ollama.py`（取り寄せの部品は `download.py`）と、利用者がオンにしたときだけ決めた文面を送る `mail.py`、それに新しい版を確認して取り寄せる `update.py` だけである。`update.py` は GitHub の配布ページからファイルを受け取るだけで、何も送らない。`mail.py` に、録音や本文を渡さないこと。「設定」の「校正・文書のAI」（`app/llm.py`）は、同じ Mac の Ollama にモデルの取り寄せを頼み、Ollama がなければ `setup_ollama.py` で入れる。
+構成は `app/server.py`（受付）→ `app/jobs.py`（順番と受信。記録の保管は `job_store.py`）→ `app/worker.py`（処理）である。ノートの読み書きは `note_service.py`、自動の取り込みは `auto.py`（部品の一覧は、その先頭）がまとめる。状態は、それを守るロックと一緒に、クラスが 1 か所で持つ。ほかのファイルから中身を直接変えない。スマホからの通信は Mac の Tailscale（`tailscale serve`）が受けて渡し、`app/remote.py` が管理する（端末の登録は `remote_devices.py`）。証明書は使わない（名前が公開の記録に残るため）。OS ごとに違う処理は `system_*.py`、`engines_*.py`、`ollama_*.py` に分け、ほかのファイルでは OS を見分けない。テストは `docs/guide.md` の「開発」にある。外部と通信してよいのは導入用の `fetch_models.py` と `setup_ollama.py`（取り寄せの部品は `download.py`）と、利用者がオンにしたときだけ決めた文面を送る `mail.py`、それに新しい版を確認して取り寄せる `update.py` だけである。`update.py` は GitHub の配布ページからファイルを受け取るだけで、何も送らない。`mail.py` に、録音や本文を渡さないこと。「設定」の「校正・文書のAI」（`app/llm.py`）は、同じ Mac の Ollama にモデルの取り寄せを頼み、Ollama がなければ `setup_ollama.py` で入れる。

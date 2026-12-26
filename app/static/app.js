@@ -30,7 +30,23 @@ async function openWanted(rows){
 const away=location.hostname!=='127.0.0.1';
 const addedKey='local-transcribe-added';
 let file,blob,loading=false,again=false,selectedJob,noticeTimer;
-const uploads=new Map(), originals=new Map();
+const uploads=new Map();
+// この画面が手元に持っている音声。選んだ元のファイルと、書き出したファイルから取り出したもの。
+class LocalAudio{
+  constructor(){this.originals=new Map();this.extracted=new Map()}
+  keepOriginal(id,file){this.originals.set(id,file)}
+  keepExtracted(id,file){this.extracted.set(id,file)}
+  dropOriginal(id){this.originals.delete(id)}
+  forPlayback(id){return this.extracted.get(id)||this.originals.get(id)}
+  // 書き出しに使えるもの。音声を取り出し直した録音や動画の元ファイルは、ノートの音声と中身が違う。
+  forSaving(job){return this.extracted.get(job.id)||(!job.extractedFingerprint&&!isVideo(job.name)?this.originals.get(job.id):null)}
+  // 消えたノートの分を手放す。送っている途中のものは残す。
+  prune(alive,sending){
+    for(const id of this.extracted.keys())if(!alive.has(id))this.extracted.delete(id);
+    for(const id of this.originals.keys())if(!alive.has(id)&&!sending.has(id))this.originals.delete(id);
+  }
+}
+const localAudio=new LocalAudio();
 let attachment=null, submitting=false, editingFile=false;
 let tracked=null,availableBytes=null;
 let longest=Infinity,batch=[];
@@ -288,7 +304,7 @@ function send(id,f){
     };
     xhr.onloadend=()=>{
       uploads.delete(id);
-      if(xhr.status!==200)originals.delete(id);
+      if(xhr.status!==200)localAudio.dropOriginal(id);
       if(xhr.status!==200&&!xhr.canceled){
         if(tracked?.id===id)trackUpload(null);
         message((batch.length||tracked?.id!==id?f.name+t('：'):'')+(xhr.status===422?t('音声を読み取れません。再生できるか、長すぎないかを確認してください。'):
@@ -297,7 +313,7 @@ function send(id,f){
       refresh();
       resolve(xhr.status===200);
     };
-    originals.set(id,f);
+    localAudio.keepOriginal(id,f);
     uploads.set(id,xhr);
     if(tracked?.id===id)paintUpload({id,state:'uploading'});
     xhr.send(f);
@@ -649,8 +665,7 @@ async function refresh(){
     $('version').textContent=latest.version||'';
     showDownload(download);await showUpdate(latest.update);
     showUsage(usage);
-    for(const id of extractedAudio.keys())if(!rows.some(j=>j.id===id))extractedAudio.delete(id);
-    for(const id of originals.keys())if(!uploads.has(id)&&!rows.some(j=>j.id===id))originals.delete(id);
+    localAudio.prune(new Set(rows.map(j=>j.id)),uploads);
     syncUpload(rows);
     updateStart();
     if(!$('updatingBox').open)await syncNote(rows);
@@ -1178,7 +1193,7 @@ async function showUpdate(u){
   $('updateNow').hidden=$('updateSkip').hidden=!!busy;bar.hidden=!busy;
   if(u.phase==='downloading')bar.value=u.percent;else bar.removeAttribute('value');
   $('updateNow').onclick=()=>startUpdate(u.page);
-  if(u.phase==='waiting'&&note?.dirty.size)await flush(note);
+  if(u.phase==='waiting'&&note?.dirty.size)await note.flush();
   if(u.phase==='switching'&&!$('updatingBox').open){
     if(note&&!await closeNote(true))return;
     for(const d of document.querySelectorAll('dialog[open]'))d.close();
@@ -1187,7 +1202,7 @@ async function showUpdate(u){
 }
 async function startUpdate(page){
   if(page)return window.open(page,'_blank','noreferrer');
-  if(note&&(note.reshaping||!await flush(note)))return;
+  if(note&&(note.reshaping||!await note.flush()))return;
   try{await api('/update','POST',JSON.stringify({action:'install'}))}catch(e){if(e.code!==409)message(problem(e))}
   refresh();
 }

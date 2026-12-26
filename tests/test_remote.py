@@ -13,6 +13,7 @@ from unittest.mock import patch
 from . import support
 import connect
 import remote
+import remote_devices
 import server
 import system
 
@@ -112,7 +113,7 @@ class Remote(unittest.TestCase):
     def pair(self, **extra):
         """番号を入力して登録する。"""
         ticket = json.loads(self.call("POST", "/ask", {}, **extra).data)["ticket"]
-        r = self.call("POST", "/ask", dict(ticket=ticket, number=remote.waiting()[-1]["number"]), **extra)
+        r = self.call("POST", "/ask", dict(ticket=ticket, number=remote.pairing.waiting()[-1]["number"]), **extra)
         self.assertEqual((r.status, json.loads(r.data)), (200, dict(added=True)))
         value = r.getheader("Set-Cookie")
         for part in ("HttpOnly", "SameSite=Strict", "Path=/;", "Max-Age="):
@@ -151,7 +152,7 @@ class Remote(unittest.TestCase):
         self.assertEqual(r.status, 403)
         self.assertIn("アプリで使用", r.data.decode())
         self.assertEqual(self.call("POST", "/ask", {}, sender="100.64.0.1").status, 403)
-        self.assertEqual(remote.asking, {})
+        self.assertEqual(remote.pairing.asking, {})
 
     def test_connection_must_come_through_tailscale(self):
         for head in (b"", proxy("100.64.0.2", 0x20), proxy("100.64.0.2")[:20], b"PROXY TCP4 100.64.0.2 1 1 1\r\n"):
@@ -191,7 +192,7 @@ class Remote(unittest.TestCase):
         self.assertEqual(remote.entrance(), AWAY + "/")
         self.assertEqual(self.call("GET", "/").status, 200)
         self.assertEqual(self.call("GET", "/jobs").status, 401)
-        self.assertEqual(remote.devices(), [])
+        self.assertEqual(remote.registry.list(), [])
         for key in ("", "0" * 64):
             self.assertEqual(self.call("POST", "/session", dict(key=key)).status, 401)
         remote.close()
@@ -230,19 +231,19 @@ class Remote(unittest.TestCase):
             self.assertEqual(self.call("GET", "/jobs", Cookie=cookie, sender="100.64.0.5").status, 200)
             self.assertEqual(self.ask(ticket=made["ticket"], number=number)[0].status, 410)  # 使えるのは 1 回だけ
             self.assertEqual(self.asking(phone), [])
-            self.assertEqual([d["name"] for d in remote.devices()], ["", "my-pc"])
+            self.assertEqual([d["name"] for d in remote.registry.list()], ["", "my-pc"])
 
     def test_numbers_cannot_be_guessed_one_by_one(self):
         """開き直しても、間違えた回数は戻らない。"""
-        for n in range(remote.TRIES):
+        for n in range(remote_devices.TRIES):
             made = self.ask()[1] if n in (0, 3) else made
-            wrong = f"{(int(remote.waiting()[0]['number']) + 1) % 10000:04}"
+            wrong = f"{(int(remote.pairing.waiting()[0]['number']) + 1) % 10000:04}"
             status = self.ask(ticket=made["ticket"], number=wrong)[0].status
-            self.assertEqual(status, 423 if n == remote.TRIES - 1 else 200)
-        self.assertEqual(remote.waiting(), [])
+            self.assertEqual(status, 423 if n == remote_devices.TRIES - 1 else 200)
+        self.assertEqual(remote.pairing.waiting(), [])
         self.assertEqual(self.ask()[0].status, 423)
         self.assertEqual(self.ask("100.64.0.9")[0].status, 200)  # ほかの端末は使える
-        with patch.object(remote.time, "time", lambda now=time.time(): now + remote.REST_SECONDS + 1):
+        with patch.object(remote.time, "time", lambda now=time.time(): now + remote_devices.REST_SECONDS + 1):
             self.assertEqual(self.ask()[0].status, 200)
 
     def test_new_pc_is_allowed_by_a_registered_phone(self):
@@ -265,10 +266,10 @@ class Remote(unittest.TestCase):
     def test_code_of_a_new_pc_only_names_the_request(self):
         """QR コードには依頼の番号だけを入れる。読み取っただけでは登録されない。"""
         made = remote.request("100.64.0.5")
-        self.assertEqual(made["link"], f"{AWAY}/#allow-{remote.waiting()[0]['id']}")
+        self.assertEqual(made["link"], f"{AWAY}/#allow-{remote.pairing.waiting()[0]['id']}")
         self.assertNotIn(made["ticket"], made["link"])
         self.assertEqual(self.call("POST", "/session", dict(key=made["link"].split("#")[1])).status, 401)
-        self.assertEqual(remote.collect(made["ticket"], "100.64.0.5"), (True, None))
+        self.assertEqual(remote.pairing.collect(made["ticket"], "100.64.0.5"), (True, None))
 
     def test_requests_are_refused_replaced_and_expire(self):
         home = self.local_cookie()
@@ -282,21 +283,21 @@ class Remote(unittest.TestCase):
         self.assertEqual(self.ask(ticket=second["ticket"])[0].status, 410)
         made = [self.ask(f"100.64.0.{n}") for n in range(20, 24)]
         self.assertEqual([r.status for r, _ in made], [200, 200, 200, 429])
-        self.assertTrue(remote.decide(rows()[0]["id"], True))
-        with patch.object(remote.time, "time", lambda now=time.time(): now + remote.ASK_SECONDS + 1):
-            self.assertEqual(remote.waiting(), [])
-            self.assertEqual(remote.collect(made[0][1]["ticket"], "100.64.0.20"), (False, None))  # 許可の後でも、期限は同じ
-        self.assertEqual(remote.devices(), [])
+        self.assertTrue(remote.pairing.decide(rows()[0]["id"], True))
+        with patch.object(remote.time, "time", lambda now=time.time(): now + remote_devices.ASK_SECONDS + 1):
+            self.assertEqual(remote.pairing.waiting(), [])
+            self.assertEqual(remote.pairing.collect(made[0][1]["ticket"], "100.64.0.20"), (False, None))  # 許可の後でも、期限は同じ
+        self.assertEqual(remote.registry.list(), [])
         self.ask()
         remote.close()
-        self.assertEqual(remote.asking, {})
+        self.assertEqual(remote.pairing.asking, {})
 
     def test_only_the_owner_can_ask(self):
         for extra in (dict(sender="100.64.0.3"), dict(Origin="http://evil.example"), dict(X_Voice="0")):
             self.assertEqual(self.call("POST", "/ask", {}, **extra).status, 403)
         self.assertEqual(self.local("POST", "/ask", {}).status, 401)
         self.assertEqual(self.ask(ticket=1)[0].status, 400)
-        self.assertEqual(remote.asking, {})
+        self.assertEqual(remote.pairing.asking, {})
 
     def test_only_the_mac_manages_devices(self):
         away, home = self.pair(), self.local_cookie()
@@ -318,9 +319,9 @@ class Remote(unittest.TestCase):
 
     def test_device_is_kept_until_removed(self):
         cookie = self.pair()
-        saved = remote.STORE.read_text()
+        saved = remote.registry.path.read_text()
         self.assertNotIn(cookie.split("=")[1], saved)
-        support.private(self, remote.STORE, 0o600)
+        support.private(self, remote.registry.path, 0o600)
         remote.close()  # 終了と再起動
         self.assertEqual(self.call("GET", "/jobs", Cookie=cookie).status, 403)
         on()
@@ -340,7 +341,7 @@ class Remote(unittest.TestCase):
         rows = json.loads(r.data)["list"]
         self.assertEqual([d["name"] for d in rows], ["my-iphone", "my-ipad"])
         self.assertTrue(all(d["active"] and d["seen"] for d in rows))
-        saved = json.loads(remote.STORE.read_text())["devices"]
+        saved = json.loads(remote.registry.path.read_text())["devices"]
         self.assertNotIn(saved[0]["digest"].encode(), r.data)
         # 端末の側からは解除できない。
         body = dict(action="remove", id=rows[0]["id"])
@@ -351,7 +352,7 @@ class Remote(unittest.TestCase):
         self.assertEqual(self.call("GET", "/jobs", Cookie=second, sender="100.64.0.5").status, 200)
         # おかしな名前は控えない。
         self.call("GET", "/jobs", Cookie=second, sender="100.64.0.6")
-        self.assertEqual(remote.devices()[0]["name"], "my-ipad")
+        self.assertEqual(remote.registry.list()[0]["name"], "my-ipad")
 
     def test_home_screen_icon_inherits_the_device(self):
         """アイコンは Safari の cookie を使えない。同じ端末のまま、1 回だけ登録を引き継ぐ。"""
@@ -359,7 +360,7 @@ class Remote(unittest.TestCase):
             cookie = self.pair()
             self.assertEqual(self.call("POST", "/home").status, 401)
             key = json.loads(self.call("POST", "/home", Cookie=cookie).data)["key"]
-            self.assertNotIn(key, remote.STORE.read_text())
+            self.assertNotIn(key, remote.registry.path.read_text())
             # もとのブラウザで開いても、鍵は減らず、端末も増えない。
             r = self.call("POST", "/session", dict(key=key), Cookie=cookie)
             self.assertEqual((r.status, r.getheader("Set-Cookie")), (200, None))
@@ -372,12 +373,12 @@ class Remote(unittest.TestCase):
             self.assertEqual(self.call("GET", "/jobs", Cookie=icon).status, 200)
             self.assertEqual(self.call("POST", "/session", dict(key=key)).status, 401)
             self.assertEqual(self.call("POST", "/session", dict(key=key), Cookie=icon).status, 200)
-            self.assertEqual(len(remote.devices()), 1)
+            self.assertEqual(len(remote.registry.list()), 1)
             late = json.loads(self.call("POST", "/home", Cookie=icon).data)["key"]
-            with patch.object(remote.time, "time", lambda now=remote.time.time(): now + remote.HOME_SECONDS + 1):
+            with patch.object(remote.time, "time", lambda now=remote.time.time(): now + remote_devices.HOME_SECONDS + 1):
                 self.assertEqual(self.call("POST", "/session", dict(key=late)).status, 401)
             # 1 台を解除すれば、どちらからも開けない。
-            remote.remove(remote.devices()[0]["id"])
+            remote.registry.remove(remote.registry.list()[0]["id"])
             for c in (cookie, icon):
                 self.assertEqual(self.call("GET", "/jobs", Cookie=c).status, 401)
             self.assertEqual(self.call("POST", "/session", dict(key=late)).status, 401)
@@ -394,11 +395,11 @@ class Remote(unittest.TestCase):
             self.assertEqual(json.loads(r.data), dict(added=True))
             icon = r.getheader("Set-Cookie").split(";")[0]
             self.assertEqual(self.call("GET", "/jobs", Cookie=icon).status, 200)
-            self.assertEqual(len(remote.devices()), 1)
+            self.assertEqual(len(remote.registry.list()), 1)
             self.assertNotIn("added", json.loads(self.call("POST", "/ask", {}).data))  # 1 回だけ
             self.call("POST", "/home", Cookie=cookie)
-            with patch.object(remote.time, "time", lambda now=remote.time.time(): now + remote.HOME_SECONDS + 1):
-                self.assertIsNone(remote.adopt("100.64.0.2"))
+            with patch.object(remote.time, "time", lambda now=remote.time.time(): now + remote_devices.HOME_SECONDS + 1):
+                self.assertIsNone(remote.registry.adopt("100.64.0.2"))
 
     def test_number_is_not_skipped_where_others_have_accounts(self):
         """同じ機械のほかのアカウントは、送り元を偽って受付へ直接つなげる。"""
@@ -412,19 +413,19 @@ class Remote(unittest.TestCase):
         with patch.dict(remote.people, {"100.64.0.2": "my-iphone", "fd7a::2": "my-iphone", "100.64.0.9": "other"}):
             cookie = self.pair()
             self.call("POST", "/ask", {}, sender="fd7a::2")  # 同じ端末の、別のブラウザ
-            mine = remote.waiting()[0]["id"]
+            mine = remote.pairing.waiting()[0]["id"]
             self.assertEqual(json.loads(self.call("GET", "/jobs", Cookie=cookie).data)["asking"], [])
             self.assertEqual(self.call("POST", "/allow", dict(id=mine, allow=True), Cookie=cookie).status, 404)
             self.call("POST", "/ask", {}, sender="100.64.0.9")
             seen = json.loads(self.call("GET", "/jobs", Cookie=cookie).data)["asking"]
             self.assertEqual([a["name"] for a in seen], ["other"])
-            self.assertEqual(len(remote.waiting()), 2)  # Mac の画面には両方出る
+            self.assertEqual(len(remote.pairing.waiting()), 2)  # Mac の画面には両方出る
 
     def test_old_devices_expire(self):
         cookie = self.pair()
-        data = remote.load()
-        data["devices"][0]["added"] -= remote.DEVICE_SECONDS
-        remote.save(data)
+        data = remote.registry.load()
+        data["devices"][0]["added"] -= remote_devices.DEVICE_SECONDS
+        remote.registry.save(data)
         self.assertEqual(self.call("GET", "/jobs", Cookie=cookie).status, 401)
 
     def connect(self, *states, taken=None, page=""):

@@ -12,9 +12,7 @@ MINE = "custom-" + "a" * 16
 
 class Formats(unittest.TestCase):
     def setUp(self):
-        root = support.isolate(self)
-        clean = dict(folder="", since=0.0, language="ja", recorders=[], inbox=None, documents=[], titles=True, clock=False)
-        support.start(self, auto, STORE=root / "auto.json", state=clean, mounted={})
+        support.isolate(self)
 
     def test_save_and_restore(self):
         formats.save("minutes", "決定だけ", "ja")
@@ -47,7 +45,7 @@ class Formats(unittest.TestCase):
     @unittest.skipUnless(support.sync_playwright, "Playwright と Chrome が必要")
     def test_own_format_on_the_automation_screen(self):
         url = support.serve(self)
-        support.start(self, auto, state=dict(auto.state, inbox=dict(path="/tmp/inbox", seen=[]), documents=[]))
+        auto.automation.settings.values.update(inbox=dict(path="/tmp/inbox", seen=[]))
         with support.sync_playwright() as w:
             p = w.chromium.launch(channel="chrome").new_page(locale="ja-JP")
             p.set_default_timeout(4500)
@@ -78,7 +76,7 @@ class Formats(unittest.TestCase):
             p.click("#formatSave")
             p.wait_for_selector("#ownDocuments input:checked")
             kind = formats.named("試験報告")
-            self.assertEqual(auto.view()["documents"], [kind])
+            self.assertEqual(auto.automation.view()["documents"], [kind])
             p.locator("#autoDocuments input[value=actions]").check()
             p.wait_for_function("()=>document.querySelectorAll('#documentsBox input:checked').length===2")
             # 標準の書式も直せて、戻せる。
@@ -96,7 +94,7 @@ class Formats(unittest.TestCase):
             p.click("#deleteFormat")
             p.click("#yes")
             p.wait_for_function("()=>document.querySelectorAll('#ownDocuments .formatRow').length===1")
-            self.assertEqual(auto.view()["documents"], ["actions"])
+            self.assertEqual(auto.automation.view()["documents"], ["actions"])
             self.assertFalse(errors)
 
 

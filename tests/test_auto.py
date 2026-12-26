@@ -11,12 +11,18 @@ from unittest.mock import patch
 import wave
 
 from . import support
+import airdrop
 import auto
+import exporting
 import formats
+import inbox as inbox_module
 import jobs
 import recorder_erase
+import recorder_parts
+import recorder_watch
 import reports
 import system
+import taking
 
 ID = "AAAA-BBBB"
 
@@ -36,36 +42,35 @@ class Auto(unittest.TestCase):
         for name in ("volumes/IC RECORDER", "out", "inbox"):
             (self.root / name).mkdir(parents=True)
         self.recorder = self.root / "volumes/IC RECORDER"
-        clean = dict(folder="", since=0.0, language="ja", recorders=[], inbox=None, documents=[], titles=True, clock=False)
-        support.start(self, auto, STORE=self.root / "auto.json", state=clean, SETTLE=0, SHORT=0)
+        support.start(self, auto, automation=auto.Automation(self.root / "auto.json"))
+        support.start(self, inbox_module, SETTLE=0)
+        support.start(self, recorder_watch, SHORT=0, GLANCE=-1)
         support.start(self, system, volumes=lambda: set((self.root / "volumes").iterdir()))
-        support.start(self, auto, mounted={}, adjusted={}, retry={}, arrived={}, glances={}, GLANCE=-1)
-        support.start(self, auto, problems=dict(folder="", recorder="", inbox=""), taken=0)
         support.start(self, system, volume_id=lambda p: ID, volume_name=lambda p: p.name)
-        support.start(self, auto.os.path, ismount=lambda p: True)
-        support.start(self, auto.ollama, default=lambda *a: support.MODEL)
+        support.start(self, os.path, ismount=lambda p: True)
+        support.start(self, taking.ollama, default=lambda *a: support.MODEL)
 
     def names(self):
-        return sorted(j["name"] for j in jobs.items.values() if j["state"] == "queued")
+        return sorted(j["name"] for j in jobs.store.items.values() if j["state"] == "queued")
 
     def reconnect(self):
-        auto.mounted.clear()
-        auto.watch()
+        auto.automation.recorders.mounted.clear()
+        auto.automation.recorders.watch()
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_registered_recorder(self):
         sound(self.recorder / "VOICE/old.wav")
         sound(self.recorder / "VOICE/._old.wav")
         sound(self.recorder / ".Trashes/gone.wav")
-        auto.watch()
+        auto.automation.recorders.watch()
         self.assertEqual(self.names(), [])  # 登録するまで、何も取り込まない
-        found = auto.view()["found"][0]
+        found = auto.automation.view()["found"][0]
         self.assertEqual((found["id"], found["name"], found["count"]), (ID, "IC RECORDER", 1))
         self.assertAlmostEqual(found["latest"], (self.recorder / "VOICE/old.wav").stat().st_mtime)
         self.assertIn("bytes", found)
-        self.assertFalse(auto.add("other", False))
-        self.assertTrue(auto.add(ID, False))
-        auto.watch()
+        self.assertFalse(auto.automation.recorders.add("other", False))
+        self.assertTrue(auto.automation.recorders.add(ID, False))
+        auto.automation.recorders.watch()
         self.assertEqual(self.names(), [])
         sound(self.recorder / "VOICE/new.wav")
         before = (self.recorder / "VOICE/new.wav").stat().st_mtime_ns
@@ -73,9 +78,9 @@ class Auto(unittest.TestCase):
         self.reconnect()
         self.assertEqual(self.names(), ["new.wav"])
         self.assertEqual((self.recorder / "VOICE/new.wav").stat().st_mtime_ns, before)
-        self.assertNotIn("new.wav", auto.STORE.read_text())
-        support.private(self, auto.STORE, 0o600)
-        self.assertTrue(auto.remove(ID))
+        self.assertNotIn("new.wav", auto.automation.settings.path.read_text())
+        support.private(self, auto.automation.settings.path, 0o600)
+        self.assertTrue(auto.automation.recorders.remove(ID))
         sound(self.recorder / "VOICE/later.wav")
         self.reconnect()
         self.assertEqual(self.names(), ["new.wav"])
@@ -84,8 +89,8 @@ class Auto(unittest.TestCase):
     def test_only_the_registered_device_and_only_sound(self):
         ids = {self.recorder: ID}
         with patch.object(system, "volume_id", lambda p: ids.get(p, "")):
-            auto.watch()
-            auto.add(ID, False)
+            auto.automation.recorders.watch()
+            auto.automation.recorders.add(ID, False)
             sound(self.recorder / "VOICE/movie.mp4")
             (self.recorder / "VOICE/memo.txt").write_text("x")
             stick = self.root / "volumes/IC RECORDER 1"
@@ -93,14 +98,14 @@ class Auto(unittest.TestCase):
             sound(stick / "stick.wav")
             self.reconnect()
             self.assertEqual(self.names(), [])  # 動画・文書と、登録していない機器
-            self.assertEqual([d["id"] for d in auto.view()["found"]], ["OTHER"])
+            self.assertEqual([d["id"] for d in auto.automation.view()["found"]], ["OTHER"])
 
             # 見回りの間に、同じ場所へ別の機器が差し替えられた
             sound(self.recorder / "VOICE/swapped.wav")
-            auto.retry[ID] = 0
+            auto.automation.recorders.retry[ID] = 0
             ids[self.recorder] = "SWAPPED"
-            auto.set_erase(True)
-            auto.watch()
+            auto.automation.switch("erase", True)
+            auto.automation.recorders.watch()
             self.assertEqual(self.names(), [])
             self.assertTrue((self.recorder / "VOICE/swapped.wav").exists())
 
@@ -108,34 +113,33 @@ class Auto(unittest.TestCase):
             ids.update({self.recorder: ID, stick: ID})
             self.reconnect()
             self.assertEqual(self.names(), [])
-            self.assertEqual(auto.view()["problems"]["recorder"], auto.TWINS)
+            self.assertEqual(auto.automation.view()["problems"]["recorder"], recorder_watch.TWINS)
             shutil.rmtree(stick)
-            auto.watch()
+            auto.automation.recorders.watch()
             self.assertEqual(self.names(), ["swapped.wav"])
-            self.assertEqual(auto.view()["problems"]["recorder"], "")
+            self.assertEqual(auto.automation.view()["problems"]["recorder"], "")
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_finished_recording_is_erased_only_when_asked(self):
         voice, kept = self.recorder / "VOICE", self.root / "文字起こし済み"
         kept.mkdir()
         there = lambda: sorted(p.name for p in voice.iterdir())
-        support.start(self, recorder_erase, erasing={})
         sound(voice / "old.wav")
-        auto.watch()
-        auto.add(ID, False)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, False)
         sound(voice / "off.wav")
         self.reconnect()
         with patch.dict(auto.audio_place.state, folder=str(kept)):
 
             def finish(name, **changes):
-                j = next(j for j in jobs.items.values() if j["name"] == name)
+                j = next(j for j in jobs.store.items.values() if j["name"] == name)
                 (jobs.directory(j) / "result").write_text("本文")
                 shutil.copyfile(jobs.directory(j) / "source", kept / name)
                 jobs.update(j, **dict(dict(state="done", duration=1.0, audioAt=str(kept / name)), **changes))
                 return j
 
             finish("off.wav")
-            auto.set_erase(True)
+            auto.automation.switch("erase", True)
             names = ("a.wav", "changed.wav", "early.wav", "nocopy.wav", "removed.wav", "short.wav")
             for name in names:
                 sound(voice / name)
@@ -150,122 +154,122 @@ class Auto(unittest.TestCase):
             info = (voice / "changed.wav").stat()  # 大きさと日時が同じで、中身だけ違う
             (voice / "changed.wav").write_bytes(b"x" * info.st_size)
             os.utime(voice / "changed.wav", ns=(info.st_atime_ns, info.st_mtime_ns))
-            auto.watch()
+            auto.automation.recorders.watch()
             left = ["changed.wav", "early.wav", "nocopy.wav", "off.wav", "old.wav", "removed.wav", "short.wav"]
             self.assertEqual(there(), left)
             finish("early.wav")
             with patch.object(Path, "unlink", side_effect=PermissionError):
-                auto.watch()
-            self.assertEqual((there(), auto.view()["problem"]), (left, recorder_erase.NO_ERASE))
-            recorder_erase.erasing.clear()
-            auto.watch()
+                auto.automation.recorders.watch()
+            self.assertEqual((there(), auto.automation.view()["problem"]), (left, recorder_erase.NO_ERASE))
+            auto.automation.eraser.retry.clear()
+            auto.automation.recorders.watch()
             left.remove("early.wav")
-            self.assertEqual((there(), auto.view()["problem"]), (left, ""))
-            auto.set_erase(False)  # オフにしたら、待っていた分も消さない
+            self.assertEqual((there(), auto.automation.view()["problem"]), (left, ""))
+            auto.automation.switch("erase", False)  # オフにしたら、待っていた分も消さない
             finish("short.wav")
-            auto.set_erase(True)
-            auto.watch()
+            auto.automation.switch("erase", True)
+            auto.automation.recorders.watch()
             self.assertEqual(there(), left)
-        self.assertRaises(ValueError, auto.set_erase, "yes")
+        self.assertRaises(ValueError, auto.automation.switch, "erase", "yes")
 
     def shown(self):
-        return {(r["name"], r["state"]) for r in auto.listed()["rows"]}
+        return {(r["name"], r["state"]) for r in auto.automation.recorders.listed()["rows"]}
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_what_was_imported_is_shown(self):
         sound(self.recorder / "old1.wav")
         sound(self.recorder / "old2.wav")
-        auto.watch()
-        auto.add(ID, False)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, False)
         self.assertEqual(self.shown(), {("old1.wav", "new"), ("old2.wav", "new")})
         sound(self.recorder / "next.wav")
         (self.recorder / "broken.wav").write_bytes(b"x")
         self.assertIn(("next.wav", "waiting"), self.shown())
         self.reconnect()
         self.assertEqual(self.names(), ["next.wav"])
-        rows = {r["name"]: r for r in auto.listed()["rows"]}
+        rows = {r["name"]: r for r in auto.automation.recorders.listed()["rows"]}
         self.assertEqual({n: r["state"] for n, r in rows.items()}, {
             "old1.wav": "new", "old2.wav": "new", "next.wav": "done", "broken.wav": "failed"})
-        self.assertTrue(auto.fetch(rows["old1.wav"]["id"]))  # 1 件だけ選ぶ
-        auto.watch()
+        self.assertTrue(auto.automation.recorders.fetch(rows["old1.wav"]["id"]))  # 1 件だけ選ぶ
+        auto.automation.recorders.watch()
         self.assertEqual(self.names(), ["next.wav", "old1.wav"])
-        self.assertFalse(auto.fetch(rows["old1.wav"]["id"]))  # 二度は取り込まない
-        self.assertTrue(auto.fetch())  # 残り全部。読めなかった録音は含めない
-        auto.watch()
+        self.assertFalse(auto.automation.recorders.fetch(rows["old1.wav"]["id"]))  # 二度は取り込まない
+        self.assertTrue(auto.automation.recorders.fetch())  # 残り全部。読めなかった録音は含めない
+        auto.automation.recorders.watch()
         self.assertEqual(self.names(), ["next.wav", "old1.wav", "old2.wav"])
-        self.assertFalse(auto.fetch())
-        self.assertEqual(auto.listed()["new"], 0)
+        self.assertFalse(auto.automation.recorders.fetch())
+        self.assertEqual(auto.automation.recorders.listed()["new"], 0)
         for name in rows:
-            self.assertNotIn(name, auto.STORE.read_text())
+            self.assertNotIn(name, auto.automation.settings.path.read_text())
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_name_disappears_with_the_note(self):
-        auto.watch()
-        auto.add(ID, False)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, False)
         sound(self.recorder / "a.wav")
         self.reconnect()
         shutil.rmtree(self.recorder)
-        auto.watch()
+        auto.automation.recorders.watch()
         self.assertEqual(self.shown(), {("a.wav", "done")})  # 外したあとも、ノートから名前を出す
-        jobs.items.clear()
-        row = auto.listed()["rows"][0]
+        jobs.store.items.clear()
+        row = auto.automation.recorders.listed()["rows"][0]
         self.assertEqual((row["name"], row["state"], row["deleted"], row["here"]), ("", "done", True, False))
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_recordings_taken_by_the_previous_version(self):
         sound(self.recorder / "taken.wav")
         sound(self.recorder / "before.wav")
-        auto.watch()
-        auto.add(ID, False)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, False)
         file = self.recorder / "taken.wav"
-        auto.take(file, file.stat().st_size)
+        self.assertEqual(taking.take(file, file.stat().st_size, auto.automation.settings).outcome, taking.CREATED)
         self.assertEqual(self.shown(), {("taken.wav", "done"), ("before.wav", "new")})
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_recordings_wait_when_the_disk_is_full(self):
-        auto.watch()
-        auto.add(ID, True)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, True)
         for n in range(3):
             sound(self.recorder / f"{n}.wav")
         with patch.object(jobs, "available", side_effect=[10**9, 10**9, 0]):
             self.reconnect()
-        self.assertEqual((len(self.names()), auto.view()["problem"]), (2, auto.WAITING))
-        auto.retry[ID] = 0
-        auto.watch()
-        self.assertEqual((len(self.names()), auto.view()["problem"]), (3, ""))
+        self.assertEqual((len(self.names()), auto.automation.view()["problem"]), (2, recorder_watch.WAITING))
+        auto.automation.recorders.retry[ID] = 0
+        auto.automation.recorders.watch()
+        self.assertEqual((len(self.names()), auto.automation.view()["problem"]), (3, ""))
 
     def test_unreadable_recording_is_tried_once(self):
-        auto.watch()
-        auto.add(ID, True)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, True)
         (self.recorder / "broken.wav").write_bytes(b"x")
-        with patch.object(auto, "take", wraps=auto.take) as take:
+        with patch.object(taking, "take", wraps=taking.take) as take:
             self.reconnect()
             self.reconnect()
             self.assertEqual(take.call_count, 1)
         self.assertEqual(self.names(), [])
 
     def test_blocked_by_macos(self):
-        auto.watch()
-        auto.add(ID, True)
-        with patch.object(auto, "recordings", side_effect=PermissionError):
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, True)
+        with patch.object(taking, "recordings", side_effect=PermissionError):
             self.reconnect()
-        self.assertEqual(auto.view()["problem"], system.DENIED)
+        self.assertEqual(auto.automation.view()["problem"], system.DENIED)
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_watched_folder(self):
         inbox = self.root / "inbox"
         sound(inbox / "before.wav")
-        auto.set_inbox(str(inbox))
+        auto.automation.inbox.set(str(inbox))
         sound(inbox / "sub/airdrop.wav")
-        with patch.object(auto, "SETTLE", 60):  # 書き込みの途中かもしれない間は待つ
-            auto.watch_inbox()
+        with patch.object(inbox_module, "SETTLE", 60):  # 書き込みの途中かもしれない間は待つ
+            auto.automation.inbox.watch()
         self.assertEqual(self.names(), [])
-        auto.watch_inbox()
-        auto.watch_inbox()
+        auto.automation.inbox.watch()
+        auto.automation.inbox.watch()
         self.assertEqual(self.names(), ["airdrop.wav"])
         shutil.rmtree(inbox)
-        auto.watch_inbox()
-        self.assertEqual(auto.view()["problem"], auto.NO_INBOX)
+        auto.automation.inbox.watch()
+        self.assertEqual(auto.automation.view()["problem"], inbox_module.NO_INBOX)
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_moved_audio_is_not_imported_again(self):
@@ -273,68 +277,68 @@ class Auto(unittest.TestCase):
         place, inbox = auto.audio_place, self.root / "inbox"
         support.start(self, place.system, exclude_from_backup=lambda f: None)
         support.start(self, place.config, in_cloud=lambda p: False)
-        auto.set_inbox(str(inbox))
+        auto.automation.inbox.set(str(inbox))
         sound(inbox / "a.wav")
-        auto.watch_inbox()
-        (j,) = jobs.items.values()
+        auto.automation.inbox.watch()
+        (j,) = jobs.store.items.values()
         jobs.update(j, state="done", finished=time.time())
         place.choose(str(inbox))
         place.step(jobs)
         self.assertTrue(Path(j["audioAt"]).is_relative_to(inbox))
         for _ in range(3):
-            auto.watch_inbox()
-        self.assertEqual(len(jobs.items), 1)
-        auto.set_inbox(str(inbox / place.NAME))
-        auto.watch_inbox()
-        self.assertEqual(auto.view()["problem"], auto.OWN_FOLDER)
-        self.assertEqual(len(jobs.items), 1)
+            auto.automation.inbox.watch()
+        self.assertEqual(len(jobs.store.items), 1)
+        auto.automation.inbox.set(str(inbox / place.NAME))
+        auto.automation.inbox.watch()
+        self.assertEqual(auto.automation.view()["problem"], inbox_module.OWN_FOLDER)
+        self.assertEqual(len(jobs.store.items), 1)
 
     def test_settings_take_effect_only_after_save(self):
-        auto.set_erase(False)
+        auto.automation.switch("erase", False)
         with patch.object(system, "swap", side_effect=OSError):
-            for change, value in ((auto.set_erase, True), (auto.set_language, "en"), (auto.set_clock, True),
-                                  (auto.set_titles, False), (auto.set_folder, "other"), (auto.set_inbox, ""),
-                                  (auto.set_documents, [dict(kind="minutes")])):
+            for change, value in ((lambda v: auto.automation.switch("erase", v), True), (auto.automation.set_language, "en"), (lambda v: auto.automation.switch("clock", v), True),
+                                  (lambda v: auto.automation.switch("titles", v), False), (auto.automation.exporter.set_folder, "other"), (auto.automation.inbox.set, ""),
+                                  (auto.automation.documents.set, [dict(kind="minutes")])):
                 with self.assertRaises(OSError):
                     change(value)
-                self.assertEqual(auto.state, json.loads(auto.STORE.read_text()))
+                self.assertEqual(auto.automation.settings.values, json.loads(auto.automation.settings.path.read_text()))
             auto.audio_place.state["folder"] = "before"
             with self.assertRaises(OSError):
                 auto.audio_place.choose("")
             self.assertEqual(auto.audio_place.state["folder"], "before")
-        auto.set_erase(True)
+        auto.automation.switch("erase", True)
         with patch.object(system, "swap", side_effect=OSError), self.assertRaises(OSError):
-            auto.set_erase(False)
-        self.assertFalse(auto.state["erase"])
+            auto.automation.switch("erase", False)
+        self.assertFalse(auto.automation.settings.values["erase"])
 
     def test_clock_of_the_recorder_is_set_only_when_asked(self):
         file, rest = self.recorder / "MRECSET.TXT", "VOR:0\t//音声\r\nPART:60\r\n\r\n".encode()
         file.write_bytes(b"TIME:19:03 2020/12/25\r\n" + rest)
-        auto.watch()
-        auto.add(ID, False)
-        self.assertTrue(auto.view()["clockable"])
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, False)
+        self.assertTrue(auto.automation.view()["clockable"])
         self.reconnect()
         self.assertIn(b"2020/12/25", file.read_bytes())  # 頼まれるまで、書かない
-        auto.set_clock(True)
-        auto.watch()
+        auto.automation.switch("clock", True)
+        auto.automation.recorders.watch()
         first, left = file.read_bytes().split(b"\r\n", 1)
         self.assertLess(abs(time.mktime(time.strptime(first.decode(), "TIME:%H:%M %Y/%m/%d")) - time.time()), 130)
         self.assertEqual(left, rest)
         file.write_bytes(b"TIME:2020-12-25\r\n")  # 知らない形には書かない
-        auto.adjusted.clear()
-        auto.watch()
+        auto.automation.recorders.adjusted.clear()
+        auto.automation.recorders.watch()
         self.assertEqual(file.read_bytes(), b"TIME:2020-12-25\r\n")
         with self.assertRaises(ValueError):
-            auto.set_clock("on")
+            auto.automation.switch("clock", "on")
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_erase_requires_matching_copy_and_each_original(self):
-        auto.watch()
-        auto.add(ID, True)
-        auto.set_erase(True)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, True)
+        auto.automation.switch("erase", True)
         self.parts(("090000", 600), ("091000", 5))
         self.reconnect()
-        j, = jobs.items.values()
+        j, = jobs.store.items.values()
         folder = jobs.directory(j)
         (folder / "result").write_text("本文")
         jobs.update(j, state="done")
@@ -342,26 +346,26 @@ class Auto(unittest.TestCase):
         kept = folder / "source"
         original = kept.read_bytes()
         kept.write_bytes(original[:-2] + b"zz")
-        auto.watch()
+        auto.automation.recorders.watch()
         self.assertTrue(first.exists() and second.exists())
         kept.write_bytes(original)
         info = first.stat()
         first.write_bytes(first.read_bytes()[:-2] + b"xx")
         os.utime(first, ns=(info.st_atime_ns, info.st_mtime_ns))
-        log = auto.state["recorders"][0]["log"]
-        log[auto.mark_of(second, self.recorder, second.stat())].pop("fingerprint")
-        auto.watch()
+        log = auto.automation.settings.values["recorders"][0]["log"]
+        log[taking.mark_of(second, self.recorder, second.stat())].pop("fingerprint")
+        auto.automation.recorders.watch()
         self.assertTrue(first.exists() and second.exists())
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_unregister_while_checking_prevents_erase(self):
         path = self.recorder / "voice.wav"
         sound(path)
-        auto.watch()
-        auto.add(ID, True)
-        auto.set_erase(True)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, True)
+        auto.automation.switch("erase", True)
         self.reconnect()
-        j, = jobs.items.values()
+        j, = jobs.store.items.values()
         (jobs.directory(j) / "result").write_text("本文")
         jobs.update(j, state="done")
         safe = recorder_erase.safe
@@ -369,11 +373,11 @@ class Auto(unittest.TestCase):
         def unregister(job):
             done = safe(job)
             self.assertTrue(done)
-            auto.remove(ID)
+            auto.automation.recorders.remove(ID)
             return done
 
         with patch.object(recorder_erase, "safe", unregister):
-            auto.watch()
+            auto.automation.recorders.watch()
         self.assertTrue(path.exists())
 
     def test_split_time_does_not_wrap(self):
@@ -387,7 +391,7 @@ class Auto(unittest.TestCase):
             with wave.open(str(path), "wb") as w:
                 w.setparams((1, 2, 8000, 0, "NONE", ""))
                 w.writeframes(bytes([n + 1, 0]) * (8000 * seconds))
-            made = auto.titles.recorded(path.name) + seconds
+            made = recorder_watch.titles.recorded(path.name) + seconds
             os.utime(path, (made, made))
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
@@ -399,31 +403,31 @@ class Auto(unittest.TestCase):
             ("093515", 30),
             ("120000", 660), ("121130", 20),  # 区切りの長さでも、間が空いていれば別
         )
-        auto.watch()
-        auto.add(ID, True)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, True)
         self.reconnect()
-        made = sorted(jobs.items.values(), key=lambda j: j["recorded"])
+        made = sorted(jobs.store.items.values(), key=lambda j: j["recorded"])
         self.assertEqual([(j["name"][10:16], round(j["duration"]), j.get("parts")) for j in made], [
             ("090000", 1410, 3), ("092335", 700, None), ("093515", 30, None), ("120000", 660, None), ("121130", 20, None)])
         with wave.open(str(jobs.directory(made[0]) / "source")) as w:  # 順番どおりで、欠けも重なりもない
             data = w.readframes(w.getnframes())
         self.assertEqual(data, b"".join(bytes([n + 1, 0]) * (8000 * s) for n, s in enumerate((660, 660, 90))))
-        self.assertEqual({r["state"] for r in auto.recorded()}, {"done"})
-        self.assertFalse((jobs.STORE / "joining").exists())
-        auto.remove(ID)  # 登録し直しても、同じ録音は増えない
-        auto.add(ID, True)
-        auto.set_erase(True)
+        self.assertEqual({r["state"] for r in auto.automation.recorders.recorded()}, {"done"})
+        self.assertFalse((jobs.store.root / "joining").exists())
+        auto.automation.recorders.remove(ID)  # 登録し直しても、同じ録音は増えない
+        auto.automation.recorders.add(ID, True)
+        auto.automation.switch("erase", True)
         self.reconnect()
-        self.assertEqual(len(jobs.items), 5)
+        self.assertEqual(len(jobs.store.items), 5)
         (jobs.directory(made[0]) / "result").write_text("本文")
         jobs.update(made[0], state="done")
-        auto.watch()  # つないだ録音は、もとの 3 本とも消す
+        auto.automation.recorders.watch()  # つないだ録音は、もとの 3 本とも消す
         self.assertEqual(sorted(p.name[10:16] for p in self.recorder.rglob("*.WAV")), ["092335", "093515", "120000", "121130"])
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_compressed_recordings_are_joined_without_loss(self):
         """小型のレコーダーに多い IMA ADPCM。書かれた速度が正しくなくても、長さを正しく数える。"""
-        run = lambda *args: auto.subprocess.run([auto.config.FFMPEG, "-v", "error", *map(str, args)], check=True, capture_output=True).stdout
+        run = lambda *args: subprocess.run([auto.config.FFMPEG, "-v", "error", *map(str, args)], check=True, capture_output=True).stdout
         sound = lambda p: run("-i", p, "-f", "s16le", "-")
         paths = [self.recorder / f"R20260613-{clock}.WAV" for clock in ("090000", "100000")]
         for path, seconds in zip(paths, (3600, 20)):
@@ -432,71 +436,71 @@ class Auto(unittest.TestCase):
             data = bytearray(path.read_bytes())
             data[28:32] = (24000).to_bytes(4, "little")
             path.write_bytes(data)
-            self.assertAlmostEqual(auto.recorder_parts.audio_files.duration(path), seconds, delta=0.1)
-        (rows,) = auto.recorder_parts.chains(auto.recordings(self.recorder), self.recorder)
-        with auto.recorder_parts.joined([r[1] for r in rows]) as path:
-            self.assertAlmostEqual(auto.recorder_parts.audio_files.duration(path), 3620, delta=0.1)
+            self.assertAlmostEqual(recorder_parts.audio_files.duration(path), seconds, delta=0.1)
+        (rows,) = recorder_parts.chains(taking.recordings(self.recorder), self.recorder)
+        with recorder_parts.joined([r[1] for r in rows]) as path:
+            self.assertAlmostEqual(recorder_parts.audio_files.duration(path), 3620, delta=0.1)
             self.assertEqual(sound(path), sound(paths[0]) + sound(paths[1]))
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_accidental_recordings_are_left_until_chosen(self):
-        support.start(self, auto, SHORT=3)
+        support.start(self, recorder_watch, SHORT=3)
         self.parts(("090000", 1), ("100000", 4))
-        auto.watch()
-        auto.add(ID, True)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, True)
         self.reconnect()
-        self.assertEqual([round(j["duration"]) for j in jobs.items.values()], [4])
-        (short,) = [r for r in auto.recorded() if r["state"] == "short"]
-        self.assertFalse(auto.fetch())
-        self.assertTrue(auto.fetch(short["id"]))
-        auto.watch()
-        self.assertEqual(sorted(round(j["duration"]) for j in jobs.items.values()), [1, 4])
+        self.assertEqual([round(j["duration"]) for j in jobs.store.items.values()], [4])
+        (short,) = [r for r in auto.automation.recorders.recorded() if r["state"] == "short"]
+        self.assertFalse(auto.automation.recorders.fetch())
+        self.assertTrue(auto.automation.recorders.fetch(short["id"]))
+        auto.automation.recorders.watch()
+        self.assertEqual(sorted(round(j["duration"]) for j in jobs.store.items.values()), [1, 4])
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_choosing_one_part_takes_the_whole(self):
         self.parts(("090000", 600), ("091000", 40), ("150000", 5))
-        auto.watch()
-        auto.add(ID, False)
-        self.assertTrue(auto.fetch(next(r["id"] for r in auto.recorded() if "091000" in r["name"])))
-        auto.watch()
-        (j,) = jobs.items.values()
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, False)
+        self.assertTrue(auto.automation.recorders.fetch(next(r["id"] for r in auto.automation.recorders.recorded() if "091000" in r["name"])))
+        auto.automation.recorders.watch()
+        (j,) = jobs.store.items.values()
         self.assertEqual((j["parts"], round(j["duration"]), j["guess"]), (2, 640, False))
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_parts_are_taken_separately_when_joining_fails(self):
         self.parts(("090000", 600), ("091000", 40))
-        auto.watch()
-        with patch.object(auto.recorder_parts, "joined", side_effect=ValueError):
-            auto.add(ID, True)
+        auto.automation.recorders.watch()
+        with patch.object(recorder_parts, "joined", side_effect=ValueError):
+            auto.automation.recorders.add(ID, True)
             self.reconnect()
-        self.assertEqual(len(jobs.items), 2)
+        self.assertEqual(len(jobs.store.items), 2)
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_same_recording_is_imported_once(self):
         inbox = self.root / "inbox"
-        auto.set_inbox(str(inbox))
+        auto.automation.inbox.set(str(inbox))
         for name in ("a.wav", "copy.wav"):
             sound(inbox / name, True)
-        auto.watch_inbox()
-        self.assertEqual(len(jobs.items), 1)
-        self.assertEqual(auto.view()["taken"], 1)
-        (j,) = jobs.items.values()
+        auto.automation.inbox.watch()
+        self.assertEqual(len(jobs.store.items), 1)
+        self.assertEqual(auto.automation.view()["taken"], 1)
+        (j,) = jobs.store.items.values()
         jobs.rename(j, "定例")
         sound(self.recorder / "VOICE/b.wav", True)
-        auto.watch()
-        auto.add(ID, True)
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, True)
         self.reconnect()
-        self.assertEqual([r["state"] for r in auto.recorded()], ["done"])
-        self.assertEqual(len(jobs.items), 1)
+        self.assertEqual([r["state"] for r in auto.automation.recorders.recorded()], ["done"])
+        self.assertEqual(len(jobs.store.items), 1)
         with wave.open(str(inbox / "other.wav"), "wb") as w:  # 長さが同じでも、中身が違えば別の録音
             w.setparams((1, 2, 16000, 0, "NONE", ""))
             w.writeframes(b"\1\0" * 16000)
-        auto.watch_inbox()
-        self.assertEqual(len(jobs.items), 2)
+        auto.automation.inbox.watch()
+        self.assertEqual(len(jobs.store.items), 2)
 
     def finished(self, name="会議.wav"):
         _, made = jobs.register(name, 1)
-        j = jobs.items[made["id"]]
+        j = jobs.store.items[made["id"]]
         (jobs.directory(j) / "result").write_text("[0:00:00]\n本文\n\n―――\n元の録音（0:00:01）\n")
         jobs.update(j, state="done", finished=time.time())
         return j
@@ -504,12 +508,12 @@ class Auto(unittest.TestCase):
     def test_results_are_saved_once(self):
         self.finished("前からある.wav")
         out = self.root / "out"
-        auto.export()
+        auto.automation.exporter.export()
         time.sleep(0.01)
-        auto.set_folder(str(out))
+        auto.automation.exporter.set_folder(str(out))
         j = self.finished()
-        auto.export()
-        auto.export()
+        auto.automation.exporter.export()
+        auto.automation.exporter.export()
         files = list(out.iterdir())
         self.assertEqual(len(files), 1, files)  # 決める前にできた分は書き出さない
         self.assertTrue(files[0].name.endswith("_会議_文字起こし.txt"))
@@ -518,53 +522,53 @@ class Auto(unittest.TestCase):
             (jobs.directory(j) / "minutes").write_text(f"議事録{turn}")
             record = dict(name="議事録", model="m", version="0", finished=time.time())
             jobs.update(j, kind="minutes", report=dict(kind="minutes"), records=dict(minutes=record))
-            auto.export()
+            auto.automation.exporter.export()
         self.assertEqual(len(list(out.glob("*議事録*"))), 2)
 
     def test_missing_folder_is_reported_and_retried(self):
         out = self.root / "out"
-        auto.set_folder(str(out))
+        auto.automation.exporter.set_folder(str(out))
         self.finished()
         os.rename(out, self.root / "away")
-        auto.export()
-        self.assertEqual(auto.view()["problem"], auto.NO_FOLDER)
+        auto.automation.exporter.export()
+        self.assertEqual(auto.automation.view()["problem"], exporting.NO_FOLDER)
         os.rename(self.root / "away", out)
-        auto.export()
-        self.assertEqual((len(list(out.iterdir())), auto.view()["problem"]), (1, ""))
+        auto.automation.exporter.export()
+        self.assertEqual((len(list(out.iterdir())), auto.automation.view()["problem"]), (1, ""))
 
     def test_first_start_waits_for_airdrop(self):
         place = self.root / "inbox"
         with patch.object(auto.system, "downloads", lambda: place), patch.object(auto.system, "AIRDROP", True):
-            auto.load()
-            self.assertEqual((auto.view()["inbox"], auto.view()["airdrop"]), (str(place), True))
-            auto.set_inbox("")  # やめたら、次の起動でも戻さない
-            auto.state.update(inbox=dict(path="x", seen=[]))
-            auto.load()
-        self.assertEqual(auto.view()["inbox"], "")
+            auto.automation.load()
+            self.assertEqual((auto.automation.view()["inbox"], auto.automation.view()["airdrop"]), (str(place), True))
+            auto.automation.inbox.set("")  # やめたら、次の起動でも戻さない
+            auto.automation.settings.values.update(inbox=dict(path="x", seen=[]))
+            auto.automation.load()
+        self.assertEqual(auto.automation.view()["inbox"], "")
 
     def test_first_start_without_airdrop_is_off(self):
         with patch.object(auto.system, "AIRDROP", False):
-            auto.load()
-            self.assertEqual((auto.view()["inbox"], auto.view()["airdrop"]), ("", None))
+            auto.automation.load()
+            self.assertEqual((auto.automation.view()["inbox"], auto.automation.view()["airdrop"]), ("", None))
 
     def test_only_airdropped_audio_is_taken(self):
         inbox, came = self.root / "inbox", set()
         with patch.object(auto.system, "downloads", lambda: inbox), patch.object(auto.system, "AIRDROP", True), patch.object(
             auto.system, "airdropped", lambda p: p.name in came
-        ), patch.object(auto, "SETTLE", 0):
-            auto.set_airdrop(True)
+        ), patch.object(inbox_module, "SETTLE", 0):
+            auto.automation.inbox.set_airdrop(True)
             sound(inbox / "music.wav")
-            auto.watch_inbox()
-            self.assertEqual(len(jobs.items), 0)
+            auto.automation.inbox.watch()
+            self.assertEqual(len(jobs.store.items), 0)
             with wave.open(str(inbox / "voice.wav"), "wb") as w:
                 w.setparams((1, 2, 16000, 0, "NONE", ""))
                 w.writeframes(b"\3\1" * 70000)
             came.add("voice.wav")
-            auto.watch_inbox()
-            self.assertEqual([j["name"] for j in jobs.items.values()], ["voice.wav"])
-            auto.set_airdrop(False)  # すべてに変えても、前からある音声は取り込まない
-            auto.watch_inbox()
-            self.assertEqual(len(jobs.items), 1)
+            auto.automation.inbox.watch()
+            self.assertEqual([j["name"] for j in jobs.store.items.values()], ["voice.wav"])
+            auto.automation.inbox.set_airdrop(False)  # すべてに変えても、前からある音声は取り込まない
+            auto.automation.inbox.watch()
+            self.assertEqual(len(jobs.store.items), 1)
 
     def test_airdropped_audio_goes_through_its_folders(self):
         inbox = self.root / "inbox"
@@ -573,58 +577,118 @@ class Auto(unittest.TestCase):
         names = lambda folder: sorted(p.name for p in folder.iterdir() if p.is_file())
         with patch.object(auto.system, "downloads", lambda: inbox), patch.object(auto.system, "AIRDROP", True), patch.object(
             auto.system, "airdropped", lambda p: True
-        ), patch.object(auto, "SETTLE", 0), patch.dict(auto.audio_place.state, folder=str(kept)), patch.multiple(auto, twice={}, anyway=set()):
-            auto.set_airdrop(True)
+        ), patch.object(inbox_module, "SETTLE", 0), patch.dict(auto.audio_place.state, folder=str(kept)):
+            auto.automation.inbox.set_airdrop(True)
             for name in ("a.wav", "b.wav", "c.wav"):
                 sound(inbox / name)
             os.utime(inbox / "a.wav", (1000, 1000))
             again = (inbox / "a.wav").read_bytes()
-            auto.watch_inbox()
-            auto.watch_inbox()
-            jobs_by = {j["name"]: j for j in jobs.items.values()}
+            auto.automation.inbox.watch()
+            auto.automation.inbox.watch()
+            jobs_by = {j["name"]: j for j in jobs.store.items.values()}
             self.assertEqual((names(inbox), names(work), len(jobs_by)), ([], ["a.wav", "b.wav", "c.wav"], 3))
-            auto.set_airdrop(True)  # 途中で設定を変えても、片づけは続く
+            auto.automation.inbox.set_airdrop(True)  # 途中で設定を変えても、片づけは続く
             jobs.update(jobs_by["a.wav"], state="done")
-            auto.tidy()  # 保存先に移す前は、消さない
+            auto.automation.airdrop.tidy()  # 保存先に移す前は、消さない
             self.assertEqual(names(work), ["a.wav", "b.wav", "c.wav"])
             jobs.update(jobs_by["a.wav"], audioAt=str(kept / "日時_a.wav"))
-            auto.tidy()  # 写しが見当たらない間も、消さない
+            auto.automation.airdrop.tidy()  # 写しが見当たらない間も、消さない
             self.assertEqual(names(work), ["a.wav", "b.wav", "c.wav"])
             shutil.copyfile(work / "a.wav", kept / "日時_a.wav")
             (kept / "日時_b.mp3").write_bytes(b"x")
             jobs.update(jobs_by["b.wav"], state="done", audioAt=str(kept / "日時_b.mp3"))
-            auto.tidy()
+            auto.automation.airdrop.tidy()
             self.assertEqual((names(work), names(kept)), (["c.wav"], ["b.wav", "日時_a.wav", "日時_b.mp3"]))
             jobs.update(jobs_by["c.wav"], state="deleting")
-            auto.tidy()  # ノートを消したら、元の場所に戻す
-            self.assertEqual((names(inbox), work.exists(), auto.state["came"]), (["c.wav"], False, []))
-            auto.watch_inbox()
-            self.assertEqual((names(inbox), len(jobs.items)), (["c.wav"], 3))
+            auto.automation.airdrop.tidy()  # ノートを消したら、元の場所に戻す
+            self.assertEqual((names(inbox), work.exists(), auto.automation.settings.values["came"]), (["c.wav"], False, []))
+            auto.automation.inbox.watch()
+            self.assertEqual((names(inbox), len(jobs.store.items)), (["c.wav"], 3))
             (inbox / "a.wav").write_bytes(again)  # 同じ名前と日時で、もう一度送られた
             os.utime(inbox / "a.wav", (1000, 1000))
-            auto.watch_inbox()
-            self.assertEqual(list(auto.twice.values()), [jobs_by["a.wav"]["id"]])
+            auto.automation.inbox.watch()
+            self.assertEqual(list(auto.automation.inbox.twice.values()), [jobs_by["a.wav"]["id"]])
+
+    def test_airdropped_original_is_kept_when_it_changes_while_compared(self):
+        inbox, kept = self.root / "inbox", self.root / "kept"
+        kept.mkdir()
+        path, copy = inbox / "a.wav", kept / "a.wav"
+        sound(path)
+        size = path.stat().st_size
+        j = jobs.store.items[taking.take(path, size, auto.automation.settings).job]
+        shutil.copyfile(path, copy)
+        jobs.update(j, state="done", audioAt=str(copy))
+        original, same = path.read_bytes(), airdrop.filecmp.cmp
+
+        def changed(change):
+            def compare(*a, **k):
+                result = same(*a, **k)
+                change()
+                return result
+            return compare
+
+        def other():
+            path.write_bytes(b"another recording")
+
+        def back():
+            path.write_bytes(original)
+            shutil.copyfile(path, copy)
+            jobs.update(j, state="done", audioDeleted=False)
+
+        with patch.dict(auto.audio_place.state, folder=str(kept)):
+            for change in (other, copy.unlink, lambda: jobs.update(j, audioDeleted=True), lambda: jobs.update(j, state="deleting")):
+                back()
+                auto.automation.settings.values["came"] = [dict(job=j["id"], path=str(path), home=str(path), mark="x")]
+                with patch.object(airdrop.filecmp, "cmp", changed(change)):
+                    auto.automation.airdrop.tidy()
+                self.assertTrue(path.is_file())
+                self.assertEqual(len(auto.automation.settings.values["came"]), 1)  # あとで調べ直す
+            back()
+            auto.automation.airdrop.tidy()
+            self.assertEqual((path.exists(), copy.is_file(), auto.automation.settings.values["came"]), (False, True, []))
+
+    def test_same_recording_is_told_even_if_another_note_is_made_meanwhile(self):
+        """取り込みの間に、ほかのノートが増えても減っても、重複を取り違えない。"""
+        inbox = self.root / "inbox"
+        with patch.object(auto.system, "downloads", lambda: inbox), patch.object(auto.system, "AIRDROP", True), patch.object(
+            auto.system, "airdropped", lambda p: True
+        ), patch.object(inbox_module, "SETTLE", 0):
+            auto.automation.inbox.set_airdrop(True)
+            sound(inbox / "a.wav", True)
+            auto.automation.inbox.watch()
+            first, real = next(iter(jobs.store.items)), jobs.same_recording
+
+            def meanwhile(*a):
+                found = real(*a)
+                jobs.register("画面から.mp3", 1)
+                return found
+
+            sound(inbox / "b.wav", True)
+            with patch.object(jobs, "same_recording", meanwhile):
+                auto.automation.inbox.watch()
+            self.assertEqual(list(auto.automation.inbox.twice.values()), [first])
+            self.assertTrue((inbox / "b.wav").is_file())
 
     def test_airdropped_twice_is_asked(self):
         inbox = self.root / "inbox"
         with patch.object(auto.system, "downloads", lambda: inbox), patch.object(auto.system, "AIRDROP", True), patch.object(
             auto.system, "airdropped", lambda p: True
-        ), patch.object(auto, "SETTLE", 0), patch.multiple(auto, twice={}, anyway=set()):
-            auto.set_airdrop(True)
+        ), patch.object(inbox_module, "SETTLE", 0):
+            auto.automation.inbox.set_airdrop(True)
             for name in ("a.wav", "b.wav", "c.wav"):
                 sound(inbox / name, True)
-                auto.watch_inbox()
-            first = next(iter(jobs.items))
-            self.assertEqual((len(jobs.items), list(auto.twice.values())), (1, [first, first]))
-            one, other = auto.twice
-            self.assertTrue(auto.answer(one, False))
-            auto.watch_inbox()
-            self.assertEqual(len(jobs.items), 1)
-            self.assertTrue(auto.answer(other, True))
-            auto.watch_inbox()
-            auto.watch_inbox()
-            self.assertEqual((len(jobs.items), auto.twice, auto.anyway), (2, {}, set()))
-            self.assertFalse(auto.answer(other, True))
+                auto.automation.inbox.watch()
+            first = next(iter(jobs.store.items))
+            self.assertEqual((len(jobs.store.items), list(auto.automation.inbox.twice.values())), (1, [first, first]))
+            one, other = auto.automation.inbox.twice
+            self.assertTrue(auto.automation.inbox.answer(one, False))
+            auto.automation.inbox.watch()
+            self.assertEqual(len(jobs.store.items), 1)
+            self.assertTrue(auto.automation.inbox.answer(other, True))
+            auto.automation.inbox.watch()
+            auto.automation.inbox.watch()
+            self.assertEqual((len(jobs.store.items), auto.automation.inbox.twice, auto.automation.inbox.anyway), (2, {}, set()))
+            self.assertFalse(auto.automation.inbox.answer(other, True))
 
     @unittest.skipIf(auto.system.WINDOWS, "Mac だけ")
     def test_airdrop_is_told_by_the_mark(self):
@@ -638,16 +702,16 @@ class Auto(unittest.TestCase):
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_documents_follow_automatically(self):
         own = dict(kind="custom-" + "a" * 16, name="日報", template="短く")
-        auto.set_documents([dict(kind="actions"), own, dict(kind="split")])
-        auto.set_inbox(str(self.root / "inbox"))
+        auto.automation.documents.set([dict(kind="actions"), own, dict(kind="split")])
+        auto.automation.inbox.set(str(self.root / "inbox"))
         sound(self.root / "inbox/day.wav")
-        auto.watch_inbox()
-        auto.watch_inbox()
-        (j,) = jobs.items.values()
+        auto.automation.inbox.watch()
+        auto.automation.inbox.watch()
+        (j,) = jobs.store.items.values()
         done = []
         jobs.update(j, state="done", finished=time.time())
         for _ in range(6):
-            auto.follow_up()
+            auto.automation.documents.follow_up()
             if j["state"] != "queued":
                 break
             report = j["report"]
@@ -660,21 +724,21 @@ class Auto(unittest.TestCase):
         )
 
     def test_digests_do_not_cross(self):
-        auto.set_documents([dict(kind="homeday"), dict(kind="summary"), dict(kind="split"), dict(kind="workday")])
-        plan = {p["kind"]: p.get("source") for p in auto.state["documents"]}
+        auto.automation.documents.set([dict(kind="homeday"), dict(kind="summary"), dict(kind="split"), dict(kind="workday")])
+        plan = {p["kind"]: p.get("source") for p in auto.automation.settings.values["documents"]}
         self.assertEqual(plan, dict(split=None, homeday=None, summary="business", workday=None))
         for kind, side in reports.ONLY.items():  # 要求に何と書かれていても、決まった側だけ
             made = reports.settings(dict(kind=kind, model=support.MODEL, source="business"))
             self.assertEqual(made["source"], side)
         out = self.root / "out"
-        auto.set_folder(str(out))
+        auto.automation.exporter.set_folder(str(out))
         j = self.finished()
         jobs.update(j, kind="minutes", started=0, report=dict(kind="homeday", model="m"))
         for name in ("split", "business", "private", "homeday"):
             (jobs.directory(j) / name).write_text(name)
         jobs.complete(j)
         self.assertEqual(set(j["records"]), {"split", "business", "private", "homeday"})
-        auto.export()
+        auto.automation.exporter.export()
         self.assertEqual(len(list((out / "プライベート").iterdir())), 2)
 
     def test_new_private_document_only_needs_reports(self):
@@ -685,14 +749,14 @@ class Auto(unittest.TestCase):
         for table, value in ((reports.NAMES, "日記"), (reports.DEFAULTS, "短く"), (reports.DEFAULTS_EN, "Brief"),
                              (reports.ONLY, "private")):
             self.enterContext(patch.dict(table, {kind: value}))
-        auto.set_documents([dict(kind=kind)])
-        auto.set_folder(str(self.root / "out"))
+        auto.automation.documents.set([dict(kind=kind)])
+        auto.automation.exporter.set_folder(str(self.root / "out"))
         j = self.finished()
         folder = jobs.directory(j)
         work = folder / "work"
         work.mkdir()
-        jobs.update(j, plan=auto.state["documents"])
-        auto.follow_up()
+        jobs.update(j, plan=auto.automation.settings.values["documents"])
+        auto.automation.documents.follow_up()
         self.assertEqual(j["report"]["source"], "private")
         jobs.update(j, started=0, state="running")
         parts = [dict(label=str(i), start=i, end=i+1, text=text) for i, text in enumerate(("仕事", "私用"))]
@@ -707,7 +771,7 @@ class Auto(unittest.TestCase):
         self.assertTrue(jobs.has_output(j))
         jobs.complete(j)
         self.assertEqual(set(j["records"]), {"split", "business", "private", kind})
-        auto.export()
+        auto.automation.exporter.export()
         files = list((self.root / "out" / "プライベート").glob("*日記*.txt"))
         self.assertEqual(len(files), 1)
         self.assertIn("今日のこと", files[0].read_text(encoding="utf-8-sig"))
@@ -716,36 +780,36 @@ class Auto(unittest.TestCase):
         self.assertTrue(bases.isdisjoint({kind, "split", "workday", "homeday"}))
 
     def test_private_talk_is_never_used_when_sorting_failed(self):
-        auto.set_documents([dict(kind="split"), dict(kind="summary")])
+        auto.automation.documents.set([dict(kind="split"), dict(kind="summary")])
         j = self.finished()
-        jobs.update(j, plan=auto.state["documents"][1:])
-        auto.follow_up()
+        jobs.update(j, plan=auto.automation.settings.values["documents"][1:])
+        auto.automation.documents.follow_up()
         self.assertEqual((j["state"], j["plan"]), ("done", []))
 
     def test_formats_of_the_previous_version_are_kept(self):
         own = dict(kind="custom-" + "a" * 16, name="日報", template="短く")
-        auto.STORE.write_text(json.dumps(dict(auto.state, documents=[own, dict(kind="summary", template="一行で")])))
-        auto.load()
-        self.assertEqual(auto.view()["documents"], [own["kind"], "summary"])
+        auto.automation.settings.path.write_text(json.dumps(dict(auto.automation.settings.values, documents=[own, dict(kind="summary", template="一行で")])))
+        auto.automation.load()
+        self.assertEqual(auto.automation.view()["documents"], [own["kind"], "summary"])
         self.assertEqual(formats.find(own["kind"], "ja"), own)
         self.assertEqual(formats.find("summary", "ja")["template"], "一行で")
         # 直した書式は、次の自動作成から使う。消せば、自動作成からも外れる。
         formats.save(own["kind"], "長く", "ja", "日報")
         j = self.finished()
-        jobs.update(j, plan=auto.state["documents"])
-        auto.follow_up()
+        jobs.update(j, plan=auto.automation.settings.values["documents"])
+        auto.automation.documents.follow_up()
         self.assertEqual(j["report"]["template"], "長く")
         formats.delete(own["kind"])
-        auto.drop_document(own["kind"])
-        self.assertEqual(auto.view()["documents"], ["summary"])
+        auto.automation.documents.drop(own["kind"])
+        self.assertEqual(auto.automation.view()["documents"], ["summary"])
         jobs.update(j, state="done", plan=[dict(kind=own["kind"])])
-        auto.follow_up()
+        auto.automation.documents.follow_up()
         self.assertEqual((j["state"], j["plan"]), ("done", []))
 
     def test_bad_documents(self):
         for rows in ("x", [1], [dict(kind="business")], [dict(kind="nope")], [dict(kind="summary")] * 2):
             with self.assertRaises(ValueError, msg=rows):
-                auto.set_documents(rows)
+                auto.automation.documents.set(rows)
 
     def test_sorting(self):
         texts = ["見積もりの件", "お昼なに食べる", "うーん", "納期の確認", "答えのない発言"]
@@ -773,14 +837,14 @@ class Auto(unittest.TestCase):
         self.assertIn("00:00:00–00:00:05  プライベート\n02:00:00–02:00:05", rows)
 
     def test_sorted_files_go_to_separate_folders(self):
-        auto.set_folder(str(self.root / "out"))
+        auto.automation.exporter.set_folder(str(self.root / "out"))
         j = self.finished()
         folder = jobs.directory(j)
         jobs.update(j, kind="minutes", started=0, report=dict(kind="split", model="m"))
         for kind in ("split", "business", "private"):
             (folder / kind).write_text(kind)
         jobs.complete(j)
-        auto.export()
+        auto.automation.exporter.export()
         made = {str(p.relative_to(self.root / "out").parent) for p in (self.root / "out").rglob("*.txt")}
         self.assertEqual(made, {".", "業務", "プライベート"})
 
@@ -791,8 +855,8 @@ class Auto(unittest.TestCase):
                 auto.place(bad)
 
     def test_synced_folder_is_marked(self):
-        auto.set_folder(str(self.root / "Dropbox/notes"))
-        self.assertTrue(auto.view()["synced"])
+        auto.automation.exporter.set_folder(str(self.root / "Dropbox/notes"))
+        self.assertTrue(auto.automation.view()["synced"])
 
 
 if __name__ == "__main__":

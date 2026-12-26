@@ -34,7 +34,7 @@ class Redo(unittest.TestCase):
             f.writeframes(bytes(30 * 32000))
         data = audio.getvalue()
         _, made = s.register("a.wav", len(data), corrector=support.MODEL)
-        self.job = s.items[made["id"]]
+        self.job = s.store.items[made["id"]]
         self.assertEqual(s.upload(self.job, io.BytesIO(data), len(data)), 200)
         self.folder = s.directory(self.job)
         (self.folder / "result").write_text(RAW)
@@ -225,6 +225,31 @@ class RedoScreen(Redo):
         p.wait_for_timeout(2000)
         self.assertFalse(p.is_visible("#redoBox"))
         self.assertFalse(self.errors)
+
+    def test_note_closed_while_waiting_for_the_answer(self):
+        """返事を待つ間にノートを閉じても、画面が壊れない。"""
+        for path in ("doubts", "redo"):
+            with self.subTest(path):
+                p, held = self.open(), []
+                p.route(f"**/jobs/*/{path}", lambda route: held.append(route))
+                if path == "redo":
+                    p.click("#redoOpen")
+                    p.locator(".pick").nth(0).click()
+                    p.click("#redoRun")
+                else:
+                    p.evaluate("""()=>{note.doubts=[{id:'x',index:0,at:0,time:0,text:'はい'}];drawSections()}""")
+                    p.locator(".doubt button").nth(2).click()
+                for _ in range(50):
+                    if held:
+                        break
+                    p.wait_for_timeout(50)
+                p.evaluate("closeNote(true)")
+                p.wait_for_selector("#reader", state="hidden")
+                held[0].fulfill(json={})
+                p.wait_for_timeout(300)
+                self.assertEqual(self.errors, [])
+                self.assertEqual(p.inner_text("#notice"), "")  # 成功したのに、失敗の知らせを出さない
+                p.close()
 
     def test_result_waits_until_decided(self):
         """閉じても案は残る。その間に直した区間には使わない。"""

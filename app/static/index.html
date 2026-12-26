@@ -125,22 +125,25 @@
 </main>
 <dialog id="menu" class="panel" aria-labelledby="menuTitle">
 <div class="fileHead"><h2 id="menuTitle" tabindex="-1">設定</h2><button id="menuClose" aria-label="閉じる"><svg class="i"><use href="#close"/></svg></button></div>
-<h3>取り込み</h3>
+<h3>接続</h3>
 <div class="group rows">
-<button id="remoteOpen" aria-haspopup="dialog"><svg class="i"><use href="#phoneIcon"/></svg><b>スマホ・PC</b><span id="nowRemote"></span><svg class="i go"><use href="#chev"/></svg></button>
-<button id="flowOpen" aria-haspopup="dialog"><svg class="i"><use href="#recorderIcon"/></svg><b class="withPath">文字起こしの自動化<small id="nowFlow"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="remoteOpen" aria-haspopup="dialog"><svg class="i"><use href="#phoneIcon"/></svg><b class="withPath">スマホ・PC<small id="nowRemote"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 </div>
 <h3>文字起こし</h3>
 <div class="group rows">
-<button id="dictionary" aria-haspopup="dialog"><svg class="i"><use href="#bookIcon"/></svg><b>用語辞書</b><span id="nowDictionary"></span><svg class="i go"><use href="#chev"/></svg></button>
-<button id="llmOpen" aria-haspopup="dialog"><svg class="i"><use href="#chipIcon"/></svg><b>校正・文書のAI</b><span id="nowLlm"></span><svg class="i go"><use href="#chev"/></svg></button>
+<button id="dictionary" aria-haspopup="dialog"><svg class="i"><use href="#bookIcon"/></svg><b class="withPath">用語辞書<small id="nowDictionary"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="llmOpen" aria-haspopup="dialog"><svg class="i"><use href="#chipIcon"/></svg><b class="withPath">校正・文書のAI<small id="nowLlm"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+</div>
+<h3>自動化</h3>
+<div class="group rows">
+<button id="flowOpen" aria-haspopup="dialog"><svg class="i"><use href="#recorderIcon"/></svg><b class="withPath">録音の文字起こし<small id="nowFlow"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="folderOpen" aria-haspopup="dialog"><svg class="i"><use href="#trayIcon"/></svg><b class="withPath">文字起こしの書き出し<small id="nowFolder"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="keepOpen" aria-haspopup="dialog"><svg class="i"><use href="#clockIcon"/></svg><b class="withPath">音声・ノートの削除<small id="nowKeep"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 </div>
 <h3>保存</h3>
 <div class="group rows">
 <button id="audioOpen" aria-haspopup="dialog"><svg class="i"><use href="#folderIcon"/></svg><b class="withPath">取り込んだ音声の保存先<small id="nowAudio"></small></b><svg class="i go"><use href="#chev"/></svg></button>
-<button id="folderOpen" aria-haspopup="dialog"><svg class="i"><use href="#trayIcon"/></svg><b class="withPath">文字起こしの自動書き出し<small id="nowFolder"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 <button id="backupOpen" aria-haspopup="dialog"><svg class="i"><use href="#archiveIcon"/></svg><b class="withPath">ノートのバックアップ<small>別のパソコンへの移行にも</small></b><svg class="i go"><use href="#chev"/></svg></button>
-<button id="keepOpen" aria-haspopup="dialog"><svg class="i"><use href="#clockIcon"/></svg><b class="withPath">音声・ノートの自動削除<small id="nowKeep"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 </div>
 <h3>起動</h3>
 <div id="iconGroup" class="group rows"><label class="switchRow iconRow" id="iconRow"><svg class="i"><use href="#screenIcon"/></svg><b>デスクトップのアイコン</b><input type="checkbox" role="switch" id="iconOn"></label>
@@ -148,7 +151,7 @@
 <button id="homeOpen" aria-haspopup="dialog" hidden><svg class="i"><use href="#phoneIcon"/></svg><b>ホーム画面に追加</b><span></span><svg class="i go"><use href="#chev"/></svg></button></div>
 <p id="loginHint" class="foot">画面を開かず裏で始まる。Dockには出ない</p>
 <p id="iconProblem" class="foot error" role="alert" hidden></p>
-<div id="updateGroup" class="group rows"><button id="updateOpen" aria-haspopup="dialog"><svg class="i"><use href="#updateIcon"/></svg><b>アップデート</b><span id="nowUpdate"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<div id="updateGroup" class="group rows"><button id="updateOpen" aria-haspopup="dialog"><svg class="i"><use href="#updateIcon"/></svg><b class="withPath">アップデート<small id="nowUpdate"></small></b><svg class="i go"><use href="#chev"/></svg></button></div>
 <h3 class="last">表示言語</h3>
 <div id="languages" role="group" aria-label="表示言語"><button lang="ja">日本語</button><button lang="en">English</button></div>
 <div id="quitGroup" class="group rows"><button id="quit" class="trash">HereScribeを終了</button></div>
@@ -190,7 +193,7 @@
 <button id="joinAgain" class="primary wide" hidden>やり直す</button>
 </dialog>
 <dialog id="flowBox" class="fileDialog panel" aria-labelledby="flowTitle">
-<div class="fileHead"><button id="flowClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="flowTitle" tabindex="-1" autofocus>文字起こしの自動化</h2></div>
+<div class="fileHead"><button id="flowClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="flowTitle" tabindex="-1" autofocus>録音の自動文字起こし</h2></div>
 <p class="foot autoProblem" data-of="recorder" role="alert" hidden></p>
 <h3><i class="step">1</i><span>取り込み元</span></h3>
 <div class="group rows"><ul id="autoRecorders" aria-label="ボイスレコーダー"></ul><button id="recordedOpen" aria-haspopup="dialog" hidden><b>レコーダーの録音</b><span id="nowRecorded"></span><svg class="i go"><use href="#chev"/></svg></button>

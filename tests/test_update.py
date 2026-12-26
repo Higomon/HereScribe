@@ -149,7 +149,7 @@ class Update(unittest.TestCase):
         with patch.object(time, "monotonic", return_value=20) as clock:
             for second in (20, 23):
                 clock.return_value = second
-                with update.writing(edit=True):
+                with jobs.gate.writing(edit=True):
                     self.assertFalse(update.idle())
                 clock.return_value += 2
                 self.assertFalse(update.idle())
@@ -157,22 +157,22 @@ class Update(unittest.TestCase):
             self.assertTrue(update.idle())
 
     def test_switch_waits_for_sound_and_blocks_new_writes(self):
-        jobs.uploads["note"] = object()
+        jobs.receiving.stops["note"] = object()
         self.assertFalse(update.idle())
-        jobs.uploads.clear()
-        with update.writing() as accepted:
+        jobs.receiving.stops.clear()
+        with jobs.gate.writing() as accepted:
             self.assertTrue(accepted)
             self.assertFalse(update.idle())
         self.assertTrue(update.idle())
-        with patch.object(jobs, "switching", True), update.writing() as accepted:
+        with patch.object(jobs.gate, "closed", True), jobs.gate.writing() as accepted:
             self.assertFalse(accepted)
             self.assertEqual(jobs.register("a.wav", 1)[0], 409)
 
     def test_waits_for_transcription(self):
-        jobs.items["1"] = dict(state="running")
+        jobs.store.items["1"] = dict(state="running")
         with patch.object(jobs, "busy", lambda j: True):
             self.assertFalse(update.idle())
-        jobs.items.clear()
+        jobs.store.items.clear()
         self.assertTrue(update.idle())
 
 

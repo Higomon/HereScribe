@@ -73,7 +73,7 @@ def chains(rows, mount):
 @contextlib.contextmanager
 def joined(paths):
     """つないだ 1 本。音は変えない。使い終わったら消す。"""
-    folder = jobs.STORE / "joining"
+    folder = jobs.store.root / "joining"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(mode=system.PRIVATE)
     try:

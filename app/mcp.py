@@ -231,19 +231,17 @@ def absolute(text):
     return path
 
 
-uploads = {}
-
-
-def send(cookie, key, path, size):
+def send(cookie, key, path, size, result):
+    """別のスレッドで送る。成否は、頼んだ側が渡した result に入れる。"""
     try:
         with path.open("rb") as f:
             status, _ = request(
                 cookie, "PUT", f"/jobs/{key}", f, {"Content-Length": str(size)}, UPLOAD_TIMEOUT
             )
-        uploads[key]["status"] = status
+        result["status"] = status
     except (OSError, http.client.HTTPException):
-        uploads[key]["status"] = 0
-    if uploads[key]["status"] >= 300 or not uploads[key]["status"]:
+        result["status"] = 0
+    if not 200 <= result["status"] < 300:
         try:  # 受け取れなかった録音を一覧に残さない。
             request(cookie, "DELETE", f"/jobs/{key}")
         except (OSError, http.client.HTTPException):
@@ -271,13 +269,13 @@ def transcribe(cookie, path, language="ja", max_speakers=8, correct=True, terms=
         dictionary=True,
     )
     key = json.loads(ask(cookie, "POST", "/jobs", data))["id"]
-    thread = threading.Thread(target=send, args=(cookie, key, path, size))
-    uploads[key] = dict(thread=thread, status=None)
+    result = dict(status=0)
+    thread = threading.Thread(target=send, args=(cookie, key, path, size, result))
     thread.start()
     thread.join(WAIT)
     if thread.is_alive():
         return dict(id=key, state="receiving", ai_correction=bool(model))
-    status = uploads[key]["status"]
+    status = result["status"]
     if not 200 <= status < 300:
         raise Failed(PROBLEMS.get(status, "The app could not receive the file."))
     return dict(view(find(cookie, key)), ai_correction=bool(model))

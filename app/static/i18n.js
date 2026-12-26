@@ -239,7 +239,7 @@ const EN={
   'AIでタイトル':'AI titles','例　2026-12-26 業務）展示会への出張':'Example: 2026-12-26 Work - Trip to trade show','タイトルを作成中':'Creating a title',' 録音':' recorded','（日付は推定）':' (estimated date)','元のファイル名　':'Original file: ',
   '名前を変更':'Rename','ノートの名前':'Note name','　／　音声ファイルなし':' / Audio file missing',
   '取り込み済みの録音です':'This recording is already imported','取り込み済みの録音を除外　':'Already imported, skipped: ','移動中　残り':'Moving. Remaining: ','　／　音声の保存先が未接続':' / Audio location not connected',
-  '文字起こしの自動化':'Automatic transcription','取り込み元':'Source','文書の作成':'Documents','作る文書':'Documents to create','未設定':'Not set up','レコーダー':'Recorder','USBで接続すると、登録ボタンを表示':'Connect by USB to register','未取り込み ':'Not imported: ',
+  '録音の自動文字起こし':'Automatic transcription','自動化':'Automation','接続':'Connection','録音の文字起こし':'Transcribe recordings','文字起こしの書き出し':'Export transcripts','音声・ノートの削除':'Delete audio and notes','取り込み元':'Source','文書の作成':'Documents','作る文書':'Documents to create','未設定':'Not set up','レコーダー':'Recorder','USBで接続すると、登録ボタンを表示':'Connect by USB to register','未取り込み ':'Not imported: ',
   'レコーダーの録音':'On the recorder','読み取り不可':'Unreadable','ノートは削除済み':'Note deleted','取り込み待ち':'Waiting','取り込み済み':'Imported',
   '未取り込みをすべて取り込む':'Import all remaining:','すべて取り込みますか？':'Import all?','順番に文字起こし。件数が多いと時間がかかる':'Transcribed one by one. Many recordings take a long time.','すべて表示':'Show all:',
   'ボイスレコーダー':'Voice recorder',

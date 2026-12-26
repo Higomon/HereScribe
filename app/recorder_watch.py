@@ -1,0 +1,280 @@
+"""登録したボイスレコーダーを見張り、つながったら新しい録音を取り込む。
+
+もとの録音は変えない。消すのは recorder_erase.py、時刻を書くのは recorder_clock.py で、どちらも利用者がオンにしたときだけ。
+"""
+
+import shutil
+import subprocess
+import sys
+import time
+
+import audio_files
+import jobs
+import recorder_clock
+import recorder_erase
+import recorder_parts
+import system
+import taking
+import titles
+
+RETRY = 60  # 空き不足などのときに、もう一度試すまでの秒数
+TWINS = "同じ番号の機器が2台あり、見分けられません。1台だけを接続してください。"
+WAITING = "空き容量が足りません。空きしだい、続きを取り込みます。"
+GLANCE = 5  # 画面に出す一覧を、読み直さずに使う秒数
+SHORT = 3  # 録音がこの秒数より短ければ、電源の入れ切りなどとみなして取り込まない
+ADJUST = 600  # つないでいる間、時刻を書き直す間隔。抜いたときのずれは、これより小さい
+CLOCK = 3600  # 時計のずれとして見のがす秒数
+MAX_ROWS = 300
+
+
+def dated(source, mark, name, made):
+    """レコーダーの録音の日時と、それが推定か。
+
+    時計の合っていない機種がある。これからの日時や、前につないだ時より古い「新しい録音」は信じず、取り込んだ日にする。
+    """
+    when, now = titles.recorded(name) or made, time.time()
+    older = when < source.get("last", 0) - CLOCK and mark not in source.get("asked", ())
+    return (now, True) if when > now + CLOCK or older else (when, False)
+
+
+def too_short(source, group):
+    mark, path = group[0][:2]
+    if len(group) > 1 or mark in source.get("asked", ()):
+        return False
+    try:
+        seconds = audio_files.duration(path)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return seconds is not None and seconds < SHORT
+
+
+class RecorderMonitor(taking.Collector):
+    def __init__(self, settings, eraser):
+        super().__init__(settings)
+        self.eraser = eraser
+        self.problem = ""
+        self.mounted = {}  # 場所 → 識別子（調べられないものは空）
+        self.adjusted = {}  # 場所 → 次に時刻を合わせる時刻
+        self.retry = {}  # 識別子 → 次に調べる時刻
+        self.glances = {}  # 場所 → (見た時刻, 中の録音)。画面に出すときだけ使う
+
+    def refresh_mounts(self):
+        """つながっているボリュームを調べ、新しくつながった識別子を返す。"""
+        try:
+            now = system.volumes()
+        except OSError:
+            now = set()
+        for gone in set(self.mounted) - now:
+            del self.mounted[gone]
+        fresh = []
+        for path in now - set(self.mounted):
+            self.mounted[path] = system.volume_id(path)
+            fresh.append(self.mounted[path])
+        return fresh
+
+    def places(self):
+        """識別子 → 場所。同じ識別子が 2 台つながっていれば、どちらか分からないので、どちらも使わない。"""
+        keys = list(self.mounted.values())
+        return {key: path for path, key in self.mounted.items() if key and keys.count(key) == 1}
+
+    def connected(self, source, folder):
+        """いまもその機器か。見回りの間に、同じ場所へ別の機器が差し替えられることがある。"""
+        if system.volume_id(folder) == source["id"]:
+            return True
+        with self.settings.lock:
+            self.mounted.pop(folder, None)  # 次の見回りで調べ直す
+        return False
+
+    def watch(self):
+        """つながったレコーダーと、やり直しの時刻が来たレコーダーを調べる。"""
+        now = time.monotonic()
+        with self.settings.lock:
+            for key in self.refresh_mounts():
+                self.retry[key] = now
+            known = {r["id"]: r for r in self.settings["recorders"]}
+            there = self.places()
+            due = [(known[key], path) for key, path in there.items() if key in known and self.retry.get(key, float("inf")) <= now]
+            twins = known.keys() & (set(self.mounted.values()) - there.keys())
+            if twins or self.problem == TWINS:
+                self.problem = TWINS if twins else ""
+        for recorder, path in due:
+            if not self.connected(recorder, path):
+                continue
+            with self.settings.lock:
+                self.retry.pop(recorder["id"], None)
+            try:
+                left, problem = self.take_new(recorder, path), ""
+            except PermissionError:
+                left, problem = True, system.DENIED
+            except OSError:  # 読んでいる途中で抜かれた
+                left, problem = path.exists(), ""
+            with self.settings.lock:
+                self.problem = problem or (WAITING if left else "")
+                if left:
+                    self.retry[recorder["id"]] = time.monotonic() + RETRY
+        self.set_clocks()
+        self.eraser.erase(self)
+
+    def take_new(self, source, folder):
+        """新しい録音を取り込む。残りがあれば True。"""
+        with self.settings.lock:
+            seen = set(source["seen"])
+        rows = [row for row in taking.recordings(folder) if row[0] not in seen]
+        left = self.collect(source, folder, recorder_parts.chains(rows, folder))
+        with self.settings.lock:
+            if left is False and self.settings.in_use(source):
+                source.update(last=time.time(), asked=[])
+                self.settings.save()
+        return left
+
+    def accept(self, source, group):
+        mark, path, _, made = group[0]
+        if too_short(source, group):
+            return taking.Taken(taking.REFUSED), dict(short=True)
+        with recorder_erase.originals(group) as fingerprints:
+            done = taking.take_group(group, self.settings, *dated(source, mark, path.name, made))
+        return done, dict(fingerprints=fingerprints)
+
+    def note(self, source, group, done, about):
+        for mark, _, _, made in group:
+            entry = dict(job=done.job, made=made, **(dict(short=True) if about.get("short") else {}))
+            self.eraser.remember(entry, mark, about.get("fingerprints", {}))
+            source.setdefault("log", {})[mark] = entry
+
+    def set_clocks(self):
+        """つながっているレコーダーの時刻を合わせる。"""
+        with self.settings.lock:
+            there = self.places() if self.settings["clock"] else {}
+            work = [(r, there[r["id"]]) for r in self.settings["recorders"] if r["id"] in there]
+            for gone in set(self.adjusted) - {path for _, path in work}:
+                del self.adjusted[gone]
+        for recorder, path in work:
+            if not self.connected(recorder, path):
+                continue
+            if time.monotonic() >= self.adjusted.get(path, 0):
+                self.adjusted[path] = time.monotonic() + ADJUST
+                try:
+                    recorder_clock.adjust(path)
+                except OSError:  # 抜かれたか、書き込めない。次の回に試す
+                    print("レコーダーの時刻を書けません", file=sys.stderr, flush=True)
+
+    def add(self, key, old):
+        """レコーダーを登録する。いま入っている録音は、頼まれたときだけ取り込む。"""
+        with self.settings.lock:
+            path = self.places().get(key)
+            if not path or any(r["id"] == key for r in self.settings["recorders"]):
+                return False
+        seen = [] if old else [row[0] for row in taking.recordings(path)]
+        with self.settings.lock:
+            recorder = dict(id=key, name=system.volume_name(path), seen=seen)
+            self.settings.save(recorders=[*self.settings["recorders"], recorder])
+            self.retry[key] = time.monotonic()
+        return True
+
+    def remove(self, key):
+        with self.settings.lock:
+            left = [r for r in self.settings["recorders"] if r["id"] != key]
+            found = len(left) < len(self.settings["recorders"])
+            self.settings.save(recorders=left)
+            return found
+
+    def inside(self, path):
+        """つながったレコーダーの中の録音。画面が何度も聞くので、少しの間は前の答えを使う。"""
+        now = time.monotonic()
+        when, rows = self.glances.get(path, (0, None))
+        if rows is None or now - when > GLANCE:
+            try:
+                rows = taking.recordings(path)
+            except OSError:
+                rows = []
+            self.glances[path] = (time.monotonic(), rows)
+        return rows
+
+    def recorded(self):
+        """登録したレコーダーの録音と、取り込んだかどうか。新しい順。
+
+        取り込みの記録に、ファイル名は残さない。名前は、レコーダーの中かノートから出す。ノートを消せば、名前も消える。
+        """
+        with self.settings.lock:
+            found = self.places()
+            sources = [
+                (r["id"], found.get(r["id"]), set(r["seen"]), dict(r.get("log", {}))) for r in self.settings["recorders"]
+            ]
+        with jobs.lock:
+            notes = {j["id"]: (j.get("original", j["name"]), j["size"]) for j in jobs.store.living()}
+        known, rows = set(notes.values()), []
+        for key, path, seen, log in sources:
+            there = {r[0]: r for r in self.inside(path)} if path else {}
+            for mark in there.keys() | log.keys():
+                row, entry = there.get(mark), log.get(mark)
+                name = row[1].name if row else ""
+                if entry:
+                    status = "done" if entry["job"] else "short" if entry.get("short") else "failed"
+                    name = name or notes.get(entry["job"], ("",))[0]
+                elif mark not in seen:
+                    status = "waiting"
+                else:  # 登録の前から入っていた録音か、記録を付ける前の版で取り込んだ録音
+                    status = "done" if (name, row[2]) in known else "new"
+                rows.append(
+                    dict(
+                        recorder=key,
+                        id=mark,
+                        name=name,
+                        made=entry["made"] if entry else row[3],
+                        state=status,
+                        here=bool(row),
+                        deleted=bool(entry and entry["job"] and entry["job"] not in notes),
+                    )
+                )
+        return sorted(rows, key=lambda r: (-r["made"], r["name"]))
+
+    def listed(self):
+        rows = self.recorded()
+        return dict(rows=rows[:MAX_ROWS], total=len(rows), new=sum(r["state"] == "new" for r in rows))
+
+    def fetch(self, mark=None):
+        """取り込んでいない録音を取り込む。印がなければ、まだのもの全部。読めなかった録音は、選んだときだけ。"""
+        wanted = {}
+        for r in self.recorded():
+            if r["here"] and (r["state"] == "new" if mark is None else r["id"] == mark and r["state"] in ("new", "failed", "short")):
+                wanted.setdefault(r["recorder"], set()).add(r["id"])
+        if mark is not None:  # 分かれて保存された録音は、1 つ選べば続きも一緒に取り込む
+            with self.settings.lock:
+                there = self.places()
+            for key, marks in wanted.items():
+                new = {r["id"] for r in self.recorded() if r["recorder"] == key and r["state"] in ("new", "failed", "short")}
+                rows = [row for row in self.inside(there[key]) if row[0] in new] if key in there else []
+                for group in recorder_parts.chains(rows, there.get(key, "")):
+                    found = {row[0] for row in group}
+                    marks |= found if found & marks else set()
+        with self.settings.lock:
+            for recorder in self.settings["recorders"]:
+                marks = wanted.get(recorder["id"])
+                if marks:
+                    recorder["asked"] = [*recorder.get("asked", []), *marks]  # 前から入っていた録音。古くてよい
+                    recorder["seen"] = [m for m in recorder["seen"] if m not in marks]
+                    for m in marks:
+                        recorder.get("log", {}).pop(m, None)
+                    self.retry[recorder["id"]] = time.monotonic()
+            self.settings.save()
+        return bool(wanted)
+
+    def unknown(self, there):
+        """つながっている、まだ登録していないレコーダー。(一覧, 読めないものがあったか)"""
+        with self.settings.lock:
+            known = {r["id"] for r in self.settings["recorders"]}
+        found, denied = [], False
+        for key, path in there.items():
+            if key in known:
+                continue
+            try:
+                rows, total = taking.recordings(path), shutil.disk_usage(path).total
+            except PermissionError:
+                denied = True
+                continue
+            except OSError:
+                continue
+            if rows:  # 録音の入っていない外付けディスクは出さない。
+                latest = max(titles.recorded(row[1].name) or row[3] for row in rows)
+                found.append(dict(id=key, name=system.volume_name(path), count=len(rows), bytes=total, latest=latest))
+        return found, denied

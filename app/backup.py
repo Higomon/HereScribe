@@ -69,7 +69,7 @@ def view():
         current = counts if running() else None
     if current is None:
         with jobs.lock:
-            notes = [j.copy() for j in jobs.items.values() if not jobs.busy(j)]
+            notes = [j.copy() for j in jobs.store.all() if not jobs.busy(j)]
         rows = [j for j in notes if jobs.has_text(j)]
         current = len(rows), sum(n for _, n in jobs.audio_sizes(rows))
     with lock:
@@ -111,7 +111,7 @@ def begin(kind, action, *args):
                 phase, total = "", 0
 
     with lock:
-        if phase or jobs.switching:
+        if phase or jobs.gate.closed:
             return False
         stop.clear()
         unwritten = None
@@ -212,9 +212,9 @@ def write(folder, audio):
     if config.in_program(folder):
         fail(config.PROGRAM)
     with jobs.lock:
-        rows = sorted((j for j in jobs.items.values() if exportable(j)), key=lambda j: j["created"])
+        rows = sorted((j for j in jobs.store.all() if exportable(j)), key=lambda j: j["created"])
         ids = {j["id"] for j in rows}
-        busy = sum(j["id"] not in ids and j["state"] != "deleting" for j in jobs.items.values())
+        busy = sum(j["id"] not in ids and j["state"] != "deleting" for j in jobs.store.all())
         sounds = [j.copy() for j in rows] if audio else []
     sizes = {j["id"]: n for j, n in jobs.audio_sizes(sounds)}
     size = sum(sizes.values())
@@ -254,7 +254,7 @@ def add(z, j, number, audio):
     """ノート 1 件。途中で消されたものや、記録にできないものは None。"""
     source = None
     with jobs.lock:
-        if j["id"] not in jobs.items or not exportable(j):
+        if not jobs.store.holds(j) or not exportable(j):
             return None
         folder, info = jobs.directory(j), jobs.info(j)
         try:
@@ -413,7 +413,7 @@ def bring(z, row):
         raise ValueError
     size = sound_size(z, row)
     with jobs.lock:
-        if key in jobs.items:
+        if key in jobs.store.items:
             advance(size)
             return "known"
     data = note_archive.unpack(member(z, row["note"], note_archive.LIMIT))

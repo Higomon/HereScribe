@@ -1,5 +1,5 @@
 'use strict';
-// 文書の書式。Mac に 1 か所だけ置き、「文書を作る」と「文字起こしの自動化」の「作る文書」の両方で同じものを使う。
+// 文書の書式。Mac に 1 か所だけ置き、「文書を作る」と「録音の自動文字起こし」の「作る文書」の両方で同じものを使う。
 let formatList=[];
 const formatLabel=f=>f.own?f.name:say(f.name);
 const formatOf=kind=>formatList.find(f=>f.kind===kind);

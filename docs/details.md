@@ -30,7 +30,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Mac
 
-1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.7/HereScribe-Mac-0.1.7.dmg)
+1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.8/HereScribe-Mac-0.1.8.dmg)
 2. ダウンロードした「HereScribe-Mac」を開き、「Install HereScribe」をダブルクリック
 3. 警告が出たら「完了」を選択。「システム設定」→「プライバシーとセキュリティ」→画面下部の「このまま開く」
 4. もう一度「このまま開く」を選択。導入後に自動で起動
@@ -52,7 +52,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Windows（試験版）
 
-1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.7/HereScribe-Windows-0.1.7.exe)し、「HereScribe-Windows」を開く
+1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.8/HereScribe-Windows-0.1.8.exe)し、「HereScribe-Windows」を開く
 2. 青い警告が出たら「詳細情報」→「実行」
 3. 「始める」を選択。導入後に自動で起動
 
@@ -88,7 +88,7 @@ Claude CodeやCodexにこのページのURLを渡し、「これをインスト�
 
 ### 自動で取り込むには
 
-「設定」→「文字起こしの自動化」で取り込み元を選択。自動取り込みはHereScribeの起動中のみ。
+「設定」→「自動化」→「録音の文字起こし」で取り込み元を選択。自動取り込みはHereScribeの起動中のみ。
 
 | 取り込み元 | 最初の設定後の操作 |
 |---|---|
@@ -96,7 +96,7 @@ Claude CodeやCodexにこのページのURLを渡し、「これをインスト�
 | iPhoneからの送信 | ファイルを近くのMacに送る機能「AirDrop」で録音を送信 |
 | 指定フォルダ | 選んだフォルダに音声ファイルを保存 |
 
-- **文書の自動作成とGmailでの完了通知**は、それぞれ「文字起こしの自動化」でオンにした場合のみ。登録した端末でノートを開くリンクも追加可能
+- **文書の自動作成とGmailでの完了通知**は、それぞれ「録音の自動文字起こし」でオンにした場合のみ。登録した端末でノートを開くリンクも追加可能
 - 録音や本文はメールに含まれない。題名・ファイル名・文書名は文面に入れた場合のみGoogleに送信
 
 ### 外出先からスマホで使うには

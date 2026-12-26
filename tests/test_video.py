@@ -47,14 +47,14 @@ class Video(unittest.TestCase):
         raw = path.read_bytes()
         status, ref = s.register(path.name, len(raw))
         self.assertEqual(status, 201)
-        j = s.items[ref["id"]]
+        j = s.store.items[ref["id"]]
         self.assertEqual(s.upload(j, io.BytesIO(raw), len(raw)), 200)
         for _ in range(200):
             with s.lock:
-                if j["id"] not in s.uploads:
+                if j["id"] not in s.receiving.stops:
                     break
             time.sleep(0.05)
-        self.assertNotIn(j["id"], s.uploads)
+        self.assertNotIn(j["id"], s.receiving.stops)
         d = s.directory(j)
         self.assertFalse((d / "incoming").exists())
         self.assertFalse((d / "extract.mp3").exists())
@@ -139,7 +139,7 @@ class Video(unittest.TestCase):
                 ),
             )
             p.locator("#notice", has_text="読み取れません").wait_for()
-            self.assertFalse(s.items)
+            self.assertFalse(s.store.items)
             p.set_input_files("#noteFile", bundle)
             with patch.object(
                 s.note_archive, "unpack", wraps=s.note_archive.unpack
@@ -163,7 +163,7 @@ class Video(unittest.TestCase):
             p.click("#list .name")
             p.locator("#sections .transport button:enabled").first.wait_for()  # 開き直しても、音声が残る
             self.assertGreater(p.locator("#reviewAudio").evaluate("a=>a.duration"), 2)
-            self.assertEqual(len(s.items), 1)
+            self.assertEqual(len(s.store.items), 1)
             b.close()
 
 

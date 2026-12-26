@@ -24,7 +24,7 @@ class Base(unittest.TestCase):
 
     def note(self, name="会議.mp3", **more):
         _, made = jobs.register(name, 3)
-        j = jobs.items[made["id"]]
+        j = jobs.store.items[made["id"]]
         (jobs.directory(j) / "source").write_bytes(b"abc")
         (jobs.directory(j) / "result").write_text("本文")
         jobs.update(j, **dict(dict(state="done", finished=time.time()), **more))
@@ -65,7 +65,7 @@ class AudioPlace(Base):
         self.assertEqual(len(self.files()), 1)
         audio_place.step(jobs)
         self.assertEqual(self.files(), [])
-        self.assertIn(j["id"], jobs.items)
+        self.assertIn(j["id"], jobs.store.items)
         self.assertFalse(jobs.info(j)["hasAudio"])
         gone = self.note("b.mp3")
         audio_place.step(jobs)
@@ -74,7 +74,7 @@ class AudioPlace(Base):
         self.assertEqual(len(self.files()), 1)
         audio_place.step(jobs)
         self.assertEqual(self.files(), [])
-        self.assertNotIn(gone["id"], jobs.items)
+        self.assertNotIn(gone["id"], jobs.store.items)
 
     def test_disk_that_is_not_connected(self):
         j = self.note()
@@ -91,7 +91,7 @@ class AudioPlace(Base):
         self.assertTrue((jobs.directory(waiting) / "source").exists())
         jobs.operate(j, "delete")
         jobs.tick()
-        self.assertNotIn(j["id"], jobs.items)
+        self.assertNotIn(j["id"], jobs.store.items)
         away.rename(self.disk)  # つなぎ直すと、残っていた分を消し、待っていた分を移す
         audio_place.step(jobs)
         self.assertEqual(audio_place.view()["problem"], "")
@@ -180,7 +180,7 @@ class Names(Base):
 
     def test_changed_names_without_parent(self):
         files = [Path(self.placed()["audioAt"]) for _ in range(2)]
-        for j in jobs.items.values():
+        for j in jobs.store.items.values():
             jobs.drop_audio(j)
         for file in files:
             file.write_bytes(b"xyz")

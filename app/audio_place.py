@@ -12,7 +12,6 @@ from pathlib import Path
 import shutil
 import sys
 import threading
-import time
 
 import audio_files
 import config
@@ -185,8 +184,8 @@ def renamed(j):
 def find_again(jobs, folder):
     """保存先の中で名前や場所を変えられた音声を、中身で見つけて結び直す。"""
     with jobs.lock:
-        missing = [j for j in jobs.items.values() if lost(j) == "gone" and not jobs.busy(j)]
-        claimed = {j.get("audioAt") for j in jobs.items.values()}
+        missing = [j for j in jobs.store.all() if lost(j) == "gone" and not jobs.busy(j)]
+        claimed = {j.get("audioAt") for j in jobs.store.all()}
     if not missing:
         compared.clear()
         return
@@ -202,7 +201,7 @@ def find_again(jobs, folder):
             same = audio_files.fingerprint(path, jobs.shutdown)
             if same and same == (j.get("extractedFingerprint") or j.get("audioFingerprint")):
                 with jobs.lock:
-                    if j["id"] in jobs.items and lost(j):
+                    if jobs.store.holds(j) and lost(j):
                         jobs.update(j, audioAt=str(path))
                 files.remove(path)
                 break
@@ -217,7 +216,7 @@ def move(j, jobs, folder):
     title = Path(j["name"]).stem
     if folder and old.is_relative_to(folder):  # 名前だけを変える
         with jobs.lock:
-            if misplaced(j, folder) and j["id"] in jobs.items:
+            if misplaced(j, folder) and jobs.store.holds(j):
                 new = target(j, old.parent)
                 try:
                     old.rename(new)
@@ -242,7 +241,7 @@ def move(j, jobs, folder):
         if not (j.get("audioFingerprint") or j.get("extractedFingerprint")):
             extra["audioFingerprint"] = audio_files.fingerprint(part)
         with jobs.lock:
-            if part.stat().st_size != size or not misplaced(j, folder) or j["id"] not in jobs.items:
+            if part.stat().st_size != size or not misplaced(j, folder) or not jobs.store.holds(j):
                 return
             system.swap(part, new)
             before = j.get("audioAt")
@@ -264,7 +263,7 @@ def step(jobs):
     if folder and Path(folder).is_dir():
         find_again(jobs, folder)
     with jobs.lock:
-        rows = [j for j in jobs.items.values() if misplaced(j, folder) and not lost(j)]
+        rows = [j for j in jobs.store.all() if misplaced(j, folder) and not lost(j)]
     waiting = len(rows)
     if folder and not Path(folder).is_dir():
         try:

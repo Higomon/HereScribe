@@ -27,7 +27,7 @@ import signature
 import switch
 import system
 
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 REPO = "Higomon/HereScribe"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 FEED = os.environ.get("HERESCRIBE_FEED") or (f"{PAGE}/download/" if REPO else "")  # 環境変数は試験用。署名は同じように確かめる
@@ -46,8 +46,6 @@ lock = threading.RLock()
 state = dict(auto=True, looked=0.0, new=None, skip="")
 phase = ""  # checking / downloading / preparing / waiting / switching
 problem = ""
-writers = 0
-edit_until = 0.0
 target = None  # 取り寄せている途中のファイル
 
 
@@ -228,28 +226,10 @@ def run(command, **options):
     return done.stdout
 
 
-@contextlib.contextmanager
-def writing(edit=False):
-    """書き込みの受付と更新の切り替えを同時にしない。"""
-    global writers, edit_until
-    with jobs.lock:
-        accepted = not jobs.switching
-        if accepted:
-            writers += 1
-    try:
-        yield accepted
-    finally:
-        if accepted:
-            with jobs.lock:
-                writers -= 1
-                if edit:
-                    edit_until = time.monotonic() + 4  # 続けて直した分の自動保存を待つ。
-
-
 def idle():
+    """書き込み、文字起こし、受信、バックアップが、どれも動いていないか。"""
     with jobs.lock:
-        return not (writers or time.monotonic() < edit_until or backup.phase or jobs.uploads or jobs.reserved_bytes
-                    or any(jobs.busy(j) or j["state"] == "ready" for j in jobs.items.values()))
+        return jobs.gate.quiet() and not (backup.phase or jobs.receiving.busy() or any(jobs.busy(j) or j["state"] == "ready" for j in jobs.store.all()))
 
 
 def install(stop):
@@ -287,11 +267,9 @@ def install(stop):
             if jobs.shutdown.wait(4):
                 return
             while True:
-                with jobs.lock:
-                    if idle():
-                        jobs.switching = True
-                        phase = "switching"
-                        break
+                if jobs.gate.close(idle):
+                    phase = "switching"
+                    break
                 if jobs.shutdown.wait(2):
                     return
             time.sleep(2)  # 画面が「更新中」に変わるのを待つ
@@ -314,8 +292,7 @@ def install(stop):
             trouble = UNTRUSTED
         except Exception as exc:
             print("更新:", type(exc).__name__, exc, file=sys.stderr, flush=True)
-        with jobs.lock:
-            jobs.switching = False
+        jobs.gate.open()
         if stage:
             shutil.rmtree(stage, ignore_errors=True)
         shutil.rmtree(config.HOME / "venv.new", ignore_errors=True)

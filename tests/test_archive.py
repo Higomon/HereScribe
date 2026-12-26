@@ -25,7 +25,7 @@ class Archive(unittest.TestCase):
             f.writeframes(bytes(24 * 48000 * 4))
         self.audio = audio.getvalue()
         _, data = s.register("会議.wav", len(self.audio))
-        self.job = s.items[data["id"]]
+        self.job = s.store.items[data["id"]]
         d = s.directory(self.job)
         self.assertEqual(
             s.upload(self.job, io.BytesIO(self.audio), len(self.audio)), 200
@@ -91,7 +91,7 @@ class Archive(unittest.TestCase):
         restored = note_archive.unpack(json.dumps(data).encode())
         code, view = s.import_note(restored)
         self.assertEqual(code, 201)
-        folder = s.directory(s.items[view["id"]])
+        folder = s.directory(s.store.items[view["id"]])
         saved = json.loads(note_archive.pack(folder, view))["parts"][-1]
         self.assertEqual(saved["end"], 86400)
         self.assertEqual(saved["cues"], row["cues"])
@@ -108,7 +108,7 @@ class Archive(unittest.TestCase):
         self.assertAlmostEqual(view["expires"] - time.time(), 14 * 86400, delta=3)
         self.assertTrue(view["outputs"]["minutes"]["stale"])
         self.assertFalse(view["outputs"][self.custom]["stale"])
-        job = s.items[view["id"]]
+        job = s.store.items[view["id"]]
         d = s.directory(job)
         self.assertFalse((d / "source").exists())
         self.assertEqual(
@@ -126,7 +126,7 @@ class Archive(unittest.TestCase):
         raw = note_archive.pack(d, s.info(self.job))
         status, view = s.import_note(note_archive.unpack(raw))
         self.assertEqual(status, 201)
-        copy = s.directory(s.items[view["id"]])
+        copy = s.directory(s.store.items[view["id"]])
         self.assertEqual(len(note_store.read(copy)["parts"]), 3)
         self.assertEqual(note_store.transcript(copy), note_store.transcript(d))
         self.assertEqual(json.loads(note_archive.pack(copy, view)), json.loads(raw))
@@ -138,7 +138,7 @@ class Archive(unittest.TestCase):
         s.update(self.job, version="0")
         raw = note_archive.pack(folder, s.info(self.job))
         _, view = s.import_note(note_archive.unpack(raw))
-        new = s.directory(s.items[view["id"]])
+        new = s.directory(s.store.items[view["id"]])
         self.assertEqual(note_store.transcript(folder), note_store.transcript(new))
         self.assertEqual(note_store.read(new)["parts"][1]["speaker"], "")
         with patch.object(s.time, "time", return_value=view["expires"] + 1):
@@ -164,7 +164,7 @@ class Archive(unittest.TestCase):
                     json.dumps(dict(json.loads(self.raw), **edit)).encode()
                 )
                 s.import_note(data)
-            self.assertEqual(len(s.items), 1)
+            self.assertEqual(len(s.store.items), 1)
             self.assertEqual(len(list(self.root.iterdir())), 1)
 
     def test_retired_document_kind_becomes_custom(self):
@@ -359,7 +359,7 @@ class Archive(unittest.TestCase):
                 p.click("#yes")
             s.tick()
             p.wait_for_selector("#none", state="visible")
-            self.assertFalse(s.items)
+            self.assertFalse(s.store.items)
             p.set_viewport_size({"width": 375, "height": 812})
             p.set_input_files("#noteFile", f)
             p.click("#importApply")

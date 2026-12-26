@@ -13,6 +13,7 @@ os.environ["HERESCRIBE_HOME"] = HOME.name
 sys.path.insert(0, str(ROOT / "app"))
 
 import audio_place
+import auto
 import backup
 import config
 import dictionary
@@ -20,6 +21,7 @@ import formats
 import jobs
 import mail
 import remote
+import retention
 import server
 import system
 import update
@@ -45,21 +47,27 @@ def isolate(case):
     tmp = tempfile.TemporaryDirectory()
     case.addCleanup(tmp.cleanup)
     root = Path(tmp.name)
-    start(case, jobs, STORE=root, items={}, uploads={}, active=None, cleanup=set(), reserved_bytes=0, switching=False)
+    start(case, jobs, active=None, cleanup=set())
+    start(case, jobs.store, root=root, items={})
+    start(case, jobs.receiving, stops={}, reserved=0)
+    start(case, jobs.gate, writers=0, edit_until=0.0, closed=False)
     settings = tempfile.TemporaryDirectory()
     case.addCleanup(settings.cleanup)
-    start(case, jobs, KEEP=Path(settings.name) / "keep.json", keep=dict(audio=3, result=14, limit=0, percent=80), trimmed=0.0)
+    start(case, jobs.keeper, path=Path(settings.name) / "keep.json", policy=retention.Policy(3, 14), looked=0.0)
     start(case, audio_place, STORE=Path(settings.name) / "audio.json", state=dict(folder="", leftover=[]), problem="", waiting=0)
+    start(case, auto, automation=auto.Automation(Path(settings.name) / "auto.json"))
     secrets = {}
     start(case, mail, STORE=Path(settings.name) / "mail.json", state=dict(mail.state, on=False, account="", to=""), problem="", again=0.0)
     start(case, system, keep_secret=lambda s, a, x: secrets.update({a: x}), read_secret=lambda s, a: secrets.get(a, ""), drop_secret=lambda s, a: secrets.pop(a, None))
     start(case, dictionary, STORE=Path(settings.name) / "dictionary.json")
     start(case, formats, STORE=Path(settings.name) / "formats.json")
-    start(case, remote, STORE=root / "remote.json", runner=None)
-    start(case, remote, state=dict(remote.CLEAN, phase="off"), people={}, looked=0.0, asking={}, missed={})
+    start(case, remote, runner=None)
+    start(case, remote.registry, path=root / "remote.json", used={})
+    start(case, remote.pairing, asking={}, missed={})
+    start(case, remote, state=dict(remote.CLEAN, phase="off"), people={}, looked=0.0)
     start(case, system, TAILSCALE=("/nonexistent",), alone=lambda: True)  # この Mac の本物に聞かない
     start(case, server, local_models=lambda: [dict(name=MODEL, size=1)])
-    start(case, update, edit_until=0.0, STORE=Path(settings.name) / "update.json", FEED="", state=dict(auto=True, looked=0.0, new=None, skip=""), phase="", problem="")
+    start(case, update, STORE=Path(settings.name) / "update.json", FEED="", state=dict(auto=True, looked=0.0, new=None, skip=""), phase="", problem="")
     start(case, backup, counts=(0, 0), phase="", problem="", last=None, asked=None, done=0, total=0, unwritten=None)
     disk = patch.object(jobs.shutil, "disk_usage")
     disk.start().return_value.free = jobs.FREE_FLOOR + 2 * 10**12

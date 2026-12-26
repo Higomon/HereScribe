@@ -14,7 +14,7 @@ import zipfile
 
 from . import support
 import audio_place
-import auto
+import exporting
 import backup
 import jobs as s
 import note_store
@@ -40,11 +40,11 @@ class Backup(unittest.TestCase):
         support.start(self, backup.config, APP=self.out / "program/app")
         self.day = time.time() - 40 * 86400
         self.jobs = [self.note("定例会議.wav", sound(3), self.day), self.note("相談:記録.wav".replace(":", "："), sound(2, 1), self.day + 60)]
-        s.keep.update(audio=0, result=0)
+        s.keeper.policy = support.retention.Policy(0, 0)
 
     def note(self, name, audio, created):
         _, made = s.register(name, len(audio))
-        j = s.items[made["id"]]
+        j = s.store.items[made["id"]]
         self.assertEqual(s.upload(j, io.BytesIO(audio), len(audio)), 200)
         d = s.directory(j)
         (d / "result").write_text("[0:00:00]\n原文です\n\n―――\n録音\n")
@@ -70,9 +70,9 @@ class Backup(unittest.TestCase):
             self.finish()
 
     def empty(self):
-        for j in list(s.items.values()):
+        for j in list(s.store.items.values()):
             shutil.rmtree(s.directory(j))
-        s.items.clear()
+        s.store.items.clear()
 
     def only(self):
         files = list(self.out.iterdir())
@@ -91,32 +91,32 @@ class Backup(unittest.TestCase):
             self.assertEqual(z.read("0001 定例会議/定例会議.wav"), sound(3))
         before = {j["id"]: s.info(j) for j in self.jobs}
         self.empty()
-        s.keep.update(audio=30, result=30)  # 40 日前のノートでも、戻してすぐには消えない
+        s.keeper.policy = support.retention.Policy(30, 30)  # 40 日前のノートでも、戻してすぐには消えない
         self.load(path)
         self.assertEqual((backup.problem, backup.last["notes"], backup.last["left"]), ("", 2, 0))
         s.tick()
         for key, old in before.items():
-            j = s.items[key]
+            j = s.store.items[key]
             for field in ("name", "created", "duration", "language"):
                 self.assertEqual(j.get(field), old.get(field), field)
             self.assertTrue(s.has_audio(j))
             part = note_store.read(s.directory(j))["parts"][0]
             self.assertEqual((part["text"], part["original"], part["speaker"]), ("直した文", "原文です", "田中"))
             self.assertEqual((s.directory(j) / "minutes").read_text(), "決定事項")
-        first = s.items[self.jobs[0]["id"]]
+        first = s.store.items[self.jobs[0]["id"]]
         self.assertEqual(audio_place.find(first, s.directory(first)).read_bytes(), sound(3))
         # 開き直しても残る
-        s.items.clear()
+        s.store.items.clear()
         with patch.object(s.config, "check_private"):
             s.init()
-        self.assertTrue(s.has_audio(s.items[first["id"]]))
+        self.assertTrue(s.has_audio(s.store.items[first["id"]]))
         # 戻した音声も、音声の保存先へ移る
-        self.assertTrue(audio_place.misplaced(s.items[first["id"]], str(self.out)))
+        self.assertTrue(audio_place.misplaced(s.store.items[first["id"]], str(self.out)))
 
     def test_notes_already_here_are_kept(self):
         self.export()
         path = self.only()
-        version = s.items[self.jobs[0]["id"]]["version"]
+        version = s.store.items[self.jobs[0]["id"]]["version"]
         note_store.update(s.directory(self.jobs[0]), dict(version=version, changes={"0": "あとで直した"}))
         s.operate(self.jobs[1], "delete")
         s.tick()
@@ -141,7 +141,7 @@ class Backup(unittest.TestCase):
         self.empty()
         self.load(path)
         self.assertEqual(backup.last["notes"], 2)
-        self.assertFalse(any(s.has_audio(j) for j in s.items.values()))
+        self.assertFalse(any(s.has_audio(j) for j in s.store.items.values()))
 
     def test_busy_notes_are_left_out(self):
         s.update(self.jobs[0], state="queued", order=1)
@@ -203,11 +203,11 @@ class Backup(unittest.TestCase):
 
         self.load(self.rewrite(other_audio))
         self.assertEqual((backup.last["notes"], backup.last["left"], backup.last["silent"]), (2, 0, 1))
-        self.assertEqual(list(s.items), ids)
-        self.assertCountEqual([p.name for p in s.STORE.iterdir() if p.is_dir()], ids)
-        first = s.items[ids[0]]
+        self.assertEqual(list(s.store.items), ids)
+        self.assertCountEqual([p.name for p in s.store.root.iterdir() if p.is_dir()], ids)
+        first = s.store.items[ids[0]]
         self.assertFalse(s.has_audio(first))
-        self.assertTrue(s.has_audio(s.items[ids[1]]))
+        self.assertTrue(s.has_audio(s.store.items[ids[1]]))
         self.assertIn("直した文", note_store.transcript(s.directory(first)))
         self.assertEqual((s.directory(first) / "minutes").read_text(), "決定事項")
         self.empty()
@@ -254,17 +254,16 @@ class Backup(unittest.TestCase):
         path.write_bytes(data.replace(broken, b"x" + broken[1:], 1))
         self.load(path)
         self.assertEqual((backup.last["notes"], backup.last["silent"], backup.last["left"]), (2, 1, 0))
-        self.assertTrue(s.has_audio(s.items[self.jobs[1]["id"]]))
+        self.assertTrue(s.has_audio(s.store.items[self.jobs[1]["id"]]))
 
     def test_restored_documents_wait_for_regeneration(self):
         self.export()
         self.empty()
         self.load(self.only())
-        j = s.items[self.jobs[0]["id"]]
-        with patch.dict(auto.state, since=self.day):
-            self.assertEqual(auto.pending(j), [])
-            j["records"]["minutes"]["finished"] += 1
-            self.assertEqual(auto.pending(j)[0][0], "minutes")
+        j = s.store.items[self.jobs[0]["id"]]
+        self.assertEqual(exporting.pending(j, self.day), [])
+        j["records"]["minutes"]["finished"] += 1
+        self.assertEqual(exporting.pending(j, self.day)[0][0], "minutes")
 
     def test_program_is_not_a_destination(self):
         root = backup.config.APP.parent
@@ -290,7 +289,7 @@ class Backup(unittest.TestCase):
         self.load(self.only())
         self.assertEqual(backup.last["silent"], 0)
         for old in self.jobs:
-            j = s.items[old["id"]]
+            j = s.store.items[old["id"]]
             self.assertEqual(j["playbackBytes"], old["playbackBytes"])
             self.assertEqual(audio_place.find(j, s.directory(j)).read_bytes(), b"mp3")
 
@@ -306,7 +305,7 @@ class Backup(unittest.TestCase):
         self.load(self.rewrite(spoil))
         result = backup.last
         self.assertEqual((result["notes"], result["silent"], result["left"], result["status"]), (4, 2, 2, "done"))
-        self.assertTrue(s.has_audio(s.items[self.jobs[1]["id"]]))
+        self.assertTrue(s.has_audio(s.store.items[self.jobs[1]["id"]]))
 
     def test_unexpected_failure_is_reported(self):
         with patch.object(backup, "add", side_effect=AttributeError):
@@ -317,17 +316,17 @@ class Backup(unittest.TestCase):
         self.export(False)
         self.empty()
         self.load(self.only())
-        j = s.items[self.jobs[0]["id"]]
+        j = s.store.items[self.jobs[0]["id"]]
         folder = s.directory(j)
         with patch.object(s, "update", side_effect=OSError), self.assertRaises(OSError):
             s.attach(j, io.BytesIO(sound(3)), len(sound(3)))
         self.assertFalse((folder / "source").exists())
-        self.assertFalse(s.uploads)
+        self.assertFalse(s.receiving.stops)
         (folder / "source").write_bytes(sound(3))
         (folder / "playback.mp3").write_bytes(b"x")
-        s.items.clear()
+        s.store.items.clear()
         s.init()
-        self.assertTrue(s.items[j["id"]]["audioDeleted"])
+        self.assertTrue(s.store.items[j["id"]]["audioDeleted"])
         for name in ("source", "playback.mp3", "sound.part"):
             self.assertFalse((folder / name).exists())
 
@@ -388,7 +387,7 @@ class Backup(unittest.TestCase):
         s.shutil.disk_usage.return_value.free = s.FREE_FLOOR + free
         with patch.object(s, "keep_sound", compete):
             self.load(path)
-            j = s.items[self.jobs[0]["id"]]
+            j = s.store.items[self.jobs[0]["id"]]
             s.drop_audio(j)
             self.assertEqual(s.attach(j, io.BytesIO(sound(3)), len(sound(3))), 200)
             self.assertEqual(attempts, [507, 507, 507])
@@ -401,7 +400,7 @@ class Backup(unittest.TestCase):
         free = s.available()
         with patch.object(backup, "advance", side_effect=backup.Stopped):
             self.load(path)
-        self.assertEqual((backup.last["remaining"], s.available(), list(s.STORE.iterdir())), (2, free, []))
+        self.assertEqual((backup.last["remaining"], s.available(), list(s.store.root.iterdir())), (2, free, []))
 
     def test_incomplete_import_reports_remaining(self):
         self.export()
@@ -411,7 +410,7 @@ class Backup(unittest.TestCase):
             self.empty()
 
             def partial(z, row):
-                if s.items:
+                if s.store.items:
                     if reason == "failed":
                         raise OSError
                     raise backup.Stopped
@@ -421,18 +420,18 @@ class Backup(unittest.TestCase):
                 self.load(path)
             result = backup.view()["last"]
             self.assertEqual((result["status"], result["total"], result["notes"], result["remaining"]), (reason, 2, 1, 1))
-            self.assertEqual(len(s.items), 1)
+            self.assertEqual(len(s.store.items), 1)
 
     def test_old_confirmation_cannot_approve_another_folder(self):
         with patch.object(backup.config, "in_cloud", return_value=True):
             self.export()
             old = backup.view()["token"]
             self.assertTrue(backup.dismiss(old))
-            self.export(folder=s.STORE)
+            self.export(folder=s.store.root)
             self.assertFalse(backup.confirm(old))
             self.assertFalse(backup.dismiss(old))
             self.assertTrue(backup.dismiss(backup.view()["token"]))
-            self.assertFalse(list(s.STORE.glob("*.zip")))
+            self.assertFalse(list(s.store.root.glob("*.zip")))
 
     def test_existing_part_and_racing_zip_survive(self):
         part = self.out / "HereScribe_2026-01-01_1200.zip.part"
@@ -463,7 +462,7 @@ class Backup(unittest.TestCase):
         self.export()
         self.empty()
         self.load(self.only())
-        self.assertEqual(s.items[j["id"]]["quality"], quality)
+        self.assertEqual(s.store.items[j["id"]]["quality"], quality)
 
     def test_checks_survive_but_candidates_do_not(self):
         j = self.jobs[0]
@@ -486,7 +485,7 @@ class Backup(unittest.TestCase):
                     backup.note_archive.unpack(json.dumps(dict(raw, **bad)).encode())
         self.empty()
         self.load(path)
-        self.assertEqual(s.items[j["id"]]["quality"], quality)
+        self.assertEqual(s.store.items[j["id"]]["quality"], quality)
         self.assertEqual(json.loads((folder / "doubts").read_text()), doubts)
         self.assertFalse((folder / "redo").exists())
 
@@ -509,7 +508,7 @@ class Backup(unittest.TestCase):
             def __eq__(self, other):
                 raise AssertionError("一覧を比較")
 
-        s.items.update({j["id"]: Row(j) for j in self.jobs})
+        s.store.items.update({j["id"]: Row(j) for j in self.jobs})
         self.export(False)
         self.assertEqual(backup.last["notes"], 2)
 

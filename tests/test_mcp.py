@@ -51,7 +51,7 @@ class Agent(unittest.TestCase):
         return result["isError"], json.loads(self.said)
 
     def finish(self, key):
-        j = jobs.items[key]
+        j = jobs.store.items[key]
         (jobs.directory(j) / "result").write_text(f"[0:00:00]\n{SECRET}\n\n―――\n元の録音（0:00:01）\n")
         jobs.update(j, state="done", finished=time.time())
 
@@ -76,17 +76,14 @@ class Agent(unittest.TestCase):
         )
         self.assertFalse(failed, made)
         self.assertEqual((made["work"], made["state"]), ("document", "queued"))
-        self.assertEqual(jobs.items[key]["report"]["name"], "報告")
+        self.assertEqual(jobs.store.items[key]["report"]["name"], "報告")
 
     def test_unreadable_audio_is_not_left_behind(self):
         self.audio.write_bytes(b"x")
         self.assertTrue(self.use("transcribe", path=str(self.audio))[0])
-        self.assertFalse([j for j in jobs.items.values() if j["state"] != "deleting"])
+        self.assertFalse([j for j in jobs.store.items.values() if j["state"] != "deleting"])
 
     def test_automation_settings(self):
-        auto = support.server.auto
-        clean = dict(folder="", since=0.0, language="ja", recorders=[], inbox=None, documents=[], titles=True, clock=False)
-        support.start(self, auto, STORE=self.root / "auto.json", state=clean, mounted={})
         failed, now = self.use(
             "configure_automation",
             watched_folder=str(self.out),
@@ -117,7 +114,7 @@ class Agent(unittest.TestCase):
             ("save", dict(id="0" * 32, folder="out")),
         ):
             self.assertTrue(self.use(name, **given)[0], (name, given))
-        self.assertFalse(jobs.items)
+        self.assertFalse(jobs.store.items)
 
     def test_protocol_over_stdio(self):
         lines = [

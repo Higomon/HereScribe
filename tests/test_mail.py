@@ -49,9 +49,31 @@ class Mail(unittest.TestCase):
 
     def note(self, name="会議.mp3", **more):
         _, made = jobs.register(name, 1)
-        j = jobs.items[made["id"]]
+        j = jobs.store.items[made["id"]]
         jobs.update(j, **dict(dict(state="done", finished=time.time(), notify=True), **more))
         return j
+
+    def test_settings_changed_while_sending_are_not_mixed(self):
+        """送っている途中で宛先を変えても、1 通の中で混ざらず、古い設定の失敗を新しい設定の失敗として出さない。"""
+        self.setup_mail()
+        self.note()
+        real = mail.system.read_secret
+
+        def changed(*a):
+            password = real(*a)
+            with patch.object(mail.system, "read_secret", real):
+                mail.change(dict(to="new@example.com", subject="新しい件名"))
+            return password
+
+        self.fail = smtplib.SMTPAuthenticationError(535, b"")
+        with patch.object(mail.system, "read_secret", changed):
+            mail.step()
+        self.assertEqual((mail.problem, mail.again), ("", 0.0))
+        self.fail = None
+        mail.change(dict(to="old@example.com", subject="前の件名"))
+        with patch.object(mail.system, "read_secret", changed):
+            mail.step()
+        self.assertEqual([row[:2] for row in self.sent], [("前の件名", "old@example.com")])
 
     def test_one_mail_when_everything_is_finished(self):
         self.setup_mail()
@@ -150,7 +172,7 @@ class Mail(unittest.TestCase):
     def test_screen(self):
         import auto
 
-        support.start(self, auto, state=dict(auto.state, inbox=dict(path="/tmp/inbox", seen=[]), documents=[]))
+        auto.automation.settings.values.update(inbox=dict(path="/tmp/inbox", seen=[]))
         url = support.serve(self)
         with support.sync_playwright() as w:
             p = w.chromium.launch(channel="chrome").new_page(locale="ja-JP", viewport=dict(width=420, height=1500))

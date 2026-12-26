@@ -176,9 +176,9 @@ class EnglishRecording(unittest.TestCase):
         with self.assertRaises(ValueError):
             jobs.register("a.wav", 1, language="fr")
         _, made = jobs.register("a.wav", 1, language="en")
-        self.assertEqual(jobs.info(jobs.items[made["id"]])["language"], "en")
-        del jobs.items[made["id"]]["language"]  # 選べるようになる前の記録
-        self.assertEqual(jobs.info(jobs.items[made["id"]])["language"], "ja")
+        self.assertEqual(jobs.info(jobs.store.items[made["id"]])["language"], "en")
+        del jobs.store.items[made["id"]]["language"]  # 選べるようになる前の記録
+        self.assertEqual(jobs.info(jobs.store.items[made["id"]])["language"], "ja")
         with self.assertRaises(ValueError):
             note_archive.unpack(json.dumps(dict(format=note_archive.FORMAT, language="fr")).encode())
 

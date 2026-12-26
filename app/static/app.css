@@ -616,7 +616,8 @@ dialog .foot{margin:8px 18px 0;font-size:13px;line-height:1.5}
 .withPath small{display:block;font-size:12px;font-weight:400;color:var(--dim);overflow-wrap:anywhere;line-height:1.4}
 #menu h3{margin-top:18px}
 #menu .iconRow{gap:14px}
-#menu .iconRow b{flex:1;min-width:0}
+#menu .iconRow b{flex:1;min-width:0;white-space:nowrap}
+@media(max-width:420px){#menu .iconRow b{font-size:14px;letter-spacing:-.02em}}
 h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
 #updateBox .fates+label{border-top:1px solid var(--line)}
 .switchRow span{margin:0!important;color:var(--ink)!important}

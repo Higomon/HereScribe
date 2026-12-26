@@ -1,5 +1,5 @@
 'use strict';
-let note=null;
+let note=null;  // 開いているノート（NoteSession）。閉じれば null
 const formatHints=()=>({
   summary:t('結論と要点を短く'),minutes:t('決定事項・担当・期限'),
   meeting:t('要望・回答・次回予定'),report:t('目的・結果・今後の方針'),
@@ -33,7 +33,7 @@ async function syncNote(jobs){
   const expired=note.job.hasAudio&&!j.hasAudio;
   note.job=j;
   if(expired){
-    attachPlayer(extractedAudio.get(j.id)||originals.get(j.id));
+    attachPlayer(localAudio.forPlayback(j.id));
     if($('saveBox').open)describeAudio(j);
   }
   if(note.requested&&j.state==="done"&&j.outputs?.[note.requested]&&j.outputs[note.requested].finished!==note.last){
@@ -120,10 +120,64 @@ function selectTab(key){
   $(key+'Tab').scrollIntoView({block:'nearest',inline:'center'});
   $('reader').scrollTop=0;
 }
+// 開いている 1 つのノートと、まだ保存していない修正。
+// 返事を待つ間に、閉じられたり別のノートに替わったりする。画面を変える前に open を確かめる。
+class NoteSession{
+  constructor(data,job){
+    Object.assign(this,data,{job,dirty:new Map(),rows:[],tones:new Map(),page:'text',selected:-1});
+    this.saving=null;this.timer=0;this.blocked=false;this.reshaping=false;
+  }
+  get open(){return this===note}
+  edit(i,text=this.parts[i].text){
+    const part=this.parts[i];
+    part.text=text;
+    this.dirty.set(i,{text,speaker:part.speaker});
+    clearTimeout(this.timer);
+    if(this.blocked)return;
+    $('saved').textContent=t('保存中…');
+    this.timer=setTimeout(()=>this.flush(),650);
+  }
+  async send(change){
+    const r=await api(noteUrl(this)+'/note','PUT',JSON.stringify({version:this.version,...change}));
+    this.version=r.version;
+    return r;
+  }
+  // 残っている修正を保存する。戻り値は、全部保存できたか。
+  async flush(){
+    clearTimeout(this.timer);
+    if(this.saving)await this.saving;
+    if(!this.open||this.blocked)return false;
+    if(!this.dirty.size)return true;
+    if(this.saving)return this.flush();
+    this.saving=this.store(new Map(this.dirty));
+    await this.saving;
+    this.saving=null;
+    return !this.dirty.size;
+  }
+  async store(pending){
+    try{
+      const rows=[...pending];
+      await this.send({changes:Object.fromEntries(rows.map(([i,v])=>[i,v.text])),
+        speakers:Object.fromEntries(rows.filter(([,v])=>v.speaker).map(([i,v])=>[i,v.speaker]))});
+      for(const [i,v] of rows)if(this.dirty.get(i)===v)this.dirty.delete(i);
+      if(!this.open)return;
+      $('saved').textContent=this.dirty.size?t('保存中…'):t('保存済み');
+      $('saved').className='';
+      $('retry').hidden=true;
+    }catch(e){
+      if(!this.open)return;
+      this.blocked=true;
+      $('saved').className='error';
+      $('saved').textContent=e.code===409?t('別の画面で更新されました。変更をダウンロードして開き直してください。'):t('未保存です。再試行またはダウンロードしてください。');
+      $('retry').hidden=e.code===409;
+    }
+  }
+  retry(){this.blocked=false;return this.flush()}
+}
 async function openNote(job){
   const data=await api('/jobs/'+job.id+'/note');
   if(note)return;
-  note={...data,job,dirty:new Map(),rows:[],tones:new Map(),page:'text',selected:-1};
+  note=new NoteSession(data,job);
   showName();
   $('noteEnd').textContent=(job.quality&&!job.quality.model?t('AIによる校正をしていない文字起こしです。'):job.quality?.missed?job.quality.missed+t('区間は校正できず、認識結果をそのまま載せています。'):t('AIによる文字起こしです。'))+t('人名・数字・決定事項は音声でご確認ください。');
   if(/話者分離に失敗|Speaker separation failed/.test(data.footer||''))$('noteEnd').textContent=t('話者分離に失敗しました。話者を手動で設定できます。');
@@ -141,7 +195,7 @@ async function openNote(job){
   $('relink').textContent=t('手元の音声を選ぶ');
   $('speed').value='1';
   drawSections();
-  attachPlayer(job.hasAudio?null:extractedAudio.get(job.id)||originals.get(job.id));
+  attachPlayer(job.hasAudio?null:localAudio.forPlayback(job.id));
   selectTab('text');
   $('reader').showModal();
   $('reader').scrollTop=0;
@@ -159,27 +213,28 @@ function drawSections(){
 }
 // 1 つの AI だけが聞き取り、本文に入れなかった発話。録音で確かめて、入れるか決める。
 function doubtsOf(i,field){
-  const first=field.value;
-  return (note.doubts||[]).filter(d=>d.index===i).map(d=>{
+  const n=note,first=field.value;  // 返事を待つ間に、ノートが閉じたり替わったりする
+  return (n.doubts||[]).filter(d=>d.index===i).map(d=>{
     const box=node('div','doubt'),line=node('p','',d.text),acts=node('div','doubtActs');
     const hear=button(t('聞く'),'go','hear',async()=>{
       const a=$('reviewAudio');
       if(!a.paused)return a.pause();
-      note.flow=true;a.currentTime=Math.max(note.parts[i].start,d.time-3);
+      n.flow=true;a.currentTime=Math.max(n.parts[i].start,d.time-3);
       try{await a.play()}catch(e){if(e.name!=='AbortError')$('audioNote').textContent=t('音声を再生できません。')}
     });
     const done=async()=>{
-      await api(noteUrl(note)+'/doubts','POST',JSON.stringify({id:d.id}));
-      note.doubts=note.doubts.filter(x=>x!==d);box.remove();countDoubts();
+      await api(noteUrl(n)+'/doubts','POST',JSON.stringify({id:d.id}));
+      n.doubts=n.doubts.filter(x=>x!==d);box.remove();
+      if(n===note)countDoubts();
     };
     acts.append(hear,button(t('本文に追加'),'','',async()=>{
       const head=Array.from(first).slice(0,d.at).join(''),now=field.value,near=head.slice(-10);
       let at=now===first?head.length:near?now.lastIndexOf(near,head.length+20):0;
       at=at<0?now.length:now===first||!near?at:at+near.length;
-      const gap=note.job.language==='en'?' ':'';
+      const gap=n.job.language==='en'?' ':'';
       const left=now.slice(0,at).trimEnd(),right=now.slice(at).trimStart();
       field.value=left+(left&&gap)+d.text+(right&&gap)+right;field.oninput();
-      if(await flush(note))await done();
+      if(await n.flush())await done();
     }),button(t('無視'),'','',done));
     box.append(node('b','',t('抜けの可能性')),line,acts);
     return box;
@@ -213,10 +268,10 @@ async function reshape(change,focus,caret){
   try{
     for(const row of rows)row.field.readOnly=true;
     for(const b of buttons)b.disabled=true;
-    if(!await flush(n)||n!==note)return;
-    const r=await api(noteUrl(n)+'/note','PUT',JSON.stringify({version:n.version,changes:{},...change}));
-    if(n!==note)return;
-    n.version=r.version;n.parts=r.parts;n.doubts=r.doubts;n.lastJoin=null;
+    if(!await n.flush()||n!==note)return;
+    const r=await n.send({changes:{},...change});
+    if(!n.open)return;
+    n.parts=r.parts;n.doubts=r.doubts;n.lastJoin=null;
     const top=$('reader').scrollTop,ready=$('dockTotal').textContent&&!$('dock').hidden;
     n.selected=-1;drawSections();
     for(const next of n.rows)next.play.disabled=!ready;
@@ -263,50 +318,14 @@ function editBreaks(field,i){
   });
 }
 function markChanged(i,value){
-  const n=note;
-  n.parts[i].text=value;
-  n.dirty.set(i,{text:value,speaker:n.parts[i].speaker});
-  n.rows[i].undo.hidden=value===n.parts[i].original;
-  clearTimeout(n.timer);
-  if(!n.blocked){
-    $('saved').textContent=t('保存中…');
-    n.timer=setTimeout(()=>flush(n),650);
-  }
-}
-async function flush(n){
-  clearTimeout(n.timer);
-  if(n.saving)await n.saving;
-  if(n!==note||n.blocked)return false;
-  if(!n.dirty.size)return true;
-  if(n.saving)return flush(n);
-  const pending=new Map(n.dirty);
-  n.saving=(async()=>{
-    try{
-      const r=await api(noteUrl(n)+'/note','PUT',JSON.stringify({version:n.version,changes:Object.fromEntries([...pending].map(([i,v])=>[i,v.text])),
-        speakers:Object.fromEntries([...pending].filter(([,v])=>v.speaker).map(([i,v])=>[i,v.speaker]))}));
-      n.version=r.version;
-      for(const [i,v] of pending)if(n.dirty.get(i)===v)n.dirty.delete(i);
-      if(n!==note)return;
-      $('saved').textContent=n.dirty.size?t('保存中…'):t('保存済み');
-      $('saved').className='';
-      $('retry').hidden=true;
-    }catch(e){
-      if(n!==note)return;
-      n.blocked=true;
-      $('saved').className='error';
-      $('saved').textContent=e.code===409?t('別の画面で更新されました。変更をダウンロードして開き直してください。'):t('未保存です。再試行またはダウンロードしてください。');
-      $('retry').hidden=e.code===409;
-    }
-  })();
-  await n.saving;
-  n.saving=null;
-  return !n.dirty.size;
+  note.edit(i,value);
+  note.rows[i].undo.hidden=value===note.parts[i].original;
 }
 async function closeNote(automatic=false){
   const n=note;
   if(!n||n.reshaping)return false;
   $('reviewAudio').pause();
-  const saved=await flush(n);
+  const saved=await n.flush();
   if(n!==note||n.reshaping)return false;
   if(!saved||n.dirty.size){
     if(automatic){
@@ -365,7 +384,7 @@ function changeSpeaker(i){
       markChanged(index,p.text);
     });
     $('speakerBox').close();
-    paintVoices();paintDock();flush(n);
+    paintVoices();paintDock();n.flush();
   };
   $('speakerBox').showModal();input.select();
 }
@@ -532,7 +551,6 @@ async function audioFingerprint(file,n=null){
 // The bounded JSON slice goes to /jobs/import, then the audio to /jobs/<id>/sound.
 // VNOTE01 + LF, little-endian uint32 JSON length, JSON, verified original audio or extracted MP3.
 const bundleTag='VNOTE01\n',noteLimit=16000000,audioLimit=20000000000;
-const extractedAudio=new Map();
 function bundleFingerprint(job){
   return job.extractedFingerprint||(!isVideo(job.name)?job.audioFingerprint:null);
 }
@@ -543,17 +561,14 @@ function bundledType(data){
     flac:'audio/flac',aac:'audio/aac',wma:'audio/x-ms-wma',aif:'audio/aiff',aiff:'audio/aiff',
     caf:'audio/x-caf',amr:'audio/amr'})[ext]||'application/octet-stream';
 }
-function localAudio(job){
-  return extractedAudio.get(job.id)||(!job.extractedFingerprint&&!isVideo(job.name)?originals.get(job.id):null);
-}
 function canBundle(job){
-  return !!(bundleFingerprint(job)&&(localAudio(job)||job.hasAudio));
+  return !!(bundleFingerprint(job)&&(localAudio.forSaving(job)||job.hasAudio));
 }
 function describeAudio(job){
   const video=isVideo(job.name);
   const ready=canBundle(job);
   const wav=/\.wav$/i.test(job.name);
-  const bytes=localAudio(job)?.size||job.playbackBytes||(!job.extractedFingerprint?job.size:0);
+  const bytes=localAudio.forSaving(job)?.size||job.playbackBytes||(!job.extractedFingerprint?job.size:0);
   const size=bytes>=1e9?(bytes/1e9).toFixed(2)+' GB':bytes>=1e6?(bytes/1e6).toFixed(1)+' MB':Math.ceil(bytes/1000)+' KB';
   const format=video?t('MP3（映像なし）'):wav?(job.extractedFingerprint?'MP3':t('元のWAV')):t('音声');
   $('audioChoice').textContent=ready?t('ノートと')+format+t('を1ファイルに保存')+(bytes?' ・ '+size:''):
@@ -597,7 +612,7 @@ async function relinkAudio(file){
       const archive=await readArchive(file);
       if(archive.fingerprint!==bundleFingerprint(job))throw Error();
       if(note!==n)return;
-      extractedAudio.set(job.id,archive.audio);
+      localAudio.keepExtracted(job.id,archive.audio);
       status.textContent='';
       attachPlayer(archive.audio);
     }catch{
@@ -633,7 +648,7 @@ async function relinkAudio(file){
     return;
   }
   status.textContent='';
-  originals.set(job.id,file);
+  localAudio.keepOriginal(job.id,file);
   attachPlayer(file);
 }
 function attachPlayer(file){
@@ -822,7 +837,7 @@ async function generate(){
   const data={kind:now.kind,template:now.templates[noteLanguage()],...now.own&&{name:now.name}};
   $('generate').disabled=true;
   try{
-    if(!await flush(n)){$('formatBox').close();return}
+    if(!await n.flush()){$('formatBox').close();return}
     if(n!==note)return;
     await api(noteUrl(n)+'/minutes','POST',JSON.stringify({...data,model}));
     n.requested=data.kind;
@@ -859,7 +874,7 @@ async function chooseNote(file){
     try{
       const job=await api('/jobs/import','POST',archive.json);
       if(archive.audio){
-        extractedAudio.set(job.id,archive.audio);
+        localAudio.keepExtracted(job.id,archive.audio);
         await sendSound(job,archive.audio);
       }
       $('filter').value='';
@@ -940,13 +955,13 @@ function setupNotes(){
     $('saveError').textContent='';
     if(includeAudio)$('saveHint').textContent=t('音声をまとめています…');
     try{
-      if(!await flush(n)){
+      if(!await n.flush()){
         $('saveError').textContent=t('未保存の修正があります。先にテキストを保存してください。');
         return;
       }
       let blob=await api(noteUrl(n)+'/backup','GET',null,n.version);
       if(includeAudio){
-        const audio=localAudio(n.job)||await api(noteUrl(n)+'/audio');
+        const audio=localAudio.forSaving(n.job)||await api(noteUrl(n)+'/audio');
         if(audio.size>audioLimit||await audioFingerprint(audio)!==bundleFingerprint(n.job)){
           $('saveError').textContent=t('音声を確認できません。「ノートのみ」で保存してください。');
           return;
@@ -999,10 +1014,10 @@ function setupNotes(){
     for(const id of ['noteMeta','minutesText','instruction','minutesState'])$(id).textContent='';
     $('instruction').value='';
   };
-  $('retry').onclick=()=>{note.blocked=false;flush(note)};
+  $('retry').onclick=()=>{note.retry()};
   window.addEventListener('beforeunload',e=>{if(note?.dirty.size){e.preventDefault();e.returnValue=true}});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&note)flush(note)});
-  $('sections').addEventListener('focusout',e=>{if(note&&e.target.tagName==='TEXTAREA')flush(note)});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&note)note.flush()});
+  $('sections').addEventListener('focusout',e=>{if(note&&e.target.tagName==='TEXTAREA')note.flush()});
   $('original').onchange=e=>relinkAudio(e.target.files[0]);
   $('relink').onclick=()=>$('original').click();
   setupDock();setupRedo();
@@ -1020,7 +1035,7 @@ function setupNotes(){
     const n=note;
     $('voicesRun').disabled=true;
     try{
-      if(!await flush(n))throw Object.assign(new Error(),{code:409});
+      if(!await n.flush())throw Object.assign(new Error(),{code:409});
       await api(noteUrl(n)+'/voices','POST',JSON.stringify({count}));
       refresh();
     }catch(e){$('voicesBox').close();message(problem(e));$('saved').className='error';$('saved').textContent=problem(e)}

@@ -143,13 +143,13 @@ The URL is `http://<your Mac's Tailscale name>/`. The browser may say "Not Secur
 
 ## Automation
 
-Set this up in **Settings → Automatic transcription**, in order: source, transcription, documents, notification (**Transcript export** has its own row in Settings). Later steps stay disabled until a source is chosen. It works only while HereScribe is running.
+Set this up in **Settings → Automation → Transcribe recordings**, in order: source, transcription, documents, notification (**Export transcripts** has its own row in Settings). Later steps stay disabled until a source is chosen. It works only while HereScribe is running.
 
-- **Voice recorder**: connect it by USB and register it once. After that, connecting it is enough to transcribe new recordings. Settings → Automatic transcription → On the recorder shows which recordings were imported, and you can choose existing ones there. Nothing on the recorder is changed. The recorder must appear as a disk
+- **Voice recorder**: connect it by USB and register it once. After that, connecting it is enough to transcribe new recordings. Settings → Automation → Transcribe recordings → On the recorder shows which recordings were imported, and you can choose existing ones there. Nothing on the recorder is changed. The recorder must appear as a disk
 - **New audio in a folder**: on a Mac, recordings that arrive in Downloads by AirDrop are transcribed (on by default). Other audio, such as music saved from a browser, is left alone. Choose **All audio in the folder** to transcribe everything in a folder you pick. On Windows this is off until you choose a folder
 - **Documents to create**: summary, minutes, meeting notes, report, next actions, business digest, private digest and your own formats. The two digests sort the recording first, then use only that side to write an overview, review, to-do list, next actions and notes. One is made per recording, without the parts the AI was unsure about. **Add a format** takes a name and a description. Formats are stored on this Mac, so documents you create by hand and connected phones use the same ones
 - **Notification**: when automatically imported recordings are finished, an email is sent through Gmail. It needs a Google app password. Choose a template and edit the subject and body; fields such as `{count}`, `{date}` and `{files}` are inserted with buttons. Audio and transcripts are never sent. Off by default
-- **Transcript export**: finished transcripts and documents are saved to a folder as text
+- **Export transcripts**: finished transcripts and documents are saved to a folder as text
 
 **Business/private split** separates a day-long recording into business, private and unsure files, and the other documents then use only the business part. The AI makes mistakes: check the business file for private talk before sharing it.
 
@@ -170,7 +170,7 @@ The MCP server has no tool that returns audio or text, but it cannot stop an age
 
 - English has been checked with read speech and a short synthetic conversation, not with real meetings
 - Results are produced by AI and contain errors. Check names, numbers and decisions against the recording
-- Audio, transcripts and documents stay until you delete them. Under **Settings** → **Auto-delete audio and notes** you can have audio and notes deleted after 30 days, for example, and see how much space is used
+- Audio, transcripts and documents stay until you delete them. Under **Settings** → **Automation** → **Delete audio and notes** you can have audio and notes deleted after 30 days, for example, and see how much space is used
 - Saved data is not encrypted by the app. FileVault on your Mac can protect it
 - The app is for one person on one Mac. It is not designed to be shared
 

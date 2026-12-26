@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from . import support
-import auto
+import recorder_watch
 import jobs
 import ollama
 import titles
@@ -57,7 +57,7 @@ class Titles(unittest.TestCase):
         jobs.complete(j)
 
     def made(self, name, **more):
-        return jobs.items[jobs.register(name, 1, title=True, **more)[1]["id"]]
+        return jobs.store.items[jobs.register(name, 1, title=True, **more)[1]["id"]]
 
     def test_title_replaces_the_name_once(self):
         j = self.made("R20260613-160055.mp3")
@@ -76,12 +76,12 @@ class Titles(unittest.TestCase):
         self.assertEqual(j["name"], "私の名前.mp3")
         self.assertEqual(titles.file_stem(j), "2026-06-13_1600_私の名前")
         self.assertFalse(self.made("定例.mp3")["titled"])
-        self.assertFalse(jobs.items[jobs.register("REC001.mp3", 1)[1]["id"]]["titled"])
+        self.assertFalse(jobs.store.items[jobs.register("REC001.mp3", 1)[1]["id"]]["titled"])
 
     def test_clock_of_the_recorder(self):
         source = dict(last=at(2026, 12, 20), asked=["old"])
-        with patch.object(auto.time, "time", lambda: NOW):
-            check = lambda mark, name, made=NOW: auto.dated(source, mark, name, made)
+        with patch.object(recorder_watch.time, "time", lambda: NOW):
+            check = lambda mark, name, made=NOW: recorder_watch.dated(source, mark, name, made)
             self.assertEqual(check("a", "R20261225-090000.WAV"), (at(2026, 12, 25, 9), False))
             self.assertEqual(check("a", "R20260613-160055.WAV"), (NOW, True))  # 前につないだ時より古い
             self.assertEqual(check("old", "R20260613-160055.WAV"), (at(2026, 6, 13, 16, 0, 55), False))

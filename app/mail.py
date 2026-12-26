@@ -15,6 +15,7 @@ import ssl
 import sys
 import threading
 import time
+from typing import NamedTuple
 
 import config
 import jobs
@@ -96,6 +97,7 @@ lock = threading.RLock()
 state = dict(on=False, account="", to="", **{k: TEMPLATES["ja"][0][k] for k in ("subject", "body")})
 problem = ""
 again = 0.0  # 送れなかったとき、次に試す時刻
+turn = 0  # アカウント、宛先、パスワードを変えるたびに進む
 
 
 def load():
@@ -126,9 +128,24 @@ def fill(text, values, line):
     return re.sub(r"\{([^{}\n]{1,20})\}", put, text)
 
 
-def compose(values):
-    subject = re.sub(r"\s+", " ", fill(state["subject"], values, True)).strip()
-    return subject[:200], fill(state["body"], values, False)
+class Letter(NamedTuple):
+    """1 通ぶんの設定の控え。送っている間に設定が変わっても、宛先やアカウントが混ざらない。"""
+
+    account: str
+    to: str
+    subject: str
+    body: str
+    on: bool
+    turn: int
+
+    def compose(self, values):
+        subject = re.sub(r"\s+", " ", fill(self.subject, values, True)).strip()
+        return subject[:200], fill(self.body, values, False)
+
+
+def current():
+    with lock:
+        return Letter(**{k: state[k] for k in ("account", "to", "subject", "body", "on")}, turn=turn)
 
 
 def pointed(rows, address):
@@ -182,40 +199,42 @@ def sample():
     """
     address = remote.entrance()
     with jobs.lock:
-        ready = [j for j in jobs.items.values() if j["state"] == "done"]
+        ready = [j for j in jobs.store.all() if j["state"] == "done"]
         rows = [row_of(j, "2026-12-26 業務）会議.mp3") for j in sorted(ready, key=lambda j: -j["created"])[:1]]
     links = pointed(rows, address)
     return values_of(2, 0, ["会議.mp3", "打ち合わせ.m4a"], [reports.NAMES["workday"]], address, links)
 
 
-def send(values):
-    subject, body = compose(values)
+def send(values, letter):
+    subject, body = letter.compose(values)
     message = EmailMessage()
-    message["Subject"], message["From"], message["To"] = subject, state["account"], state["to"]
+    message["Subject"], message["From"], message["To"] = subject, letter.account, letter.to
     message.set_content(body)
-    message.add_alternative(dressed(body, spoken(state["body"])), subtype="html")
-    password = system.read_secret(SECRET, state["account"])
+    message.add_alternative(dressed(body, spoken(letter.body)), subtype="html")
+    password = system.read_secret(SECRET, letter.account)
     if not password:
         raise smtplib.SMTPAuthenticationError(535, b"")
     # local_hostname を渡さないと、この機械の名前が相手に伝わる。
     with smtplib.SMTP_SSL(HOST, PORT, "localhost", timeout=30, context=ssl.create_default_context()) as s:
-        s.login(state["account"], password)
+        s.login(letter.account, password)
         s.send_message(message)
 
 
-def attempt(values):
-    """送る。戻り値は送れたか。"""
-    global problem
+def attempt(values, letter=None):
+    """送る。戻り値は送れたか。送っている間に設定が変わったら、古い設定での成否は画面に出さない。"""
+    global problem, again
+    letter, trouble = letter or current(), ""
     try:
-        send(values)
-        problem = ""
-        return True
+        send(values, letter)
     except smtplib.SMTPAuthenticationError:
-        problem = REFUSED
+        trouble = REFUSED
     except (OSError, smtplib.SMTPException) as exc:
         print("メール:", type(exc).__name__, file=sys.stderr, flush=True)
-        problem = UNSENT
-    return False
+        trouble = UNSENT
+    with lock:
+        if letter.turn == turn:
+            problem, again = trouble, time.monotonic() + RETRY if trouble else 0.0
+    return not trouble
 
 
 def finished(j):
@@ -226,12 +245,12 @@ def finished(j):
 
 def step():
     """自動で取り込んだ録音が、予定した文書まで全部終わったら、まとめて 1 通送る。"""
-    global again
+    letter = current()
     with jobs.lock:
-        rows = [j for j in jobs.items.values() if j.get("notify") and j["state"] != "deleting"]
+        rows = [j for j in jobs.store.living() if j.get("notify")]
         if not rows:
             return
-        if not state["on"]:
+        if not letter.on:
             for j in rows:
                 if finished(j):
                     jobs.update(j, notify=False)  # オンにする前に終わった分は、あとから知らせない
@@ -245,13 +264,11 @@ def step():
         address = remote.entrance()
         links = pointed(map(row_of, done), address)
         values = values_of(len(done), len(rows) - len(done), [j["name"] for j in rows], sorted(documents), address, links)
-    if not attempt(values):
-        again = time.monotonic() + RETRY
+    if not attempt(values, letter):
         return
     with jobs.lock:
         for j in rows:
-            if j["id"] in jobs.items and j["state"] != "deleting":
-                jobs.update(j, notify=False)
+            jobs.store.change(j, notify=False)
 
 
 def ready():
@@ -260,7 +277,7 @@ def ready():
 
 def view():
     with lock:
-        subject, body = compose(sample())
+        subject, body = current().compose(sample())
         return dict(
             state,
             password=bool(state["account"] and system.read_secret(SECRET, state["account"])),
@@ -275,7 +292,7 @@ def view():
 
 def change(data):
     """画面で入力したもの。形が違えば ValueError。"""
-    global problem, again
+    global problem, again, turn
     fresh = {}
     for key, size in (("subject", 200), ("body", 4000)):
         if key in data:
@@ -295,6 +312,8 @@ def change(data):
             raise ValueError
     with lock:
         before = state["account"]
+        if {"account", "to"} & fresh.keys() or password:
+            turn += 1
         state.update(fresh)
         if state["account"] and not state["to"]:
             state["to"] = state["account"]
@@ -314,8 +333,9 @@ def change(data):
 
 def forget():
     """アカウントとパスワードを消す。"""
-    global problem
+    global problem, turn
     with lock:
+        turn += 1
         if state["account"]:
             system.drop_secret(SECRET, state["account"])
         state.update(on=False, account="", to="")
