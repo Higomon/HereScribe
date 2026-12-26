@@ -44,7 +44,7 @@ Open the file and wait while everything is installed. If you see a warning, foll
 | Topic | Guide |
 |---|---|
 | How everything works, which computers can run it, and what to know before you start | [More about HereScribe](docs/details.en.md) |
-| **Under the hood** — the processing steps, how the models work together, and the architecture | [Technical details](docs/technology.en.md) |
+| The processing steps, how the models work together, and the architecture | [Technical details](docs/technology.en.md) |
 | Settings, troubleshooting and uninstalling | [User guide](docs/guide.en.md) |
 | The AI models and how to change them | [AI models](docs/models.en.md) |
 | How we measured accuracy and speed, including real meetings | [Accuracy and speed](docs/accuracy.md) (Japanese) |
