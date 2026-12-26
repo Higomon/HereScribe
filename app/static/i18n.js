@@ -172,6 +172,7 @@ const EN={
   'PC：ブラウザで開く':'Computer: open this in a browser','Macに出る4桁の番号を入力':'Type the 4-digit number the Mac shows','この番号を相手の画面に入力':'Type this number on that device','新しい端末の登録':'New device','登録しない':'Don’t register',
   '時間切れです。相手の画面でやり直してください。':'This request has expired. Try again on the other device.','Macに出ている4桁の番号を入力':'Type the 4-digit number shown on the Mac','出ていなければ、MacでHereScribeを開く':'No number? Open HereScribe on the Mac',
   'または、登録済みのスマホで読み取り':'Or scan with a registered phone','やり直す':'Try again','番号が違います':'Wrong number','時間切れか、登録しないが選ばれました。':'The request was declined or has expired.','番号を5回間違えました。10分たってからやり直してください。':'Wrong number 5 times. Try again in 10 minutes.','ほかの端末が登録を待っています。':'Other devices are waiting to be registered.',
+  '起動':'Startup','ログイン時に起動':'Start at login','画面を開かず裏で始まる。Dockには出ない':'Starts in the background, with no page and no Dock icon','自動起動を設定できません':'Could not change the startup setting',
   'デスクトップのアイコン':'Desktop icon','デスクトップに書き込めません':'Cannot write to the desktop',
   'ホーム画面に追加':'Add to Home Screen',
   '書式を追加':'Add a format','書式を編集':'Edit format','書式の名前':'Format name','書式の内容':'Format contents','もとにする書式':'Start from','この書式を削除しますか？':'Delete this format?','作成済みの文書は残る':'Documents already created are kept',
@@ -345,8 +346,8 @@ const SERVER_PATTERNS=[
 const onWindows=document.documentElement.dataset.machine==='windows';
 function local(text){
   if(!onWindows||!text)return text;
-  if(lang==='en')return text.replace(/\b(this|This|your|same) Mac\b/g,'$1 PC').replace(/\b(the|The) Mac\b/g,'$1 host PC').replace('install.sh','install.ps1');
-  return text.replace(/(この|同じ) ?Mac ?/g,'$1PC').replace(/Mac ?/g,'処理するPC').replace('install.sh','install.ps1');
+  if(lang==='en')return text.replace(/\b(this|This|your|same) Mac\b/g,'$1 PC').replace(/\b(the|The) Mac\b/g,'$1 host PC').replace('Dock icon','taskbar icon').replace('install.sh','install.ps1');
+  return text.replace(/(この|同じ) ?Mac ?/g,'$1PC').replace(/Mac ?/g,'処理するPC').replace('Dock','タスクバー').replace('install.sh','install.ps1');
 }
 function t(text){return local(lang==='en'?EN[text]??text:text)}
 function say(text){return local(translate(text))}

@@ -309,6 +309,28 @@ def known_folder(name, usual):
     return Path.home() / usual
 
 
+APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+
+
+def login_item(label):
+    folder = known_folder("Startup", "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup")
+    return folder / "HereScribe.lnk"
+
+
+def starts_at_login(item, arguments):
+    """登録があり、タスクマネージャーなどで止められていないか。止めると、先頭の値が奇数になる。"""
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED) as key:
+        value = winreg.QueryValueEx(key, item.name)[0]
+        if value and value[0] & 1:
+            return False
+    return item.is_file()
+
+
+def allow_at_login(item):
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED, 0, winreg.KEY_SET_VALUE) as key:
+        winreg.DeleteValue(key, item.name)
+
+
 def desktop():
     return known_folder("Desktop", "Desktop")
 

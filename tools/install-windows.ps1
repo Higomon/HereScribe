@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Force $HomeDir | Out-Null
 $Own = -not $Zip
 if ($Own) {
     $Zip = Join-Path $HomeDir 'program.zip'
-    & curl.exe -fsSL --retry 3 -o $Zip "https://github.com/Higomon/HereScribe/releases/download/v$Version/HereScribe-$Version.zip"
+    & curl.exe -fsSL --retry 3 -o $Zip "https://github.com/Higomon/HereScribe/releases/download/v$Version/update-$Version.zip"
     if ($LASTEXITCODE) { Stop-Here 'Download failed. Check your internet connection and security software.' }
 }
 if ((Get-FileHash $Zip -Algorithm SHA256).Hash -ne $Sha) { Stop-Here 'The file does not match the release, so it was not used.' }

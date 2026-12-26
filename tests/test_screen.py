@@ -350,6 +350,28 @@ class Screen(unittest.TestCase):
         self.assertIn("2件", p.inner_text("#savedCount"))
         self.assertTrue(p.is_visible("#start"))
 
+    def test_space_is_shown_on_the_first_page(self):
+        p = self.page
+        self.assertFalse(p.is_visible("#space"))  # ノートがなければ出さない
+        self.keep.update(bytes=1.25e9, audioBytes=1.2e9)
+        self.jobs = [dict(id=c * 32, name=f"会議{c}.m4a", state="done", created=1.79e9, finished=1.79e9, hasAudio=True, hasText=True,
+                          outputs=dict(result=dict(finished=1.79e9))) for c in "ab"]
+        p.wait_for_selector("#space:not([hidden])")
+        self.assertEqual(p.locator("#space small, #space b").all_inner_texts(), ["使用中 1.2 GB", "空き 500 GB", "音声 1.2 GB", "ノート 50 MB"])
+        widths = p.locator("#spaceBar > *").evaluate_all("x=>x.map(e=>e.getBoundingClientRect().width)")
+        self.assertTrue(widths[0] >= 4 and widths[1] >= 4)  # 少なくても見える
+        self.keep.update(bytes=90e9, audioBytes=89.4e9, free=210e9)
+        self.jobs = self.jobs[:1]
+        p.wait_for_function("document.querySelector('#space').textContent.includes('89.4 GB')")
+        if os.environ.get("SHOTS"):
+            p.wait_for_timeout(600)
+            p.screenshot(path=os.environ["SHOTS"] + "/space.png")
+            p.set_viewport_size(dict(width=1200, height=812))
+            p.wait_for_timeout(400)
+            p.screenshot(path=os.environ["SHOTS"] + "/space-wide.png")
+        p.click("#space")
+        p.wait_for_selector("#keepBox[open]")
+
     def test_narrow_desktop_still_shows_drop(self):
         self.page.set_viewport_size({"width": 500, "height": 1000})
         self.assertTrue(self.page.is_visible("#dropTitle"))

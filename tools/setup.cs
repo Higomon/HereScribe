@@ -29,7 +29,7 @@ class Setup : Form {
     bool done;
 
     Setup() {
-        Text = "HereScribe";
+        Text = "HereScribe @VERSION@";
         Font = new Font(Japanese ? "Yu Gothic UI" : "Segoe UI", 10);
         AutoScaleMode = AutoScaleMode.Font;
         FormBorderStyle = FormBorderStyle.FixedSingle;

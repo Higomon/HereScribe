@@ -37,6 +37,7 @@ import formats
 import dropped
 import jobs
 import llm
+import login_start
 import mail
 import make_launcher
 import note_archive
@@ -409,6 +410,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {}) if self.away() else self.mail_settings(method)
         if url == "/icon":
             return self.reply(403, {}) if self.away() else self.icon_settings(method)
+        if url == "/login":
+            return self.reply(403, {}) if self.away() else self.login_settings(method)
         if url == "/keep":
             return self.keep_settings(method)
         if url == "/dictionary" and method == "GET":
@@ -489,6 +492,20 @@ class Handler(BaseHTTPRequestHandler):
         elif method != "GET":
             return self.reply(405, {})
         return self.reply(200, dict(on=make_launcher.placed()))
+
+    def login_settings(self, method):
+        """ログインしたときの自動起動。"""
+        if method == "POST":
+            on = self.body(256).get("on")
+            if not isinstance(on, bool):
+                return self.reply(400, {})
+            try:
+                login_start.change(on)
+            except (OSError, subprocess.SubprocessError):
+                return self.reply(409, {})
+        elif method != "GET":
+            return self.reply(405, {})
+        return self.reply(200, dict(on=login_start.enabled()))
 
     def auto_settings(self, method):
         if method == "GET":
@@ -870,12 +887,17 @@ def missing():
 def main():
     parser = argparse.ArgumentParser(description="この Mac で録音を文字起こしする Web 画面を開く")
     parser.add_argument("--background", action="store_true", help="窓を出さずに動く。アイコンから開くとき")
+    parser.add_argument("--login", action="store_true", help="ログインしたときの自動起動")
     parser.add_argument("--url", action="store_true", help="ブラウザを開かず、鍵の付いた URL を表示する")
     parser.add_argument("--version", action="store_true", help="版の番号だけを表示する")
     options = parser.parse_args()
     if options.version:
         return print(update.VERSION)
     os.umask(0o077)
+    if options.login:
+        if login_start.begin():
+            return
+        options.background = True
     config.HOME.mkdir(mode=system.PRIVATE, parents=True, exist_ok=True)
     config.HOME.chmod(0o700)
     os.chdir(config.HOME)  # Windows では、作業場所にしたフォルダを、更新で動かせない
@@ -883,7 +905,8 @@ def main():
     if not system.hold(lock):
         # 開くまでの数秒に、もう一度押されることがある。先に始めたほうが開くのを待つ。
         if OPENER.is_file():
-            return show(options.url)
+            return None if login_start.quiet() else show(options.url)
+        login_start.clear()  # 自動で始まる途中に、アイコンも押された。先に始めたほうに画面を開いてもらう
         for _ in range(60):
             time.sleep(0.5)
             if OPENER.is_file():
@@ -927,7 +950,8 @@ def main():
     print(f"起動しました: {ORIGIN}", flush=True)
     if not options.background:
         print("終了するには、この画面で Control + C を押します。", flush=True)
-    show(options.url)
+    if not login_start.quiet():
+        show(options.url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -959,8 +983,9 @@ if __name__ == "__main__":
     reason = run()
     if reason:
         print(reason, file=sys.stderr, flush=True)
+        login_start.clear()
         if update.TRIAL.exists():  # 更新の途中。窓は出さず、前の版に戻してもらう
             update.TRIAL.write_text("failed")
-        elif "--background" in sys.argv:
+        elif {"--background", "--login"} & set(sys.argv):
             system.tell(reason)
         raise SystemExit(1)

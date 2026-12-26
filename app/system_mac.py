@@ -197,6 +197,22 @@ def start_app(target):
     subprocess.run(["/usr/bin/open", str(target)], check=True)
 
 
+def login_item(label):
+    return Path.home() / "Library/LaunchAgents" / f"{label}.plist"
+
+
+def starts_at_login(item, arguments):
+    """この置き場所のものが登録されているか。"""
+    try:
+        return plistlib.loads(item.read_bytes()).get("ProgramArguments") == arguments
+    except (OSError, ValueError, AttributeError, plistlib.InvalidFileException):
+        return False
+
+
+def allow_at_login(item):
+    """止められた自動起動を戻す。Mac では、システム設定で利用者が戻す。"""
+
+
 def desktop():
     return Path.home() / "Desktop"
 

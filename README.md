@@ -6,6 +6,15 @@
 
 **録音から文字起こし、議事録まで。すべて自分のパソコンの中だけで。**
 
+## ダウンロード
+
+<p>
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Mac.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Windows.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
+</p>
+
+自分のパソコンに合うほうの「ダウンロード」を押す。保存されたファイルの開き方は [入れ方](#入れ方) へ。
+
 ![スマホの録音が、暗号化された通信で自宅のパソコンに届き、文字起こしと議事録になる流れ](docs/images/ja-flow-phone.png)
 
 ![ボイスレコーダーをパソコンにつなぐと、自動で文字起こしされ、完了のメールが届く流れ](docs/images/ja-flow-recorder.png)
@@ -48,14 +57,22 @@
 <img src="docs/images/ja-card-format.png" width="408" alt="カルテなど、自分の書式も作れる。カルテの下書きの書式を作る画面">
 </p>
 
-## はじめる
+## 入れ方
 
-<p>
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.5/HereScribe-0.1.5.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.5/HereScribe-Setup-0.1.5.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
-</p>
+### Mac
 
-開いて待つだけで、必要なものがすべて入る。警告が出たときは [インストールの手順](docs/details.md#インストール) へ。
+1. 「ダウンロード」フォルダの **HereScribe-Mac** をダブルクリック
+2. 出てきた **Install HereScribe** をダブルクリック
+3. 警告が出たら「完了」を押し、「システム設定」→「プライバシーとセキュリティ」の下のほうにある「このまま開く」を押す。もう一度聞かれたら、同じく「このまま開く」
+4. あとは待つだけ。終わると画面が開く
+
+### Windows（試験版）
+
+1. 「ダウンロード」フォルダの **HereScribe-Windows** をダブルクリック
+2. 青い警告が出たら「詳細情報」→「実行」を押す
+3. 「始める」を押して待つ。終わると画面が開く
+
+必要なものはすべて自動で入る。10〜30GBを取り寄せるため、数分〜数時間かかる。うまくいかないときは [くわしい手順](docs/details.md#インストール) へ。
 
 ## もっと詳しく
 

@@ -668,6 +668,7 @@ async function refresh(){
       if(el===spot)spot=spot.nextSibling;else list.insertBefore(el,spot);
     });
     filterNotes();
+    showSpace(rows);
   }catch(e){
     if(away&&e.code===401)return void join();
     $('connection').textContent=problem(e);
@@ -675,6 +676,29 @@ async function refresh(){
     $('availability').className='unavailable';
     $('counts').textContent='';
   }finally{loading=false;if(again){again=false;refresh()}}
+}
+
+// ノートと音声が使っている容量。大きさは調べるのに手間がかかるので、一覧が変わったときだけ聞く。
+let spaceFor='';
+async function showSpace(rows){
+  const now=JSON.stringify([lang,rows.map(j=>[j.id,j.state,j.hasAudio,j.audioLost,Object.keys(j.outputs||{}).length])]);
+  if(now===spaceFor)return;
+  spaceFor=now;
+  try{
+    const r=await api('/keep');
+    if(spaceFor!==now)return;
+    // ディスクの空きと合わせた全体に対する割合。上限は「自動削除」で見せる。
+    const notes=Math.max(0,r.bytes-r.audioBytes),whole=r.bytes+r.free;
+    $('spaceUsed').textContent=t('使用中 ')+readableSize(r.bytes);
+    $('spaceLeft').textContent=r.free?t('空き ')+readableSize(r.free):t('保存先が未接続');
+    [r.audioBytes,notes].forEach((size,k)=>{
+      const part=$('spaceBar').children[k];
+      part.className=size?'':'none';part.style.width=(whole?size/whole*100:0)+'%';
+    });
+    $('spaceAudio').textContent=t('音声')+' '+readableSize(r.audioBytes);
+    $('spaceNotes').textContent=t('ノート')+' '+readableSize(notes);
+    $('space').hidden=!rows.length;$('space').disabled=away;
+  }catch{spaceFor=''}
 }
 
 const dictionaryKey='local-transcribe-dictionary-v1';
@@ -1262,12 +1286,12 @@ function setupKeep(){
     await show();refresh();
   };
   for(const s of selects)s.onchange=change;
-  $('keepOpen').onclick=async()=>{await show();box.showModal()};
+  $('keepOpen').onclick=$('space').onclick=async()=>{await show();box.showModal()};
   $('keepClose').onclick=()=>box.close();
 }
 if(away){
   for(const id of ['flowOpen','audioOpen','folderOpen','llmOpen','keepOpen','backupOpen'])$(id).hidden=true;
-  $('iconRow').hidden=$('iconGroup').hidden=$('updateGroup').hidden=true;
+  $('loginRow').hidden=$('loginHint').hidden=$('iconRow').hidden=$('iconGroup').hidden=$('updateGroup').hidden=true;
   for(const title of $('menu').querySelectorAll('h3:not(.last)'))title.hidden=true;  // 残るのは用語辞書だけ
 }
 else{setupAuto();setupLlm();setupMail();setupAudio();setupKeep();setupBackup();setupUpdate()}
@@ -1325,13 +1349,18 @@ if(away&&matchMedia('(pointer:coarse)').matches&&!navigator.standalone&&!matchMe
   };
   // デスクトップのアイコン。Finder などで消されていることがあるので、設定を開くたびに確かめる。
   if(!away){
+    const wrong=text=>{$('iconProblem').textContent=text;$('iconProblem').hidden=!text};
     write['/icon']=r=>{if(r)$('iconOn').checked=r.on};
-    $('iconOn').onchange=async e=>{
-      e.target.disabled=true;$('iconProblem').hidden=true;
-      try{e.target.checked=(await api('/icon','POST',JSON.stringify({on:e.target.checked}))).on}
-      catch{e.target.checked=!e.target.checked;$('iconProblem').hidden=false}
-      e.target.disabled=false;
+    write['/login']=r=>{if(r)$('loginOn').checked=r.on};
+    const bind=(id,path,why)=>{
+      $(id).onchange=async e=>{
+        e.target.disabled=true;wrong('');
+        try{e.target.checked=(await api(path,'POST',JSON.stringify({on:e.target.checked}))).on}
+        catch{e.target.checked=!e.target.checked;wrong(t(why))}
+        e.target.disabled=false;
+      };
     };
+    bind('iconOn','/icon','デスクトップに書き込めません');bind('loginOn','/login','自動起動を設定できません');
   }
   const known=()=>{
     put('nowDictionary',dictRows.length?dictRows.length+t('語'):t('なし'));
@@ -1341,7 +1370,7 @@ if(away&&matchMedia('(pointer:coarse)').matches&&!navigator.standalone&&!matchMe
     known();
     if(!away)for(const path in write)api(path).then(r=>{write[path](r);got[path]=r}).catch(()=>{delete got[path];write[path](null)});
   };
-  rewriteMenu=()=>{known();for(const path in got)write[path](got[path])};
+  rewriteMenu=()=>{$('iconProblem').hidden=true;known();for(const path in got)write[path](got[path])};
   // マウスを歯車に乗せると現れ、離れると隠れる（peek）。押して開くか、中を押したら、閉じるまで出したまま。
   let timer,wait=0;
   const later=(run,ms)=>{if(!timer)timer=setTimeout(()=>{timer=0;run()},ms)},stay=()=>{clearTimeout(timer);timer=0};

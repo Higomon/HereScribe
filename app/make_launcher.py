@@ -96,6 +96,7 @@ def on_mac(command):
 SHORTCUT = """
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK_FILE)
 $link.TargetPath = $env:LINK_TARGET
+$link.Arguments = $env:LINK_ARGUMENTS
 $link.WorkingDirectory = $env:LINK_FOLDER
 $link.IconLocation = $env:LINK_ICON
 $link.WindowStyle = 7
@@ -103,12 +104,12 @@ $link.Save()
 """
 
 
-def on_windows(command, link):
+def on_windows(command, link, arguments="", folder=None):
     """ショートカットを置く。始めるときの一瞬の窓は、最小化しておく。"""
     picture = PICTURE.read_bytes()
     icon = config.HOME / "icon.ico"  # PNG を 1 枚だけ入れた、アイコンの形式
     icon.write_bytes(struct.pack("<3H4B2H2I", 0, 1, 1, 0, 0, 0, 0, 1, 32, len(picture), 22) + picture)
-    env = dict(os.environ, LINK_FILE=str(link), LINK_TARGET=str(command), LINK_FOLDER=str(command.parent), LINK_ICON=str(icon))
+    env = dict(os.environ, LINK_FILE=str(link), LINK_TARGET=str(command), LINK_FOLDER=str(folder or command.parent), LINK_ICON=str(icon), LINK_ARGUMENTS=arguments)
     subprocess.run([*system.POWERSHELL, "-Command", SHORTCUT], env=env, check=True, **system.APART)
 
 

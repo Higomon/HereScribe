@@ -235,6 +235,18 @@ main{flex:1;padding:4px 0 72px}
 /* ノート一覧 */
 .listTitle{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:44px 0 14px;padding:0 var(--end) 0 var(--pad)}
 .listTitle h3{margin-right:auto;font-size:28px;letter-spacing:-.01em}
+#space{display:block;width:100%;margin:0 0 18px;padding:4px var(--end) 4px var(--pad);border-radius:0;background:none;color:var(--ink);text-align:left;font-variant-numeric:tabular-nums}
+#space:disabled{opacity:1;cursor:default}
+#space[hidden]{display:none}
+.spaceLine{display:flex;align-items:baseline;gap:4px 16px}
+.spaceLine b{margin-right:auto;font-size:15px;font-weight:700}
+.spaceLine small{font-size:13px;font-weight:400;color:var(--dim)}
+#spaceBar{display:flex;gap:2px;height:6px;margin:8px 0;border-radius:99px;background:var(--press);overflow:hidden}
+#spaceBar i,#spaceBar u{min-width:4px;background:var(--ink)}
+#spaceBar u{background:color-mix(in srgb,var(--ink) 40%,var(--bg))}
+#spaceBar .none{display:none}
+#spaceAudio::before,#spaceNotes::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--ink)}
+#spaceNotes::before{background:color-mix(in srgb,var(--ink) 40%,var(--bg))}
 #total{margin-left:4px;font-size:16px;font-weight:500;color:var(--dim)}
 #find{display:flex;align-items:center;gap:2px;padding-left:13px;border-radius:var(--r-s);background:var(--soft);color:var(--dim)}
 #find:focus-within{outline:2px solid var(--ink)}
@@ -600,9 +612,9 @@ dialog .foot{margin:8px 18px 0;font-size:13px;line-height:1.5}
 #menu .rows>*~*::before{left:54px!important}
 #menu .rows>*{min-height:48px}
 #menu h3{margin-top:18px}
-#iconRow{gap:14px}
-#iconRow b{flex:1}
-#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
+#menu .iconRow{gap:14px}
+#menu .iconRow b{flex:1;min-width:0}
+h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
 #updateBox .fates+label{border-top:1px solid var(--line)}
 .switchRow span{margin:0!important;color:var(--ink)!important}
 .rows b{flex:none;font-weight:500}

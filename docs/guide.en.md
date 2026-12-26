@@ -58,6 +58,8 @@ The descriptions of other apps come from their own documentation as of December 
 
 Double-click 「HereScribe」 (HereScribe) on your desktop, and the app appears in your browser. Deleting the icon does not delete any recordings or transcripts: search for 「HereScribe」 in Spotlight to open the app, and turn on **Desktop icon** in Settings to put it back. If your desktop syncs through iCloud, the icon may also show up on your other Macs, but it will not work there. Use the gear (Settings) at the top right to switch the language. Drop in a recording and press **Start transcription**. The app runs in the background without a window, so processing continues even if you close the browser. To quit, choose **Quit HereScribe** at the bottom of Settings.
 
+**Start at login:** turn on **Start at login** under Settings → Startup (off by default). HereScribe starts in the background without opening its page. It starts after you log in, not when the computer is merely switched on. It never shows a window or a Dock icon. To open the page, use the 「HereScribe」 icon or Spotlight.
+
 If you close the browser page, open 「HereScribe」 again. Typing the URL directly does not work; [SECURITY.md](SECURITY.md) (in Japanese) explains why.
 
 ### When several speakers are shown as one, or there are too many
@@ -185,3 +187,7 @@ The MCP server has no tool that returns audio or text, but it cannot stop an age
 ## Settings, troubleshooting and development
 
 See the [Japanese guide](guide.md).
+
+## Going back to an earlier version
+
+Download the earlier version from the [releases page](https://github.com/Higomon/HereScribe/releases), quit HereScribe, then open the file. Your notes and settings stay in place. Opening notes made in a newer version with an older one has not been tested, so export a backup first (**Settings → Backup**).

@@ -15,7 +15,7 @@ main() {
   fi
   if [ -z "$zip" ]; then
     zip="$work/program.zip"
-    curl -fsSL --retry 3 -o "$zip" "https://github.com/Higomon/HereScribe/releases/download/v$version/HereScribe-$version.zip"
+    curl -fsSL --retry 3 -o "$zip" "https://github.com/Higomon/HereScribe/releases/download/v$version/update-$version.zip"
   fi
   echo "$sha  $zip" | shasum -a 256 -c - >/dev/null || { echo "ファイルが配布元のものと違うため、使わずに止めました。" >&2; exit 1; }
   mkdir -p "$home"

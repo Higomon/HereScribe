@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 app="$work/dmg/Install HereScribe.app"
 mkdir "$work/dmg"
 osacompile -o "$app" "$here/installer.applescript"
-cp "$out"/HereScribe-*.zip "$app/Contents/Resources/program.zip"
+cp "$out"/update-*.zip "$app/Contents/Resources/program.zip"
 cp "$out/install-mac.sh" "$app/Contents/Resources/"
 python3 - "$here/../app/app-icon.png" "$app/Contents/Resources/applet.icns" <<'P'
 import struct, sys
@@ -23,6 +23,6 @@ plutil -replace CFBundleIdentifier -string herescribe.installer "$app/Contents/I
 codesign --force --sign - "$app"
 version="$(sed -n 's/^ "version": "\([0-9.]*\)".*/\1/p' "$out/update.json")"
 [ -n "$version" ] || exit 1
-rm -f "$out/HereScribe-$version.dmg"
-hdiutil create -quiet -volname HereScribe -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/HereScribe-$version.dmg"
-echo "$out/HereScribe-$version.dmg"
+rm -f "$out/HereScribe-Mac.dmg"
+hdiutil create -quiet -volname "HereScribe $version" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/HereScribe-Mac.dmg"
+echo "$out/HereScribe-Mac.dmg"

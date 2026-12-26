@@ -6,6 +6,15 @@
 
 **From recording to transcript to meeting minutes, all on your own computer.**
 
+## Download
+
+<p>
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Mac.dmg"><img src="docs/images/en-get-mac.png" width="408" alt="Download for Mac. M-series chip, 16 GB of memory or more (64 GB recommended)"></a> &nbsp;
+<a href="https://github.com/Higomon/HereScribe/releases/latest/download/HereScribe-Windows.exe"><img src="docs/images/en-get-windows.png" width="408" alt="Download for Windows (experimental). NVIDIA graphics card with 8 GB of its own memory or more"></a>
+</p>
+
+Click **Download** for your computer, then follow the [setup steps](#set-it-up) to open the file.
+
 ![A recording travels from a phone over an encrypted connection to a computer at home, then becomes a transcript and minutes](docs/images/en-flow-phone.png)
 
 ![A voice recorder is plugged into a computer, the recording is transcribed automatically, and an email arrives when it is done](docs/images/en-flow-recorder.png)
@@ -48,14 +57,22 @@
 <img src="docs/images/en-card-format.png" width="408" alt="Create your own templates. Editing a template for a clinic note draft">
 </p>
 
-## Get started
+## Set it up
 
-<p>
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.5/HereScribe-0.1.5.dmg"><img src="docs/images/en-get-mac.png" width="408" alt="Download for Mac. M-series chip, 16 GB of memory or more (64 GB recommended)"></a> &nbsp;
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.5/HereScribe-Setup-0.1.5.exe"><img src="docs/images/en-get-windows.png" width="408" alt="Download for Windows (experimental). NVIDIA graphics card with 8 GB of its own memory or more"></a>
-</p>
+### Mac
 
-Open the file and wait while everything is installed. If you see a warning, follow the [installation steps](docs/details.en.md#install-herescribe).
+1. In your Downloads folder, double-click **HereScribe-Mac**.
+2. Double-click **Install HereScribe** in the window that appears.
+3. If you see a warning, click **Done**. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Click it again if asked.
+4. Wait. HereScribe opens when everything is installed.
+
+### Windows (experimental)
+
+1. In your Downloads folder, double-click **HereScribe-Windows**.
+2. If you see a blue warning, click **More info**, then **Run anyway**.
+3. Click **Install** and wait. HereScribe opens when everything is installed.
+
+Everything you need is installed for you. The download is 10 to 30 GB, so it can take from a few minutes to a few hours. If something goes wrong, see the [full steps](docs/details.en.md#install-herescribe).
 
 ## Learn more
 
