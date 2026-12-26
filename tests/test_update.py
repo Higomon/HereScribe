@@ -214,15 +214,18 @@ class Switch(unittest.TestCase):
         self.assertEqual((root / "old-file").exists(), not works)  # 新しい版にないものは残さず、戻すときは戻す
         return (root / "app/v").read_text(), (home / "venv/v").read_text(), (home / "update-failed").exists()
 
-    def test_documents_do_not_name_a_version(self):
-        """版が上がっても直さずに済むよう、説明書のリンクはいつも最新版を指す。"""
+    def test_documents_name_the_version_only_in_download_links(self):
+        """版は落とすファイルの名前にだけ入れ、リンクは release.py が書き換える。手で直す所を作らない。"""
         root = Path(update.__file__).resolve().parents[1]
-        links = set()
+        link = re.compile(r"releases/download/v([\d.]+)/HereScribe-(Mac|Windows)-([\d.]+\d)\.(dmg|exe)")
+        found = set()
         for path in (*root.glob("README*.md"), *(root / "docs").glob("*.md"), root / "AGENTS.md"):
             text = path.read_text(encoding="utf-8")
-            self.assertNotIn(update.VERSION, text, path.name)
-            links |= set(re.findall(r"releases/[^)\"\s]+\.(?:dmg|exe)", text))
-        self.assertEqual(links, {"releases/latest/download/HereScribe-Mac.dmg", "releases/latest/download/HereScribe-Windows.exe"})
+            found |= set(link.findall(text))
+            rest = link.sub("", text)
+            self.assertNotIn(update.VERSION, rest, path.name)
+            self.assertIsNone(re.search(r"HereScribe[\w.-]*\.(?:dmg|exe)", rest), path.name)
+        self.assertEqual(found, {(update.VERSION, "Mac", update.VERSION, "dmg"), (update.VERSION, "Windows", update.VERSION, "exe")})
 
     def test_release_lists_every_program_file(self):
         from tools import release

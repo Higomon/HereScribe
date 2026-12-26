@@ -6,7 +6,7 @@ function showInbox(r){
   document.querySelector('[name=inboxFrom][value='+kind+']').checked=true;
   $('inboxFolder').hidden=!folder;$('autoInbox').textContent=placeName(r.inboxShown);showPath('autoInboxPath',folder?r.inbox:'');
   const name=(r.inboxShown||[]).at(-1)||'',end=r.audioShown?.at(-1);
-  const steps=kind==='airdrop'?[t('iPhoneからAirDropでこのMacに送る'),t('自動で文字起こし'),end?t('音声は「')+end+t('」に保存'):t('音声はHereScribeの中に保存')]:
+  const steps=kind==='airdrop'?[t('iPhoneからAirDropでこのMacに送る'),t('自動で文字起こし'),end?t('音声は「')+end+t('」に保存'):t('音声は「')+r.audioPath+t('」に保存')]:
     folder?[t('音声を入れる　')+t(name),t('自動で文字起こし'),t('元の音声はそのまま')]:[];
   $('inboxSteps').replaceChildren(...steps.map(x=>node('li','',x)));$('inboxSteps').hidden=!steps.length;
 }

@@ -24,10 +24,10 @@ NAME = "文字起こし済み"  # 選んだフォルダの中に作る。自動�
 WORKING = "文字起こし中"  # AirDrop で届いた音声を、終わるまで置いておく。届いたフォルダの中に作り、空になれば消す
 OLD_NAME = "音声ノート"  # 前の版の名前。取り込みフォルダと同じ場所になり、移した音声をまた取り込んでいた
 POLL = 3
-NO_FOLDER = "音声の保存先が見つかりません。つなぎ直すか、選び直してください。"
-NO_WRITE = "音声の保存先に書き込めません。空き容量と許可を確かめてください。"
+NO_FOLDER = "取り込んだ音声の保存先が見つかりません。つなぎ直すか、選び直してください。"
+NO_WRITE = "取り込んだ音声の保存先に書き込めません。空き容量と許可を確かめてください。"
 CHANGED = "照合できず削除保留"
-CLOUD = "クラウドと同期するフォルダは、音声の保存先に選べません。"
+CLOUD = "クラウドと同期するフォルダは、取り込んだ音声の保存先に選べません。"
 lock = threading.RLock()
 state = dict(folder="", leftover=[])  # leftover は、ディスクが外れていて、まだ消せていない音声
 compared = {}  # ノート → 中身を比べて、違うと分かったファイル
@@ -316,10 +316,18 @@ def open_folder():
     return True
 
 
+def where():
+    """いま音声を置いている場所。画面に出すので、Mac では Finder で使える短い形にする。"""
+    path = Path(state["folder"] or config.DATA)
+    if not system.WINDOWS and path.is_relative_to(Path.home()):
+        return str(Path("~") / path.relative_to(Path.home()))
+    return str(path)
+
+
 def view():
     with lock:
         folder = state["folder"]
         shown = system.place_names(folder) if folder else []
         changed = [Path(r["path"]).name for r in state["leftover"] if isinstance(r, dict) and r.get("changed")]
-        return dict(folder=folder, shown=shown, problem=problem or (CHANGED if changed else ""),
+        return dict(folder=folder, path=where(), shown=shown, problem=problem or (CHANGED if changed else ""),
                     changed=changed, waiting=waiting)

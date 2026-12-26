@@ -354,10 +354,22 @@ class Screen(unittest.TestCase):
         p = self.page
         self.assertFalse(p.is_visible("#space"))  # ノートがなければ出さない
         self.keep.update(bytes=1.25e9, audioBytes=1.2e9)
+        held = []
+        p.route("**/keep", lambda route: held.append(route))
         self.jobs = [dict(id=c * 32, name=f"会議{c}.m4a", state="done", created=1.79e9, finished=1.79e9, hasAudio=True, hasText=True,
                           outputs=dict(result=dict(finished=1.79e9))) for c in "ab"]
         p.wait_for_selector("#space:not([hidden])")
+        top = "document.querySelector('.listTitle').getBoundingClientRect().top"
+        before = p.evaluate(top)
+        p.unroute("**/keep")
+        for route in held:
+            self.mock_service(route)
+        p.wait_for_function("document.querySelector('#spaceUsed').textContent.includes('GB')")
+        self.assertEqual(p.evaluate(top), before)  # 容量が後から届いても、一覧はずれない
         self.assertEqual(p.locator("#space small, #space b").all_inner_texts(), ["使用中 1.2 GB", "空き 500 GB", "音声 1.2 GB", "ノート 50 MB"])
+        # 容量は一覧の一部ではない。見出しより上に、間を空けて置く。
+        gap = p.evaluate("document.querySelector('.listTitle').getBoundingClientRect().top-document.querySelector('#space').getBoundingClientRect().bottom")
+        self.assertGreaterEqual(gap, 40)
         widths = p.locator("#spaceBar > *").evaluate_all("x=>x.map(e=>e.getBoundingClientRect().width)")
         self.assertTrue(widths[0] >= 4 and widths[1] >= 4)  # 少なくても見える
         self.keep.update(bytes=90e9, audioBytes=89.4e9, free=210e9)
@@ -371,6 +383,12 @@ class Screen(unittest.TestCase):
             p.screenshot(path=os.environ["SHOTS"] + "/space-wide.png")
         p.click("#space")
         p.wait_for_selector("#keepBox[open]")
+        if os.environ.get("SHOTS"):
+            p.wait_for_timeout(400)
+            p.screenshot(path=os.environ["SHOTS"] + "/space-keep.png")
+        p.click("#keepPlace")  # 足りないと思ったら、その場で置き場所を変えられる
+        p.wait_for_selector("#audioBox[open]")
+        p.wait_for_selector("#keepBox", state="hidden")
 
     def test_narrow_desktop_still_shows_drop(self):
         self.page.set_viewport_size({"width": 500, "height": 1000})
@@ -952,23 +970,25 @@ class Screen(unittest.TestCase):
         self.assertEqual(len(self.submitted), 2)
 
     def test_audio_location(self):
-        p, state = self.page, dict(folder="", shown=[], problem="", waiting=0)
+        INSIDE = "~/Library/Application Support/HereScribe/jobs"
+        p, state = self.page, dict(folder="", path=INSIDE, shown=[], problem="", waiting=0)
         asked = []
 
         def place(route):
             if route.request.method == "POST":
                 asked.append(route.request.post_data_json["action"])
                 if asked[-1] == "choose":
-                    state.update(folder="/Users/x/Downloads/a", shown=["ダウンロード", "文字起こし済み"])
+                    state.update(folder="/Users/x/Downloads/文字起こし済み", path="~/Downloads/文字起こし済み", shown=["ダウンロード", "文字起こし済み"])
                 if asked[-1] == "clear":
-                    state.update(folder="", shown=[])
+                    state.update(folder="", path=INSIDE, shown=[])
             route.fulfill(json=state)
 
         p.route("**/place", place)
         p.click("#menuOpen")
-        p.wait_for_function("document.querySelector('#nowAudio').textContent==='HereScribeの中'")
+        p.wait_for_function("x=>document.querySelector('#nowAudio').textContent===x", arg=INSIDE)
+        self.shot("place-menu")
         p.click("#audioOpen")
-        p.wait_for_selector("#audioHint")
+        p.wait_for_function("x=>document.querySelector('#audioFolderPath').textContent===x", arg=INSIDE)
         self.assertTrue(p.is_hidden("#audioChoose"))
         self.shot("place-off")
         p.click("#audioOn")

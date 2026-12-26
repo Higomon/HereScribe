@@ -681,6 +681,9 @@ async function refresh(){
 // ノートと音声が使っている容量。大きさは調べるのに手間がかかるので、一覧が変わったときだけ聞く。
 let spaceFor='';
 async function showSpace(rows){
+  // 一覧が後からずれないよう、場所は一覧と同時に取る。初めての録音の処理中は、終わって画面が戻るまで出さない。
+  const box=$('space');
+  box.hidden=!rows.length||(box.hidden&&!$('taskPane').hidden);box.disabled=away;
   const now=JSON.stringify([lang,rows.map(j=>[j.id,j.state,j.hasAudio,j.audioLost,Object.keys(j.outputs||{}).length])]);
   if(now===spaceFor)return;
   spaceFor=now;
@@ -697,7 +700,6 @@ async function showSpace(rows){
     });
     $('spaceAudio').textContent=t('音声')+' '+readableSize(r.audioBytes);
     $('spaceNotes').textContent=t('ノート')+' '+readableSize(notes);
-    $('space').hidden=!rows.length;$('space').disabled=away;
   }catch{spaceFor=''}
 }
 
@@ -1113,7 +1115,7 @@ if(away){
       $('remoteState').textContent=say(r.problem)||(off||on?'':t('準備しています。'));
       $('remoteTitle').textContent=qr?t('端末を追加'):t('スマホ・PC');
       $('remoteAudio').hidden=!on||qr;
-      if(on&&!qr)api('/place').then(p=>{$('remoteAudio').textContent=t('送った音声の保存先　')+(p.folder?placeName(p.shown):t('HereScribeの中'))}).catch(()=>{$('remoteAudio').hidden=true});
+      if(on&&!qr)api('/place').then(p=>{$('remoteAudio').textContent=t('送った音声の保存先　')+p.path}).catch(()=>{$('remoteAudio').hidden=true});
       $('remoteOff').hidden=off||missing||qr;
       devicesNow=r.devices;
       $('remoteOff').textContent=devicesNow?t('すべて解除してオフ'):t('オフにする');
@@ -1225,8 +1227,8 @@ function setupAudio(){
       const r=await api('/place');
       $('audioProblem').textContent=[say(r.problem),...(r.changed||[])].filter(Boolean).join(' ・ ');
       $('audioOn').checked=!!r.folder;$('audioChoose').hidden=$('audioShow').hidden=!r.folder;
-      $('audioFolder').textContent=placeName(r.shown);showPath('audioFolderPath',r.folder);
-      $('audioHint').hidden=!!r.folder;$('audioRules').hidden=!r.folder;
+      $('audioFolder').textContent=placeName(r.shown);showPath('audioFolderPath',r.path);
+      $('audioRules').hidden=!r.folder;
       $('audioMoving').textContent=r.waiting?t('移動中　残り')+r.waiting+t('件'):'';
     }catch(e){$('audioProblem').textContent=problem(e)}
     if(box.open)timer=setTimeout(show,1500);
@@ -1238,7 +1240,7 @@ function setupAudio(){
   };
   $('audioOpen').onclick=()=>{box.showModal();show()};
   $('audioClose').onclick=()=>box.close();
-  box.onclose=()=>clearTimeout(timer);
+  box.onclose=()=>{clearTimeout(timer);spaceFor=''};  // 空きは置き場所で変わる
   $('audioChoose').onclick=()=>act('choose');$('audioShow').onclick=()=>act('open');
   // オンにすると、フォルダを選ぶ画面が Mac に出る。選ばなければ、オフに戻る。
   $('audioOn').onchange=e=>act(e.target.checked?'choose':'clear');
@@ -1286,8 +1288,13 @@ function setupKeep(){
     await show();refresh();
   };
   for(const s of selects)s.onchange=change;
-  $('keepOpen').onclick=$('space').onclick=async()=>{await show();box.showModal()};
+  $('keepOpen').onclick=$('space').onclick=async()=>{
+    $('keepPlaceNow').textContent=await api('/place').then(r=>r.path).catch(()=>'');
+    await show();box.showModal();
+  };
   $('keepClose').onclick=()=>box.close();
+  // 容量を見て足りないと思ったら、その場で外付けのディスクなどに移せるように。
+  $('keepPlace').onclick=()=>{box.close();$('audioOpen').click()};
 }
 if(away){
   for(const id of ['flowOpen','audioOpen','folderOpen','llmOpen','keepOpen','backupOpen'])$(id).hidden=true;
@@ -1338,7 +1345,7 @@ if(away&&matchMedia('(pointer:coarse)').matches&&!navigator.standalone&&!matchMe
       showFlow(r);
       put('nowFolder',bad('folder')||(r.folder?placeName(r.folderShown):t('オフ')));
     },
-    '/place':r=>put('nowAudio',!r?'':r.problem?t('要確認'):r.folder?placeName(r.shown.slice(0,-1)):t('HereScribeの中')),
+    '/place':r=>put('nowAudio',!r?'':(r.problem?t('要確認')+'　':'')+r.path),
     '/update':r=>put('nowUpdate',!r?'':r.new?t('新しい版あり'):r.version),
     '/mail':r=>put('nowMail',!r?'':r.problem?t('要確認'):r.on?r.to:t('オフ')),
     '/keep':r=>{

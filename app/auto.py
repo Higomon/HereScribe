@@ -489,6 +489,7 @@ def view():
             inbox=state["inbox"]["path"] if state["inbox"] else "",
             airdrop=bool(state["inbox"] and state["inbox"].get("airdrop")) if system.AIRDROP else None,
             inboxShown=system.place_names(state["inbox"]["path"]) if state["inbox"] else [],
+            audioPath=audio_place.where(),
             audioShown=system.place_names(audio_place.state["folder"]) if audio_place.state["folder"] else [],
             folderShown=system.place_names(state["folder"]) if state["folder"] else [],
             problem=problems["recorder"] or problems["inbox"] or problems["folder"],

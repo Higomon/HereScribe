@@ -23,6 +23,6 @@ plutil -replace CFBundleIdentifier -string herescribe.installer "$app/Contents/I
 codesign --force --sign - "$app"
 version="$(sed -n 's/^ "version": "\([0-9.]*\)".*/\1/p' "$out/update.json")"
 [ -n "$version" ] || exit 1
-rm -f "$out/HereScribe-Mac.dmg"
-hdiutil create -quiet -volname "HereScribe $version" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/HereScribe-Mac.dmg"
-echo "$out/HereScribe-Mac.dmg"
+rm -f "$out/HereScribe-Mac-$version.dmg"
+hdiutil create -quiet -volname "HereScribe $version" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/HereScribe-Mac-$version.dmg"
+echo "$out/HereScribe-Mac-$version.dmg"

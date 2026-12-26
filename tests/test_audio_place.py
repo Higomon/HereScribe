@@ -204,6 +204,14 @@ class Names(Base):
             with self.assertRaises(ValueError):
                 jobs.rename(j, bad)
 
+    def test_real_path_is_shown(self):
+        """「HereScribeの中」のような言い方ではなく、開ける場所を出す。"""
+        with patch.dict(audio_place.state, folder=""), patch.object(audio_place.config, "DATA", Path.home() / "x/jobs"):
+            shown = audio_place.view()["path"]
+            self.assertEqual(Path(shown).expanduser(), Path.home() / "x/jobs")
+        with patch.dict(audio_place.state, folder=str(self.disk)):
+            self.assertEqual(Path(audio_place.view()["path"]).expanduser(), self.disk)
+
     def test_downloads_is_the_first_place(self):
         audio_place.STORE.unlink(missing_ok=True)
         audio_place.state["folder"] = ""

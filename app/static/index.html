@@ -114,11 +114,11 @@
 <input type="file" id="pick" multiple hidden accept="audio/*,video/mp4,video/quicktime,video/x-matroska,video/webm,video/3gpp,.mp4,.mov,.mkv,.webm,.3gp,.wma,.caf,.txt">
 <input type="file" id="dictFile" hidden accept=".txt">
 <div id="notice" role="status" aria-live="polite" popover="manual"></div>
+<button id="space" aria-haspopup="dialog" hidden><span class="spaceLine"><b id="spaceUsed">&nbsp;</b><small id="spaceLeft"></small></span><span id="spaceBar" aria-hidden="true"><i></i><u></u></span><span class="spaceLine"><small id="spaceAudio">&nbsp;</small><small id="spaceNotes"></small></span></button>
 <div class="listTitle"><h3>ノート一覧 <b id="total">0</b></h3>
 <label id="find" hidden><svg class="i"><use href="#search"/></svg><input type="search" id="filter" placeholder="ファイル名で検索" aria-label="ファイル名で検索"></label>
 <button id="importNote">ノートを取り込む</button>
 <input type="file" id="noteFile" accept=".herescribe,.voicenote" hidden></div>
-<button id="space" aria-haspopup="dialog" hidden><span class="spaceLine"><b id="spaceUsed"></b><small id="spaceLeft"></small></span><span id="spaceBar" aria-hidden="true"><i></i><u></u></span><span class="spaceLine"><small id="spaceAudio"></small><small id="spaceNotes"></small></span></button>
 <p id="none">作成したノートがここに並びます。</p>
 <p id="nothing" hidden>該当するノートはありません。</p>
 <div id="list"></div>
@@ -128,7 +128,7 @@
 <h3>取り込み</h3>
 <div class="group rows">
 <button id="remoteOpen" aria-haspopup="dialog"><svg class="i"><use href="#phoneIcon"/></svg><b>スマホ・PC</b><span id="nowRemote"></span><svg class="i go"><use href="#chev"/></svg></button>
-<button id="flowOpen" aria-haspopup="dialog"><svg class="i"><use href="#recorderIcon"/></svg><b>自動化</b><span id="nowFlow"></span><svg class="i go"><use href="#chev"/></svg></button>
+<button id="flowOpen" aria-haspopup="dialog"><svg class="i"><use href="#recorderIcon"/></svg><b class="withPath">文字起こしの自動化<small id="nowFlow"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 </div>
 <h3>文字起こし</h3>
 <div class="group rows">
@@ -137,10 +137,10 @@
 </div>
 <h3>保存</h3>
 <div class="group rows">
-<button id="audioOpen" aria-haspopup="dialog"><svg class="i"><use href="#folderIcon"/></svg><b>音声の保存先</b><span id="nowAudio"></span><svg class="i go"><use href="#chev"/></svg></button>
-<button id="folderOpen" aria-haspopup="dialog"><svg class="i"><use href="#trayIcon"/></svg><b>自動書き出し</b><span id="nowFolder"></span><svg class="i go"><use href="#chev"/></svg></button>
-<button id="backupOpen" aria-haspopup="dialog"><svg class="i"><use href="#archiveIcon"/></svg><b>バックアップ</b><span></span><svg class="i go"><use href="#chev"/></svg></button>
-<button id="keepOpen" aria-haspopup="dialog"><svg class="i"><use href="#clockIcon"/></svg><b>自動削除</b><span id="nowKeep"></span><svg class="i go"><use href="#chev"/></svg></button>
+<button id="audioOpen" aria-haspopup="dialog"><svg class="i"><use href="#folderIcon"/></svg><b class="withPath">取り込んだ音声の保存先<small id="nowAudio"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="folderOpen" aria-haspopup="dialog"><svg class="i"><use href="#trayIcon"/></svg><b class="withPath">文字起こしの自動書き出し<small id="nowFolder"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="backupOpen" aria-haspopup="dialog"><svg class="i"><use href="#archiveIcon"/></svg><b class="withPath">ノートのバックアップ<small>別のパソコンへの移行にも</small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="keepOpen" aria-haspopup="dialog"><svg class="i"><use href="#clockIcon"/></svg><b class="withPath">音声・ノートの自動削除<small id="nowKeep"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 </div>
 <h3>起動</h3>
 <div id="iconGroup" class="group rows"><label class="switchRow iconRow" id="iconRow"><svg class="i"><use href="#screenIcon"/></svg><b>デスクトップのアイコン</b><input type="checkbox" role="switch" id="iconOn"></label>
@@ -190,7 +190,7 @@
 <button id="joinAgain" class="primary wide" hidden>やり直す</button>
 </dialog>
 <dialog id="flowBox" class="fileDialog panel" aria-labelledby="flowTitle">
-<div class="fileHead"><button id="flowClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="flowTitle" tabindex="-1" autofocus>自動化</h2></div>
+<div class="fileHead"><button id="flowClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="flowTitle" tabindex="-1" autofocus>文字起こしの自動化</h2></div>
 <p class="foot autoProblem" data-of="recorder" role="alert" hidden></p>
 <h3><i class="step">1</i><span>取り込み元</span></h3>
 <div class="group rows"><ul id="autoRecorders" aria-label="ボイスレコーダー"></ul><button id="recordedOpen" aria-haspopup="dialog" hidden><b>レコーダーの録音</b><span id="nowRecorded"></span><svg class="i go"><use href="#chev"/></svg></button>
@@ -269,26 +269,26 @@
 <div class="group rows"><button id="mailTest">テスト送信</button><button id="mailForget" class="trash">アカウントを削除</button></div>
 </dialog>
 <dialog id="folderBox" class="fileDialog panel" aria-labelledby="folderTitle">
-<div class="fileHead"><button id="folderClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="folderTitle" tabindex="-1" autofocus>自動書き出し</h2></div>
+<div class="fileHead"><button id="folderClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="folderTitle" tabindex="-1" autofocus>文字起こしの自動書き出し</h2></div>
 <p class="foot autoProblem" data-of="folder" role="alert" hidden></p>
 <div class="group rows"><label class="switchRow"><span>完成時に書き出し</span><input type="checkbox" role="switch" id="folderOn"></label><button id="autoChoose" hidden><b>フォルダ</b><span id="autoFolder"></span><svg class="i go"><use href="#chev"/></svg></button></div>
 <p id="autoFolderPath" class="foot path" hidden></p>
+<p class="foot">文字起こしと文書を、テキストで保存</p>
 <p id="autoSynced" class="foot" hidden>クラウドと同期するフォルダ。文字起こしの内容を外部に送信</p>
 <p id="folderHint" class="foot" hidden>完成後の修正は反映なし</p>
 </dialog>
 <dialog id="audioBox" class="fileDialog panel" aria-labelledby="audioTitle">
-<div class="fileHead"><button id="audioClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="audioTitle" tabindex="-1" autofocus>音声の保存先</h2></div>
+<div class="fileHead"><button id="audioClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="audioTitle" tabindex="-1" autofocus>取り込んだ音声の保存先</h2></div>
 <p id="audioProblem" class="foot error" role="alert"></p>
 <div class="group rows"><label class="switchRow"><span>フォルダに保存</span><input type="checkbox" role="switch" id="audioOn"></label><button id="audioChoose" hidden><b>フォルダ</b><span id="audioFolder"></span><svg class="i go"><use href="#chev"/></svg></button><button id="audioShow" hidden>フォルダを開く</button></div>
 <p id="audioFolderPath" class="foot path" hidden></p>
 <p id="audioMoving" class="foot" role="status"></p>
-<p id="audioHint" class="foot" hidden>今はHereScribeの中に保存</p>
 <div id="audioRules" hidden><h3>文字起こしが終わると</h3>
 <div class="group rows"><ul class="fates"><li><b>スマホ・PCから送信</b><span>ここに保存</span></li><li class="macOnly"><b>AirDrop</b><span>ここに移動</span></li><li><b>レコーダー</b><span>ここにコピー</span></li><li><b>この画面・フォルダ</b><span>ここにコピー</span></li></ul></div>
 <p class="foot">ファイル名の例　2026-12-26_1600_定例会議.m4a</p></div>
 </dialog>
 <dialog id="backupBox" class="fileDialog panel" aria-labelledby="backupTitle">
-<div class="fileHead"><button id="backupClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="backupTitle" tabindex="-1" autofocus>バックアップ</h2></div>
+<div class="fileHead"><button id="backupClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="backupTitle" tabindex="-1" autofocus>ノートのバックアップ</h2></div>
 <p id="backupProblem" class="foot error" role="alert"></p>
 <div id="backupProgress" class="group" hidden>
 <div class="taskLine"><b id="backupState" role="status"></b><b id="backupPercent"></b></div>
@@ -331,7 +331,7 @@
 <div class="group rows"><button id="llmEdit">テキストで編集</button><button id="llmRestore" hidden>標準に戻す</button></div>
 </dialog>
 <dialog id="keepBox" class="fileDialog panel" aria-labelledby="keepTitle">
-<div class="fileHead"><button id="keepClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="keepTitle" tabindex="-1" autofocus>自動削除</h2></div>
+<div class="fileHead"><button id="keepClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="keepTitle" tabindex="-1" autofocus>音声・ノートの自動削除</h2></div>
 <h3>音声</h3>
 <div class="group" id="keepUse"><div class="taskLine"><span id="keepAudioUsed"></span><b id="keepPercentUsed"></b></div>
 <div id="keepMeter" role="img"><i></i><u></u></div>
@@ -340,6 +340,7 @@
 <label class="pickRow"><span>容量の上限</span><select id="keepLimit"></select></label>
 <label class="pickRow" id="keepPercentRow"><span>削除の開始</span><select id="keepPercent"></select></label></div>
 <p id="keepRule" class="foot"></p>
+<div class="group rows"><button id="keepPlace" aria-haspopup="dialog"><b class="withPath">取り込んだ音声の保存先<small id="keepPlaceNow"></small></b><svg class="i go"><use href="#chev"/></svg></button></div>
 <h3>ノート</h3>
 <div class="group"><label class="pickRow"><span>日数</span><select id="keepResult"></select></label></div>
 <p class="foot">文字起こしと文書。最後に作った日から。音声も同時に削除</p>

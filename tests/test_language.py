@@ -212,7 +212,7 @@ class EnglishScreen(unittest.TestCase):
             fields = dict(ja=list(mail.FIELDS), en=list(mail.FIELDS.values()))
             return route.fulfill(json=dict(view, **text, templates=mail.TEMPLATES, fields=fields))
         if path == "/place":
-            return route.fulfill(json=dict(folder="/Volumes/SSD/x", shown=["ダウンロード", "x"], problem=audio_place.CLOUD, waiting=3))
+            return route.fulfill(json=dict(folder="/Volumes/SSD/x", path="/Volumes/SSD/x", shown=["ダウンロード", "x"], problem=audio_place.CLOUD, waiting=3))
         if path == "/backup":
             last = dict(kind="export", notes=3, left=1, silent=1, known=1, name="HereScribe.zip")
             return route.fulfill(json=dict(notes=3, audioBytes=2e9, phase="", percent=0, problem=backup.NO_WRITE, last=last, cloud=None))

@@ -4,9 +4,9 @@
   python tools/release.py build <出力先> [変わったこと.json]
                                                本体の zip、署名した版の情報、導入用のファイル、dmg を作る
 
-名前に版を入れるのは更新用の zip だけ。利用者が開くファイルは、説明書のリンクがいつも最新版を指すよう、名前を変えない。
+利用者が落とすファイルの名前には版を入れる。説明書のリンクは build が書き換えるので、手で直さない。
 
-Windows の HereScribe-Windows.exe は、出力先を Windows に写して tools/make_setup.ps1 で作る。
+Windows の HereScribe-Windows-版.exe は、出力先を Windows に写して tools/make_setup.ps1 で作る。
 
 鍵をなくすと、いま使っている人に更新を届けられなくなる。写しを安全な場所に 1 つ置くこと。
 """
@@ -68,9 +68,23 @@ def pack(path):
         z.writestr(listing, json.dumps(z.namelist()))
 
 
+def point(number):
+    """説明書のダウンロードのリンクを、この版のファイルに向ける。"""
+    for path in (*ROOT.glob("README*.md"), *(ROOT / "docs").glob("*.md")):
+        old = path.read_text(encoding="utf-8")
+        new = re.sub(
+            r"releases/(?:latest/download|download/v[\d.]+)/HereScribe-(Mac|Windows)(?:-[\d.]+\d)?\.(dmg|exe)",
+            rf"releases/download/v{number}/HereScribe-\1-{number}.\2",
+            old,
+        )
+        if new != old:
+            path.write_text(new, encoding="utf-8")
+
+
 def build(out, notes):
     out.mkdir(parents=True, exist_ok=True)
     number = version()
+    point(number)
     archive = out / f"update-{number}.zip"
     pack(archive)
     data = archive.read_bytes()
