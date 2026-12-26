@@ -66,6 +66,14 @@ class Entrance(unittest.TestCase):
         self.assertNotIn(server.entry, value)
         return value.split(";")[0]
 
+    def test_models_come_from_fixed_revisions(self):
+        """同じ名前のまま中身が変わる所からは取らない。変わると、だれも導入できなくなる。"""
+        text = (support.ROOT / "app/fetch_models.py").read_text(encoding="utf-8")
+        self.assertNotIn("/releases/", text)
+        self.assertNotIn("/resolve/main", text)
+        for revision in re.findall(r"/resolve/([^/{]+)/", text):
+            self.assertRegex(revision, "^[0-9a-f]{40}$")
+
     def test_listens_only_on_loopback(self):
         text = (APP / "server.py").read_text()
         self.assertEqual(set(re.findall(r"Server\(\(([^,]+),", text)), {'"127.0.0.1"'})

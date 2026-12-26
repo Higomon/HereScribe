@@ -8,12 +8,11 @@ import os
 from pathlib import Path
 import shutil
 import sys
-import tarfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config
 from diarize import EMBEDDING, SEGMENTATION
-from download import check, fetch, matches
+from download import fetch
 import system
 
 # モデル: (配布元, リビジョン, {ファイル: (大きさ, SHA-256)})。まず、Mac で使うもの
@@ -83,43 +82,27 @@ HUB_WINDOWS = {
         },
     ),
 }
-PARAKEET = "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8"
-PARAKEET_FILES = {
-    "model.int8.onnx": (655542604, "3addd00ef5bd1742078389e540b77394e4a508bdf2f4c9ad1b4a76d93e76598e"),
-    "tokens.txt": (28557, "732f64c53909f2620c713f4106b487d92e6f54a6915b3cd3d1dbd32f9f4f392a"),
-}
-RELEASES = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
-SEGMENTATION_URL = (
-    RELEASES
-    + "speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
+# 日本語の聞き取り（Windows）と、話者分離。GitHub の配布は同じ名前のまま中身が変わるので、版を固定できる所から取る。
+HUB_WINDOWS["sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8"] = (
+    "csukuangfj",
+    "bef18eb066808c90bd0f5df5be685767b0732de8",
+    {
+        "model.int8.onnx": (655542604, "3addd00ef5bd1742078389e540b77394e4a508bdf2f4c9ad1b4a76d93e76598e"),
+        "tokens.txt": (28557, "732f64c53909f2620c713f4106b487d92e6f54a6915b3cd3d1dbd32f9f4f392a"),
+    },
 )
+SEGMENTATION_FROM = "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx"
 SEGMENTATION_SHA = "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
-# 配布元のフォルダ名のつづり（recongition）はこのままで正しい。
-EMBEDDING_URL = RELEASES + "speaker-recongition-models/" + EMBEDDING
+EMBEDDING_FROM = f"csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/{EMBEDDING}"
 EMBEDDING_SHA = "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
+SITE = "https://huggingface.co/"
 
 
 def fetch_hub(name, owner, revision, files):
     folder = config.MODELS / name
     folder.mkdir(parents=True, exist_ok=True)
     for file, (_, sha) in files.items():
-        fetch(f"https://huggingface.co/{owner}/{name}/resolve/{revision}/{file}", folder / file, sha)
-
-
-def fetch_archive(url, files):
-    """圧縮されたものから、使うファイルだけを取り出す。files は 中の場所: SHA-256。"""
-    if all(matches(config.MODELS / file, sha) for file, sha in files.items()):
-        return
-    archive = config.MODELS / "download.tar.bz2"
-    fetch(url, archive)
-    with tarfile.open(archive) as tar:
-        for file, sha in files.items():
-            target = config.MODELS / file
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("wb") as out:
-                shutil.copyfileobj(tar.extractfile(file), out)
-            check(target, sha)
-    archive.unlink()
+        fetch(f"{SITE}{owner}/{name}/resolve/{revision}/{file}", folder / file, sha)
 
 
 def main():
@@ -139,15 +122,11 @@ def main():
     for name, (owner, revision, files) in hub.items():
         print(f"{name}（{sum(s for s, _ in files.values()) / 1e9:.1f} GB）", flush=True)
         fetch_hub(name, owner, revision, files)
-    if system.WINDOWS:
-        print("parakeet-tdt_ctc-0.6b-ja（0.7 GB）", flush=True)
-        fetch_archive(
-            f"{RELEASES}asr-models/{PARAKEET}.tar.bz2",
-            {f"{PARAKEET}/{file}": sha for file, (_, sha) in PARAKEET_FILES.items()},
-        )
     print("話者分離のモデル", flush=True)
-    fetch_archive(SEGMENTATION_URL, {SEGMENTATION: SEGMENTATION_SHA})
-    fetch(EMBEDDING_URL, config.MODELS / EMBEDDING, EMBEDDING_SHA)
+    (config.MODELS / SEGMENTATION).parent.mkdir(exist_ok=True)
+    fetch(SITE + SEGMENTATION_FROM, config.MODELS / SEGMENTATION, SEGMENTATION_SHA)
+    fetch(SITE + EMBEDDING_FROM, config.MODELS / EMBEDDING, EMBEDDING_SHA)
+    (config.MODELS / "download.tar.bz2").unlink(missing_ok=True)  # 前の版が残したもの
     ready.touch()
 
 
