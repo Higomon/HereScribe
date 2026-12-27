@@ -15,6 +15,15 @@ function setupMail(){
     note.textContent=why;
   };
   const address=x=>!x.value.trim()||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.value.trim());
+  // 複数の Google アカウントでログインしていても、上に入力した Gmail のページを開く。
+  for(const link of box.querySelectorAll('a.google')){
+    const page=link.href;
+    const aim=()=>{
+      const who=encodeURIComponent(inputs.account.value.trim());
+      link.href=who&&address(inputs.account)?'https://accounts.google.com/AccountChooser?Email='+who+'&continue='+encodeURIComponent(page+'?authuser='+who):page;
+    };
+    link.addEventListener('pointerdown',aim);link.addEventListener('focus',aim);link.addEventListener('click',aim);
+  }
   const secret=()=>$('mailPassword').value.replace(/\s/g,'');
   const paint=r=>{
     now=r;

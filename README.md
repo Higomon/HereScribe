@@ -9,11 +9,36 @@
 ## ダウンロード
 
 <p>
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.10/HereScribe-Mac-0.1.10.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.10/HereScribe-Windows-0.1.10.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
+<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Mac-0.1.11.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
+<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Windows-0.1.11.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
 </p>
 
-自分のパソコンに合うほうの「ダウンロード」を押す。保存されたファイルの開き方は [入れ方](#入れ方) へ。
+### 入れ方
+
+<details>
+<summary><b>Macに入れる手順</b></summary>
+
+1. [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Mac-0.1.11.dmg)
+2. 「ダウンロード」フォルダに入った **HereScribe-Mac** をダブルクリック
+3. 出てきた **Install HereScribe** をダブルクリック
+4. 警告が出たら「完了」を押し、「システム設定」→「プライバシーとセキュリティ」の下のほうにある「このまま開く」を押す。もう一度聞かれたら、同じく「このまま開く」
+5. あとは待つだけ。終わると画面が開く
+
+</details>
+
+<details>
+<summary><b>Windows（試験版）に入れる手順</b></summary>
+
+1. [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Windows-0.1.11.exe)
+2. 「ダウンロード」フォルダに入った **HereScribe-Windows** をダブルクリック
+3. 青い警告が出たら「詳細情報」→「実行」を押す
+4. 「始める」を押して待つ。終わると画面が開く
+
+</details>
+
+必要なものはすべて自動で入る。10〜30GBを取り寄せるため、数分〜数時間かかる。うまくいかないときは [くわしい手順](docs/details.md#インストール) へ。
+
+## 使い方
 
 ![スマホの録音が、暗号化された通信で自宅のパソコンに届き、文字起こしと議事録になる流れ](docs/images/ja-flow-phone.png)
 
@@ -56,23 +81,6 @@
 <img src="docs/images/ja-card-redo.png" width="408" alt="間違いは、選んだ所だけやり直し。元の文は赤い取り消し線、新しい文は黄色で表示"> &nbsp;
 <img src="docs/images/ja-card-format.png" width="408" alt="カルテなど、自分の書式も作れる。カルテの下書きの書式を作る画面">
 </p>
-
-## 入れ方
-
-### Mac
-
-1. 「ダウンロード」フォルダの **HereScribe-Mac** をダブルクリック
-2. 出てきた **Install HereScribe** をダブルクリック
-3. 警告が出たら「完了」を押し、「システム設定」→「プライバシーとセキュリティ」の下のほうにある「このまま開く」を押す。もう一度聞かれたら、同じく「このまま開く」
-4. あとは待つだけ。終わると画面が開く
-
-### Windows（試験版）
-
-1. 「ダウンロード」フォルダの **HereScribe-Windows** をダブルクリック
-2. 青い警告が出たら「詳細情報」→「実行」を押す
-3. 「始める」を押して待つ。終わると画面が開く
-
-必要なものはすべて自動で入る。10〜30GBを取り寄せるため、数分〜数時間かかる。うまくいかないときは [くわしい手順](docs/details.md#インストール) へ。
 
 ## もっと詳しく
 

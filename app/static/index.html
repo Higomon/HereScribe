@@ -138,7 +138,7 @@
 <h3>自動化</h3>
 <div class="group rows">
 <button id="flowOpen" aria-haspopup="dialog"><svg class="i"><use href="#recorderIcon"/></svg><b class="withPath">録音の文字起こし<small id="nowFlow"></small></b><svg class="i go"><use href="#chev"/></svg></button>
-<button id="folderOpen" aria-haspopup="dialog"><svg class="i"><use href="#trayIcon"/></svg><b class="withPath">文字起こしの書き出し<small id="nowFolder"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="folderOpen" aria-haspopup="dialog"><svg class="i"><use href="#trayIcon"/></svg><b class="withPath">文字起こしをファイルに保存<small id="nowFolder"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 <button id="keepOpen" aria-haspopup="dialog"><svg class="i"><use href="#clockIcon"/></svg><b class="withPath">音声・ノートの削除<small id="nowKeep"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 </div>
 <h3>保存</h3>
@@ -200,13 +200,13 @@
 <div class="group rows"><ul id="autoRecorders" aria-label="ボイスレコーダー"></ul><button id="recordedOpen" aria-haspopup="dialog" hidden><b>レコーダーの録音</b><span id="nowRecorded"></span><svg class="i go"><use href="#chev"/></svg></button>
 <label class="switchRow" id="eraseRow" hidden><span>終わったらレコーダーから削除</span><input type="checkbox" role="switch" id="autoErase"></label>
 <label class="switchRow" id="clockRow" hidden><span>レコーダーの時計合わせ</span><input type="checkbox" role="switch" id="autoClock"></label>
-<button id="inboxOpen" aria-haspopup="dialog"><b>届いた音声</b><span id="nowInbox"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<button id="inboxOpen" aria-haspopup="dialog"><b id="inboxName">AirDrop・フォルダの音声</b><span id="nowInbox"></span><svg class="i go"><use href="#chev"/></svg></button></div>
 <div id="flowNext">
 <h3><i class="step">2</i><span>文字起こし</span></h3>
-<div class="group"><label class="pickRow"><span>録音の言語</span><select class="autoLanguage"><option value="ja">日本語</option><option value="en">英語</option></select></label><label class="switchRow"><span>AIでタイトル</span><input type="checkbox" role="switch" id="autoTitles"></label></div>
-<p class="foot">例　2026-12-26 業務）展示会への出張</p>
+<div class="group"><label class="pickRow"><span>録音の言語</span><select class="autoLanguage"><option value="ja">日本語</option><option value="en">英語</option></select></label><label class="switchRow"><span>ノートの名前をAIで付ける</span><input type="checkbox" role="switch" id="autoTitles"></label></div>
+<p class="foot">例　REC001 → 2026-12-26 業務）展示会への出張</p>
 <h3><i class="step">3</i><span>文書の作成</span></h3>
-<div class="group rows"><button id="documentsOpen" aria-haspopup="dialog"><b>作る文書</b><span id="nowDocuments"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<div class="group rows"><button id="documentsOpen" aria-haspopup="dialog"><b>文書のテンプレート</b><span id="nowDocuments"></span><svg class="i go"><use href="#chev"/></svg></button></div>
 <h3><i class="step">4</i><span>完了の通知</span></h3>
 <div class="group rows"><button id="mailOpen" aria-haspopup="dialog"><b>メール</b><span id="nowMail"></span><svg class="i go"><use href="#chev"/></svg></button></div>
 </div>
@@ -216,28 +216,28 @@
 <div class="group rows"><ul id="recordedList" aria-label="レコーダーの録音"></ul><button id="recordedAll" hidden></button><button id="recordedMore" hidden></button></div>
 </dialog>
 <dialog id="inboxBox" class="fileDialog panel" aria-labelledby="inboxTitle">
-<div class="fileHead"><button id="inboxClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="inboxTitle" tabindex="-1" autofocus>届いた音声</h2></div>
+<div class="fileHead"><button id="inboxClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="inboxTitle" tabindex="-1" autofocus>AirDrop・フォルダの文字起こし</h2></div>
 <p class="foot autoProblem" data-of="inbox" role="alert" hidden></p>
-<div class="group rows" role="radiogroup" aria-labelledby="inboxTitle"><label class="choice" id="byAirdrop" hidden><span>AirDrop<small>iPhoneなどから送った音声</small></span><input type="radio" name="inboxFrom" value="airdrop"></label><label class="choice"><span>決めたフォルダ<small>このMacの中で、自分で入れた音声</small></span><input type="radio" name="inboxFrom" value="inbox"></label><label class="choice"><span>オフ<small>自動では始めない</small></span><input type="radio" name="inboxFrom" value="clearInbox"></label></div>
-<div class="group rows" id="inboxFolder" hidden><button id="autoInboxChoose"><b>フォルダ</b><span id="autoInbox"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<div class="group rows" role="radiogroup" aria-labelledby="inboxTitle"><label class="choice" id="byAirdrop" hidden><span>AirDrop<small>音声が届いたら、文字起こし</small></span><input type="radio" name="inboxFrom" value="airdrop"></label><label class="choice"><span>フォルダ<small>選んだフォルダに音声を入れたら、文字起こし</small></span><input type="radio" name="inboxFrom" value="inbox"></label><label class="choice"><span>オフ<small>自動では文字起こししない</small></span><input type="radio" name="inboxFrom" value="clearInbox"></label></div>
+<div class="group rows" id="inboxFolder" hidden><button id="autoInboxChoose"><b>フォルダの場所</b><span id="autoInbox"></span><svg class="i go"><use href="#chev"/></svg></button></div>
 <p id="autoInboxPath" class="foot path" hidden></p>
 <ol id="inboxSteps" class="steps" hidden></ol>
-<p class="foot">スマホ・PCから送った音声は、いつも文字起こし</p>
+<p class="foot">画面から送った音声は、オフでも文字起こし</p>
 </dialog>
 <dialog id="documentsBox" class="fileDialog panel" aria-labelledby="documentsTitle">
-<div class="fileHead"><button id="documentsClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="documentsTitle" tabindex="-1" autofocus>作る文書</h2></div>
-<p class="foot lead">レコーダーとフォルダの録音から作成</p>
-<h3>自分の書式</h3>
-<div class="group rows" id="ownDocuments"><button id="addFormat"><svg class="i" aria-hidden="true"><use href="#plusIcon"/></svg><b>書式を追加</b></button></div>
+<div class="fileHead"><button id="documentsClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="documentsTitle" tabindex="-1" autofocus>文書のテンプレート</h2></div>
+<p class="foot lead">オンにした文書を、録音ごとに自動で作成</p>
+<h3>自分のテンプレート</h3>
+<div class="group rows" id="ownDocuments"><button id="addFormat"><svg class="i" aria-hidden="true"><use href="#plusIcon"/></svg><b>テンプレートを追加</b></button></div>
 <h3>標準</h3>
 <div id="autoDocuments" class="group rows"></div>
 <p id="autoSplit" class="foot" hidden>「業務」「プライベート」「要確認」の3ファイルに分割。ほかの文書は業務の分だけで作成。誤りもあるため、渡す前に要確認</p>
 </dialog>
 <dialog id="formatEdit" class="fileDialog panel" aria-labelledby="formatEditTitle">
 <div class="fileHead"><button id="formatEditClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="formatEditTitle" tabindex="-1" autofocus></h2></div>
-<div class="group" id="formatFrom"><label class="pickRow"><span>もとにする書式</span><select id="formatBase"></select></label></div>
-<div class="group"><input id="customName" maxlength="40" autocomplete="off" aria-label="書式の名前" placeholder="書式の名前（例　試験結果報告）">
-<textarea placeholder="見出しの順番や、記載したい内容を入力" id="instruction" maxlength="2000" rows="9" aria-label="書式と内容"></textarea></div>
+<div class="group" id="formatFrom"><label class="pickRow"><span>もとにするテンプレート</span><select id="formatBase"></select></label></div>
+<div class="group"><input id="customName" maxlength="40" autocomplete="off" aria-label="テンプレートの名前" placeholder="テンプレートの名前（例　試験結果報告）">
+<textarea placeholder="見出しの順番や、記載したい内容を入力" id="instruction" maxlength="2000" rows="9" aria-label="テンプレートの内容"></textarea></div>
 <p id="formatNote" class="foot"></p>
 <p id="formatProblem" class="foot error" role="alert"></p>
 <button id="formatSave" class="primary wide">保存</button>
@@ -255,11 +255,11 @@
 </div>
 <h3>アプリ パスワード</h3>
 <div class="group fields">
-<ol id="mailSteps" class="points"><li><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Googleのページを開く</a></li><li>アプリ名を入力（例　HereScribe）して「作成」</li><li>出てきた16文字をコピーし、下に貼り付け</li></ol>
+<ol id="mailSteps" class="points"><li><a class="google" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Googleのページを開く</a></li><li>アプリ名を入力（例　HereScribe）して「作成」</li><li>出てきた16文字をコピーし、下に貼り付け</li></ol>
 <label><span>16文字</span><input id="mailPassword" type="password" autocomplete="new-password" aria-label="アプリ パスワード"></label>
 </div>
 <p class="foot">メール送信専用の鍵。いつものGmailのパスワードとは別</p>
-<p class="foot">作成できないときは、<a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">2段階認証をオン</a></p>
+<p class="foot">作成できないときは、<a class="google" href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">2段階認証をオン</a></p>
 <h3>文面</h3>
 <div class="group"><label class="pickRow"><span>テンプレート</span><select id="mailTemplate"></select></label></div>
 <div class="group fields"><label><span>件名</span><input id="mailSubject" maxlength="200" autocomplete="off"></label>
@@ -273,9 +273,9 @@
 <div class="group rows"><button id="mailTest">テスト送信</button><button id="mailForget" class="trash">アカウントを削除</button></div>
 </dialog>
 <dialog id="folderBox" class="fileDialog panel" aria-labelledby="folderTitle">
-<div class="fileHead"><button id="folderClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="folderTitle" tabindex="-1" autofocus>文字起こしの自動書き出し</h2></div>
+<div class="fileHead"><button id="folderClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="folderTitle" tabindex="-1" autofocus>文字起こしのファイル自動保存</h2></div>
 <p class="foot autoProblem" data-of="folder" role="alert" hidden></p>
-<div class="group rows"><label class="switchRow"><span>完成時に書き出し</span><input type="checkbox" role="switch" id="folderOn"></label><button id="autoChoose" hidden><b>フォルダ</b><span id="autoFolder"></span><svg class="i go"><use href="#chev"/></svg></button></div>
+<div class="group rows"><label class="switchRow"><span>完成したら保存</span><input type="checkbox" role="switch" id="folderOn"></label><button id="autoChoose" hidden><b>フォルダ</b><span id="autoFolder"></span><svg class="i go"><use href="#chev"/></svg></button></div>
 <p id="autoFolderPath" class="foot path" hidden></p>
 <p class="foot">文字起こしと文書を、テキストで保存</p>
 <p id="autoSynced" class="foot" hidden>クラウドと同期するフォルダ。文字起こしの内容を外部に送信</p>
@@ -300,12 +300,12 @@
 <button id="backupCancel" class="trash">中止</button>
 </div>
 <div id="backupActions">
-<h3>書き出す</h3>
-<div class="group rows"><label class="switchRow"><span>音声も含める<small id="backupAudioSize"></small></span><input type="checkbox" role="switch" id="backupAudio" checked></label><button id="backupExport">すべてのノートを書き出す</button></div>
-<p class="foot">zip1つに保存。HereScribeなしでも開ける</p>
-<h3>読み込む</h3>
-<div class="group rows"><button id="backupImport">zipを選ぶ</button></div>
-<p class="foot">すでにあるノートはそのまま</p>
+<h3>バックアップを作る</h3>
+<div class="group rows"><label class="switchRow"><span>音声も含める<small id="backupAudioSize"></small></span><input type="checkbox" role="switch" id="backupAudio" checked></label><button id="backupExport">すべてのノートを保存</button></div>
+<p class="foot">zipファイル1つにまとめて保存。HereScribeなしでも開ける</p>
+<h3>バックアップから戻す</h3>
+<div class="group rows"><button id="backupImport">バックアップのファイルを選ぶ</button></div>
+<p class="foot">今あるノートはそのまま。ないノートだけ追加</p>
 </div>
 <div id="backupResult" hidden><h3 id="backupDone"></h3>
 <div class="group rows"><button id="backupShow">フォルダを開く</button></div>
@@ -349,7 +349,7 @@
 <h3>ノートの自動削除</h3>
 <div class="group"><label class="pickRow"><span>日数</span><select id="keepResult"></select></label></div>
 <p class="foot">文字起こしと文書。最後に作った日から。音声も同時に削除</p>
-<p class="foot">元のファイルと書き出したファイルは対象外</p>
+<p class="foot">元のファイルと、フォルダに保存したファイルは対象外</p>
 <p id="keepUsed" class="foot" role="status"></p>
 </dialog>
 <dialog id="soundsBox" class="fileDialog panel" aria-labelledby="soundsTitle">
@@ -455,7 +455,7 @@
 <h2 id="formatTitle">文書を作る</h2>
 <div id="kinds" class="group rows"></div>
 <p id="kindHint" class="foot"></p>
-<div class="group rows"><button id="formatOpen"><b>書式の内容</b><span></span><svg class="i go"><use href="#chev"/></svg></button><label class="pickRow"><span>AI</span><select id="model"></select></label></div>
+<div class="group rows"><button id="formatOpen"><b>テンプレートの内容</b><span></span><svg class="i go"><use href="#chev"/></svg></button><label class="pickRow"><span>AI</span><select id="model"></select></label></div>
 <p id="modelHelp" class="foot" hidden>Ollamaのモデルがありません。Macの「設定」の「校正・文書のAI」で入れると、文書を作れます。</p>
 <p id="reportInfo" class="foot" role="status"></p>
 <div class="controls"><button id="dismiss">キャンセル</button><button id="generate" class="primary">作る</button></div>

@@ -32,8 +32,8 @@ import system
 FORMAT = "herescribe-backup/1"
 INDEX = "herescribe.json"
 MARGIN = 100_000_000  # 書き出したあとに残す空き
-NO_WRITE = "書き出せません。空き容量と許可を確かめてください。FAT32のディスクは1ファイル4GBまで。"
-NO_READ = "読み込めません。HereScribeで書き出したzipを選んでください。"
+NO_WRITE = "バックアップを保存できません。空き容量と許可を確かめてください。FAT32のディスクは1ファイル4GBまで。"
+NO_READ = "ノートを戻せません。HereScribeで作ったバックアップのzipを選んでください。"
 NO_SPACE = "空き容量が足りません。"
 lock = threading.RLock()
 stop = threading.Event()

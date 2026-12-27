@@ -1,4 +1,4 @@
-"""文書の書式：保存、前の版からの引き継ぎ、画面。"""
+"""文書のテンプレート：保存、前の版からの引き継ぎ、画面。"""
 
 import unittest
 
@@ -53,7 +53,7 @@ class Formats(unittest.TestCase):
             p.on("pageerror", lambda e: errors.append(str(e)))
             p.add_init_script(
                 "if(!sessionStorage.x){sessionStorage.x=1;localStorage.setItem('local-transcribe-template-user-v1',"
-                "JSON.stringify({'custom-%s':{name:'前の書式',template:'前の内容'}}))}" % ("d" * 16)
+                "JSON.stringify({'custom-%s':{name:'前のテンプレート',template:'前の内容'}}))}" % ("d" * 16)
             )
             support.sign_in(p, url)
             p.wait_for_function("()=>!localStorage.getItem('local-transcribe-template-user-v1')")
@@ -62,8 +62,8 @@ class Formats(unittest.TestCase):
             p.click("#documentsOpen")
             own = p.locator("#ownDocuments .formatRow")
             own.first.wait_for()
-            self.assertEqual(own.first.inner_text().strip(), "前の書式")
-            # もとにする書式を選んで作ると、そのまま自動作成に使われる。
+            self.assertEqual(own.first.inner_text().strip(), "前のテンプレート")
+            # もとにするテンプレートを選んで作ると、そのまま自動作成に使われる。
             p.click("#addFormat")
             p.select_option("#formatBase", "minutes")
             self.assertEqual(p.input_value("#instruction"), reports.DEFAULTS["minutes"])
@@ -79,7 +79,7 @@ class Formats(unittest.TestCase):
             self.assertEqual(auto.automation.view()["documents"], [kind])
             p.locator("#autoDocuments input[value=actions]").check()
             p.wait_for_function("()=>document.querySelectorAll('#documentsBox input:checked').length===2")
-            # 標準の書式も直せて、戻せる。
+            # 標準のテンプレートも直せて、戻せる。
             p.locator("#autoDocuments button").first.click()
             self.assertTrue(p.is_hidden("#restore"))
             p.fill("#instruction", "一行で")

@@ -1,18 +1,18 @@
 'use strict';
-// 文書の書式。Mac に 1 か所だけ置き、「文書を作る」と「録音の自動文字起こし」の「作る文書」の両方で同じものを使う。
+// 文書のテンプレート。Mac に 1 か所だけ置き、「文書を作る」と「録音の自動文字起こし」の「文書のテンプレート」の両方で同じものを使う。
 let formatList=[];
 const formatLabel=f=>f.own?f.name:say(f.name);
 const formatOf=kind=>formatList.find(f=>f.kind===kind);
 async function loadFormats(){formatList=(await api('/formats')).formats||[]}
 const changeFormats=data=>api('/formats','POST',JSON.stringify(data));
 
-// 書式を 1 つだけ書く画面。kind がなければ新しく作る。
+// テンプレートを 1 つだけ書く画面。kind がなければ新しく作る。
 function editFormat(kind,language,done,middle){
   const box=$('formatEdit'),now=formatOf(kind),own=!now||now.own,name=$('customName'),text=$('instruction'),base=$('formatBase');
   const fail=(words,field)=>{$('formatProblem').textContent=words;field?.focus()};
   const paint=()=>{$('restore').hidden=own||text.value.trim()===now.standard[language]};
   box.classList.toggle('middle',!!middle);
-  $('formatEditTitle').textContent=now?own?t('書式を編集'):formatLabel(now):t('書式を追加');
+  $('formatEditTitle').textContent=now?own?t('テンプレートを編集'):formatLabel(now):t('テンプレートを追加');
   name.hidden=!own;name.value=now&&own?now.name:'';
   text.value=now?now.templates[language]:'';
   $('formatFrom').hidden=!!now;
@@ -40,7 +40,7 @@ function editFormat(kind,language,done,middle){
     }catch(e){if(e.code===409)fail(t('別の名前を付けてください。'),name);else fail(problem(e))}
     finally{$('formatSave').disabled=false}
   };
-  $('deleteFormat').onclick=()=>promptAction(t('この書式を削除しますか？'),now.name,t('作成済みの文書は残る'),t('削除'),async()=>{
+  $('deleteFormat').onclick=()=>promptAction(t('このテンプレートを削除しますか？'),now.name,t('作成済みの文書は残る'),t('削除'),async()=>{
     await changeFormats({action:'delete',kind});
     await loadFormats();box.close();await done(null);
   });
@@ -49,7 +49,7 @@ function editFormat(kind,language,done,middle){
   if(!now)name.focus();
 }
 
-// 前の版では、書式をブラウザごとに持っていた。残っていれば Mac に移す。
+// 前の版では、テンプレートをブラウザごとに持っていた。残っていれば Mac に移す。
 async function moveFormats(){
   const head='local-transcribe-template-',edits={ja:{},en:{}},old=[];
   let custom={};

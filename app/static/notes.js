@@ -804,7 +804,7 @@ function chooseFormat(kind){
   $('reportInfo').textContent=n.job.outputs?.[kind]?t('作成済みの文書は置き換え'):'';
 }
 function showKinds(kind){
-  const add=button(t('書式を追加'),'plusIcon','',()=>editFormat(null,noteLanguage(),showKinds,true));
+  const add=button(t('テンプレートを追加'),'plusIcon','',()=>editFormat(null,noteLanguage(),showKinds,true));
   $('kinds').replaceChildren(...formatList.map(f=>{
     const b=node('button','',formatLabel(f));
     b.dataset.kind=f.kind;b.insertAdjacentHTML('beforeend','<svg class="i check" aria-hidden="true"><use href="#checkIcon"/></svg>');

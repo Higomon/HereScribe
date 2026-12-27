@@ -5,6 +5,7 @@ import os
 import smtplib
 import time
 import unittest
+from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 
 from . import support
@@ -201,6 +202,16 @@ class Mail(unittest.TestCase):
             p.wait_for_function("()=>document.querySelector('#mailNeeds').textContent==='未入力　アプリ パスワード'")
             self.assertEqual(bad(), ["mailPassword"])
             self.assertEqual(p.input_value("#mailTo"), ME)  # 宛先は、空なら自分
+            for link in p.query_selector_all("#mailBox a.google"):  # 入力した Gmail のページを開く
+                link.focus()
+                where = parse_qs(urlparse(link.get_attribute("href")).query)
+                self.assertEqual(where["Email"], [ME])
+                page = urlparse(where["continue"][0])
+                self.assertEqual((page.hostname, parse_qs(page.query)), ("myaccount.google.com", {"authuser": [ME]}))
+            p.focus("#mailSteps a")
+            if os.environ.get("SHOTS"):
+                p.wait_for_timeout(300)
+                p.screenshot(path=os.environ["SHOTS"] + "/mail-link.png")
             p.fill("#mailPassword", "abcd efgh")
             p.press("#mailPassword", "Tab")
             self.assertIn("いま 8文字", p.inner_text("#mailBox label.bad"))

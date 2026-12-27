@@ -558,7 +558,7 @@ class Backup(unittest.TestCase):
             self.empty()
             with patch.object(system, "pick_zip", return_value=str(path)):
                 p.click("#backupImport")
-                p.locator("#backupDone", has_text="読み込んだファイル").wait_for()
+                p.locator("#backupDone", has_text="戻したバックアップ").wait_for()
             shot("backup-5-imported")
             for status, word in (("stopped", "中止"), ("failed", "失敗")):
                 with patch.object(backup, "last", dict(kind="import", status=status, notes=1, remaining=3)):

@@ -25,7 +25,7 @@ Check      compare the text with the candidates; restore or flag lost speech
 Speakers   match voices (pyannote + CAM++) to the text using word timings
   |
   v
-Note ----> summary, minutes, or your own format
+Note ----> summary, minutes, or your own template
 ```
 
 Everything runs on the same computer. Processing never sends recordings or text to an outside service.
@@ -113,10 +113,10 @@ Redoing a section transcribes only the pieces that contain it, compares the resu
 - Voice features are used only during processing and are not saved in the note.
 - If speaker identification fails, the text is still saved.
 
-## 6. Summaries, minutes and your own formats
+## 6. Summaries, minutes and your own templates
 
-- Text of up to 11,000 characters goes to the LLM in one request, together with the format.
-- Longer text is split between utterances, the points the format needs are extracted from each part, and this repeats until the result fits.
+- Text of up to 11,000 characters goes to the LLM in one request, together with the template.
+- Longer text is split between utterances, the points the template needs are extracted from each part, and this repeats until the result fits.
 - Times cited in a document are checked against the transcript. **Times that do not appear there are removed.**
 
 ## 7. Speed and memory

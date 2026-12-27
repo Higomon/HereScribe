@@ -1,0 +1,123 @@
+"""まとめる AI が落とした発話の検出と、画面での確認。認識器と AI は呼ばない。"""
+
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+from . import support
+from . import test_redo
+import asr
+import dropped
+import note_store
+
+SHOTS = os.environ.get("SHOTS")
+A, B, C = "予算は来月までに決めます。", "担当は田中さんにお願いします。", "次の会議は金曜日の午後です。"
+
+
+class Dropped(unittest.TestCase):
+    def fuse(self, cands, *answers, language="ja"):
+        data = dict(chunks=[dict(start=10, end=40, cands=cands)], engines=list(cands), language=language)
+        with patch.object(asr.ollama, "generate", side_effect=[(a, "stop") for a in answers]) as ask:
+            chunk = asr.correct(data, "m", lambda *_: None)["chunks"][0]
+        return chunk, ask
+
+    def test_speech_heard_twice_comes_back(self):
+        cands = dict(wl=A + B + C, qa=A + B + C, pk=A + C)
+        chunk, ask = self.fuse(cands, A + C, A + B + C)  # まとめ直しで戻る
+        self.assertEqual((chunk["text"], chunk["gaps"]), (A + B + C, []))
+        self.assertIn(B, ask.call_args.args[1])
+        chunk, _ = self.fuse(cands, A + C, A + C)  # それでも落ちたら、認識の結果から戻す
+        self.assertEqual((chunk["text"], chunk["gaps"]), (A + B + C, []))
+        for whole, less in ((A + B + C, B + C), (A + B + C, A + B)):  # 先頭と末尾
+            chunk, _ = self.fuse(dict(wl=whole, qa=whole), less, less)
+            self.assertEqual(chunk["text"], whole)
+
+    def test_english_keeps_spaces(self):
+        a, b, c = "The budget is due next month.", "Please ask the finance team about it.", "We meet again on Friday."
+        whole = " ".join([a, b, c])
+        for less in (f"{a} {c}", f"{b} {c}", f"{a} {b}"):
+            chunk, _ = self.fuse(dict(wl=whole, qa=whole), less, less, language="en")
+            self.assertEqual(chunk["text"], whole)
+
+    def test_speech_heard_once_is_only_marked(self):
+        chunk, ask = self.fuse(dict(wl=A + C, qa=A + B + C, pk=A + C), A + C)
+        self.assertEqual(ask.call_count, 1)
+        self.assertEqual(chunk["text"], A + C)
+        row = dropped.note([dict(text="あ い", start=0, end=10), chunk])[0]
+        self.assertEqual((row["text"], row["place"]), (B, 2 + len(A)))
+        self.assertTrue(10 < row["time"] < 40)
+
+    def test_thanks_only_whisper_wrote(self):
+        thanks = "ありがとうございました。"
+        chunk, ask = self.fuse(dict(wl=A + thanks, qa=A, pk=A), A)
+        self.assertNotIn(thanks, ask.call_args.args[1])
+        self.assertEqual((chunk["text"], [r["text"] for r in chunk["gaps"]]), (A, [thanks]))
+        _, ask = self.fuse(dict(wl=A + thanks, qa=A + thanks), A + thanks)  # 2 つが聞いていれば、実際の発言
+        self.assertIn(thanks, ask.call_args.args[1])
+
+    def test_wording_fillers_and_phantoms_are_not_gaps(self):
+        for cands, answer in (
+            (dict(wl="えーと、あのー、えーっと、えー、" + A, qa=A), A),
+            (dict(wl="二千二十五年の" + A, qa="2025年の" + A), "2025年の" + A),
+            (dict(wl=A + A, qa=A), A),  # 同じ文のくり返し
+            (dict(wl="予算はらいげつまでに決める。", qa=A), A),
+        ):
+            self.assertEqual(dropped.find(cands, answer), [], cands)
+
+    def test_place_follows_edits_and_breaks(self):
+        parts = [
+            dict(start=0, end=10, original="始めます。", text="始めます。"),
+            dict(start=10, end=30, original=A + C, text="【修正】" + A + C),
+        ]
+        rows = [dict(id=0, place=5 + len(A), time=20, text=B)]
+        found = dropped.located(rows, parts)[0]
+        self.assertEqual((found["index"], found["at"]), (1, 4 + len(A)))
+
+
+@unittest.skipUnless(support.sync_playwright and support.HAS_FFMPEG, "Playwright と Chrome と ffmpeg が必要")
+class DroppedScreen(test_redo.RedoScreen):
+    for name in [n for n in dir(test_redo.RedoScreen) if n.startswith("test_")]:
+        locals()[name] = None
+    del name
+
+    def setUp(self):
+        super().setUp()
+        rows = [dict(id=0, place=5, time=4, text="録音を始めました。"), dict(id=1, place=26, time=29, text="以上で終わります。")]
+        (self.folder / "doubts").write_text(json.dumps(rows))
+
+    def test_add_or_ignore(self):
+        p = self.open()
+        self.assertEqual(p.inner_text("#doubtNext"), "抜けの可能性 2か所")
+        self.shot(p, "doubt")
+        p.locator("#sections textarea").nth(0).fill("ええ、始めます。レセプ氏です。")
+        p.locator(".doubt").nth(0).locator("text=本文に追加").click()
+        p.wait_for_selector("#doubtNext:has-text('1か所')")
+        text = "ええ、始めます。録音を始めました。レセプ氏です。"
+        self.assertEqual(note_store.read(self.folder)["parts"][0]["text"], text)
+        p.locator("#sections textarea").nth(0).click()
+        p.locator("#sections textarea").nth(0).evaluate("e=>e.setSelectionRange(8,8)")
+        p.keyboard.press("Enter")  # 分けても、残りの印は正しい区間に付く
+        p.wait_for_selector(".section:nth-child(4) .doubt")
+        p.click("#doubtNext")
+        p.locator(".doubt >> text=無視").click()
+        p.wait_for_selector("#doubtNext", state="hidden")
+        self.assertEqual(json.loads((self.folder / "doubts").read_text()), [])
+        self.assertFalse(self.errors)
+
+    def test_phone_and_playback(self):
+        p = self.open(width=390, height=844)
+        p.locator(".doubt").nth(1).scroll_into_view_if_needed()
+        self.shot(p, "doubt-phone")
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
+        p.wait_for_selector("#sections .transport button:enabled")
+        p.locator(".doubt").nth(1).locator("text=聞く").click()
+        p.wait_for_timeout(500)
+        self.assertTrue(26 <= p.evaluate("document.querySelector('#reviewAudio').currentTime") < 28)
+        self.assertFalse(self.errors)
+
+
+del test_redo
+
+if __name__ == "__main__":
+    unittest.main()

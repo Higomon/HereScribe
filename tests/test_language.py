@@ -337,6 +337,7 @@ class EnglishScreen(unittest.TestCase):
         self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 375)
         # 録音を選んだまま切り替える。ページは読み直さず、同じ瞬間に全部の文が替わる。
         p.locator("#pick").set_input_files(AUDIO)
+        p.wait_for_selector("#previewError")  # 偽の音声なので必ず出る。出る前と後で文が変わるため、待ってから比べる
         p.evaluate("()=>{window.same=true}")
         before = p.inner_text("body")
         p.click("#menuOpen")

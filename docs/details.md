@@ -9,7 +9,7 @@
 | **外出先から録音を送る** | 自分の端末同士を安全につなぐアプリ [Tailscale](https://tailscale.com/) で、スマホから自宅や職場のパソコンへ送信。結果もスマホで確認 |
 | **発言を聞き直す** | 誰の発言かを推定して表示。聞きたい箇所の再生ボタンで録音を確認 |
 | **名前や専門用語を直す** | 辞書に登録 → 選んだ区間だけ再文字起こし → **変わった箇所を色で表示** → 採用する区間を選択 |
-| **議事録や報告書にまとめる** | 文字起こしから要約・議事録・報告書を作成。自分の書式も登録可能 |
+| **議事録や報告書にまとめる** | 文字起こしから要約・議事録・報告書を作成。自分のテンプレートも登録可能 |
 | **取り込みから通知まで自動化** | ボイスレコーダーを接続 → 新しい録音を取り込み → 文字起こし・校正 → 議事録を作成 → **完了をメールで通知** |
 
 AIは自分のパソコンの中で動作。初めの設定のままで使え、校正や文書作成には好みのAIも選択可能。[AIの変更方法](models.md)
@@ -30,7 +30,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Mac
 
-1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.10/HereScribe-Mac-0.1.10.dmg)
+1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Mac-0.1.11.dmg)
 2. ダウンロードした「HereScribe-Mac」を開き、「Install HereScribe」をダブルクリック
 3. 警告が出たら「完了」を選択。「システム設定」→「プライバシーとセキュリティ」→画面下部の「このまま開く」
 4. もう一度「このまま開く」を選択。導入後に自動で起動
@@ -52,7 +52,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Windows（試験版）
 
-1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.10/HereScribe-Windows-0.1.10.exe)し、「HereScribe-Windows」を開く
+1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Windows-0.1.11.exe)し、「HereScribe-Windows」を開く
 2. 青い警告が出たら「詳細情報」→「実行」
 3. 「始める」を選択。導入後に自動で起動
 

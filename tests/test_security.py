@@ -28,7 +28,7 @@ if not system.WINDOWS:
     import ollama_mac
 
 APP = support.ROOT / "app"
-SITES = {"myaccount.google.com", "127.0.0.1", "github.com", "ollama.com", "registry.ollama.ai", "huggingface.co", "www.w3.org", "go.dev", "proxy.golang.org", "login.tailscale.com"}
+SITES = {"myaccount.google.com", "accounts.google.com", "127.0.0.1", "github.com", "ollama.com", "registry.ollama.ai", "huggingface.co", "www.w3.org", "go.dev", "proxy.golang.org", "login.tailscale.com"}
 
 
 class Entrance(unittest.TestCase):

@@ -171,7 +171,7 @@ function speechStep(job){
   if(stage==='変換'||stage==='区切り')return t('音声を準備中');
   if(stage==='校正')return t('文章を校正中');
   if(stage.includes('話者'))return t('話者を識別中');
-  if(stage==='再生用MP3を作成中'||stage==='タイトルを作成中')return say(stage);
+  if(stage==='再生用MP3を作成中'||stage==='ノートの名前を作成中')return say(stage);
   return stage?t('文字起こし中'):t('処理を開始中');
 }
 function taskHint(job){
@@ -1421,7 +1421,7 @@ if(away&&matchMedia('(pointer:coarse)').matches&&!navigator.standalone&&!matchMe
   });
   document.documentElement.addEventListener('pointerleave',()=>{if(!menu.open)stay()});
   for(const d of details)d.addEventListener('close',()=>{if(menu.open)paint()});
-  // 外側を押すと、まとめて閉じる。辞書と書式は書きかけが消えるので除く。
+  // 外側を押すと、まとめて閉じる。辞書とテンプレートは書きかけが消えるので除く。
   for(const d of [menu,...details])if(!['glossary','formatEdit'].includes(d.id))d.addEventListener('click',e=>{
     const r=d.getBoundingClientRect();
     if(d===menu&&pinned){pinned=false;return}

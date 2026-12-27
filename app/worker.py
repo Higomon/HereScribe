@@ -103,7 +103,7 @@ def speech():
         report("再生用MP3を作成中", 99)
         audio_files.prepare_playback(folder / "source", work)
     if meta.get("titled"):
-        report("タイトルを作成中", 99)
+        report("ノートの名前を作成中", 99)
         save("title", make_title(meta, model, "\n".join(c["text"] for c in result["chunks"]), language))
     save("result", text)
 

@@ -820,13 +820,18 @@ class Screen(unittest.TestCase):
         self.assertIn("録音箱", p.inner_text("#autoInboxChoose"))
         self.assertEqual(p.inner_text("#autoInboxPath"), "/Users/me/録音箱")  # 短い名前だけでなく、正確な場所も
         self.assertIn("音声を入れる　録音箱", p.inner_text("#inboxSteps"))
+        self.assertEqual((p.inner_text("#inboxTitle"), p.text_content("#inboxName")), ("フォルダの文字起こし", "フォルダの音声"))  # 何の設定かを名前に出す
         self.shot("inbox-on")
         state.update(airdrop=True, inbox="/Users/me/Downloads", inboxShown=["ダウンロード"], audioShown=["ダウンロード", "文字起こし済み"])
         p.wait_for_selector("#byAirdrop")
         self.assertTrue(pick("airdrop").is_checked())
         self.assertTrue(p.is_hidden("#autoInboxChoose"))  # AirDrop は、届く場所が決まっている
         self.assertIn("「文字起こし済み」に保存", p.inner_text("#inboxSteps"))
+        self.assertEqual((p.inner_text("#inboxTitle"), p.text_content("#inboxName")), ("AirDrop・フォルダの文字起こし", "AirDrop・フォルダの音声"))
         self.shot("inbox-airdrop")
+        p.click("#inboxClose")
+        self.shot("flow-airdrop")
+        p.click("#inboxOpen")
         state.update(airdrop=None, inbox="/Users/me/録音箱", inboxShown=["録音箱"])
         p.wait_for_selector("#autoInboxChoose")
         pick("clearInbox").click()

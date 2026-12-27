@@ -2,7 +2,8 @@
 // 何をすると、どうなるか。仕組みではなく、使う人がすることの順に見せる。
 function showInbox(r){
   const kind=r.airdrop?'airdrop':r.inbox?'inbox':'clearInbox',folder=kind==='inbox';
-  $('byAirdrop').hidden=r.airdrop==null;
+  const mac=r.airdrop!=null;$('byAirdrop').hidden=!mac;  // AirDrop は Mac だけ
+  $('inboxName').textContent=mac?t('AirDrop・フォルダの音声'):t('フォルダの音声');$('inboxTitle').textContent=mac?t('AirDrop・フォルダの文字起こし'):t('フォルダの文字起こし');
   document.querySelector('[name=inboxFrom][value='+kind+']').checked=true;
   $('inboxFolder').hidden=!folder;$('autoInbox').textContent=placeName(r.inboxShown);showPath('autoInboxPath',folder?r.inbox:'');
   const name=(r.inboxShown||[]).at(-1)||'',end=r.audioShown?.at(-1);
@@ -70,7 +71,7 @@ function setupAuto(){
     const line=f=>{
       const row=node('div','formatRow'),edit=node('button','',formatLabel(f)),box=node('input','');
       edit.insertAdjacentHTML('beforeend','<svg class="i" aria-hidden="true"><use href="#pencil"/></svg>');
-      edit.title=t('書式を編集');edit.onclick=()=>editFormat(f.kind,documentLanguage(),edited);
+      edit.title=t('テンプレートを編集');edit.onclick=()=>editFormat(f.kind,documentLanguage(),edited);
       box.type='checkbox';box.setAttribute('role','switch');box.value=f.kind;box.checked=chosen.includes(f.kind);
       box.setAttribute('aria-label',formatLabel(f));
       box.onchange=()=>setDocuments(box.checked?[...chosen,f.kind]:chosen.filter(k=>k!==f.kind));
@@ -80,7 +81,7 @@ function setupAuto(){
     $('autoDocuments').replaceChildren(...formatList.filter(f=>!f.own).map(line));
     $('autoSplit').hidden=!formatList.some(f=>f.sorts&&chosen.includes(f.kind));
   };
-  // ここで作った書式は、そのまま自動作成に使う。
+  // ここで作ったテンプレートは、そのまま自動作成に使う。
   const edited=(kind,fresh)=>fresh?setDocuments([...chosen,kind]):show();
   $('addFormat').onclick=()=>editFormat(null,documentLanguage(),edited);
   // 同じ名前の機器が並んでも見分けられるように、大きさと最新の録音を添える。

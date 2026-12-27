@@ -14,24 +14,24 @@ function setupBackup(){
       const r=await api('/backup'),busy=r.phase==='export'||r.phase==='import',done=r.last;
       $('backupProblem').textContent=say(r.problem);
       $('backupProgress').hidden=!busy;$('backupActions').hidden=busy;
-      $('backupState').textContent=r.phase==='export'?t('書き出し中'):t('読み込み中');
+      $('backupState').textContent=r.phase==='export'?t('バックアップを作成中'):t('ノートを戻しています');
       $('backupPercent').textContent=r.percent+'%';$('backupBar').value=r.percent;
       $('backupAudioSize').textContent=r.audioBytes?readableSize(r.audioBytes):t('音声なし');
       $('backupExport').disabled=!!r.phase||!r.notes;$('backupImport').disabled=!!r.phase;
       $('backupResult').hidden=busy||!done;
       if(done){
         const status=done.status==='failed'?t('失敗'):done.status==='stopped'?t('中止済み'):'';
-        $('backupDone').textContent=[status,done.name?(done.kind==='export'?t('書き出したファイル'):t('読み込んだファイル')):''].filter(Boolean).join(' ・ ');
+        $('backupDone').textContent=[status,done.name?(done.kind==='export'?t('作ったバックアップ'):t('戻したバックアップ')):''].filter(Boolean).join(' ・ ');
         $('backupShow').hidden=done.kind!=='export'||!done.name;
         $('backupCount').textContent=[done.name,t('ノート ')+done.notes+t('件'),done.known?t('すでにある ')+done.known+t('件'):'',
           !status||done.remaining===0?'':done.remaining==null?t('未処理件数は不明'):t('未処理 ')+done.remaining+t('件'),
           done.pending?t('確認待ちの再文字起こしを除外 ')+done.pending+t('件'):'',
-          done.silent?t('音声なし ')+done.silent+t('件'):'',done.left?(done.kind==='export'?t('処理中などで対象外 '):t('読み込めない '))+done.left+t('件'):''].filter(Boolean).join(' ・ ');
+          done.silent?t('音声なし ')+done.silent+t('件'):'',done.left?(done.kind==='export'?t('処理中などで対象外 '):t('戻せない '))+done.left+t('件'):''].filter(Boolean).join(' ・ ');
       }
       const place=r.cloud?placeName(r.cloud):'';
       if(place&&cloud!==r.token&&box.open&&!$('deleteBox').open){
         const token=cloud=r.token;
-        confirmAction(t('クラウドに書き出しますか？'),place,t('録音と文字起こしを外部に送信'),t('書き出す'),true).then(async yes=>{
+        confirmAction(t('クラウドに保存しますか？'),place,t('録音と文字起こしを外部に送信'),t('保存'),true).then(async yes=>{
           await act({action:yes?'confirm':'dismiss',token});
           if(yes)refresh();
         });

@@ -143,13 +143,13 @@ The URL is `http://<your Mac's Tailscale name>/`. The browser may say "Not Secur
 
 ## Automation
 
-Set this up in **Settings → Automation → Transcribe recordings**, in order: source, transcription, documents, notification (**Export transcripts** has its own row in Settings). Later steps stay disabled until a source is chosen. It works only while HereScribe is running.
+Set this up in **Settings → Automation → Transcribe recordings**, in order: source, transcription, documents, notification (**Save transcripts as files** has its own row in Settings). Later steps stay disabled until a source is chosen. It works only while HereScribe is running.
 
 - **Voice recorder**: connect it by USB and register it once. After that, connecting it is enough to transcribe new recordings. Settings → Automation → Transcribe recordings → On the recorder shows which recordings were imported, and you can choose existing ones there. Nothing on the recorder is changed. The recorder must appear as a disk
 - **New audio in a folder**: on a Mac, recordings that arrive in Downloads by AirDrop are transcribed (on by default). Other audio, such as music saved from a browser, is left alone. Choose **All audio in the folder** to transcribe everything in a folder you pick. On Windows this is off until you choose a folder
-- **Documents to create**: summary, minutes, meeting notes, report, next actions, business digest, private digest and your own formats. The two digests sort the recording first, then use only that side to write an overview, review, to-do list, next actions and notes. One is made per recording, without the parts the AI was unsure about. **Add a format** takes a name and a description. Formats are stored on this Mac, so documents you create by hand and connected phones use the same ones
+- **Document templates**: summary, minutes, meeting notes, report, next actions, business digest, private digest and your own templates. The two digests sort the recording first, then use only that side to write an overview, review, to-do list, next actions and notes. One is made per recording, without the parts the AI was unsure about. **Add a template** takes a name and a description. Templates are stored on this Mac, so documents you create by hand and connected phones use the same ones
 - **Notification**: when automatically imported recordings are finished, an email is sent through Gmail. It needs a Google app password. Choose a template and edit the subject and body; fields such as `{count}`, `{date}` and `{files}` are inserted with buttons. Audio and transcripts are never sent. Off by default
-- **Export transcripts**: finished transcripts and documents are saved to a folder as text
+- **Save transcripts as files**: finished transcripts and documents are saved to a folder as text
 
 **Business/private split** separates a day-long recording into business, private and unsure files, and the other documents then use only the business part. The AI makes mistakes: check the business file for private talk before sharing it.
 
@@ -176,11 +176,11 @@ The MCP server has no tool that returns audio or text, but it cannot stop an age
 
 ### Backing up and moving to another computer
 
-**Settings** → **Note backup** exports all your notes to one zip file. Import it on another computer or after reinstalling.
+**Settings** → **Note backup** saves all your notes in one zip file. Restore from it on another computer or after reinstalling.
 
 - **What's inside:** one folder per note, with the transcript and documents (.txt), the audio, and a record used to restore the note (`note.json`). The text and audio open without HereScribe. The file is not encrypted
-- **Importing:** brings back your corrections, speaker names, documents, dates and audio. Notes you already have are never overwritten, and audio is checked against the original before it is restored
-- **Not included:** notes still being processed, the glossary and your settings. Imported notes cannot use **Redo** or speaker splitting
+- **Restoring:** brings back your corrections, speaker names, documents, dates and audio. Notes you already have are never overwritten, and audio is checked against the original before it is restored
+- **Not included:** notes still being processed, the glossary and your settings. Restored notes cannot use **Redo** or speaker splitting
 - **Auto-delete:** days are counted from the day you import
 - **A single note:** use **Save** in the note to get a `.herescribe` file, and **Import note** in the list to bring it back. Older `.voicenote` files still work
 
@@ -190,4 +190,4 @@ See the [Japanese guide](guide.md).
 
 ## Going back to an earlier version
 
-Download the earlier version from the [releases page](https://github.com/Higomon/HereScribe/releases), quit HereScribe, then open the file. Your notes and settings stay in place. Opening notes made in a newer version with an older one has not been tested, so export a backup first (**Settings → Note backup**).
+Download the earlier version from the [releases page](https://github.com/Higomon/HereScribe/releases), quit HereScribe, then open the file. Your notes and settings stay in place. Opening notes made in a newer version with an older one has not been tested, so create a backup first (**Settings → Note backup**).

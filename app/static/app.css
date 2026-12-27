@@ -608,6 +608,7 @@ dialog .foot{margin:8px 18px 0;font-size:13px;line-height:1.5}
 .panel button.trash:not(#entries *){color:var(--red)}
 .panel .group>ul button.trash{margin-right:-14px;font-size:15px}
 .panel .group :focus-visible{outline-offset:-4px;border-radius:var(--r-s)}
+.panel a:focus-visible,.panel .group a:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:2px}
 .rows>:not([hidden])~button:not([hidden])::before,.panel .group>ul li+li::before,.formatRow+.formatRow::before{content:"";position:absolute;top:0;left:18px;right:18px;height:1px;background:var(--line)}
 #menu .rows>*~*::before{left:54px!important}
 #menu .rows>*{min-height:48px}
