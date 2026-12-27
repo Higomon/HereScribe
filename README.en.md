@@ -48,7 +48,7 @@ Everything you need is installed for you. The download is 10 to 30 GB, so it can
 
 ### Plug in a voice recorder
 
-![A voice recorder is plugged into a computer, the recording is transcribed automatically, and an email arrives when it is done](docs/images/en-flow-recorder.png)
+![A voice recorder is plugged into a computer, the recording is transcribed automatically, and an email arrives when it is done](docs/images/en-flow-voice-recorder.png)
 
 ### Or send from your phone to your own computer
 
