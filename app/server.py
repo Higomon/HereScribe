@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import segno
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import all_settings
 import audio_files
 import audio_place
 import auto
@@ -61,6 +62,7 @@ PAGES = {
     "/formats.js": "formats.js",
     "/backup.js": "backup.js",
     "/sounds.js": "sounds.js",
+    "/settings.js": "settings.js",
     "/automation.js": "automation.js",
     "/mail.js": "mail.js",
     "/llm.js": "llm.js",
@@ -415,6 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {}) if self.away() else self.audio_settings(method)
         if url == "/backup":
             return self.reply(403, {}) if self.away() else self.backup_settings(method)
+        if url == "/settings":
+            return self.reply(403, {}) if self.away() else self.whole_settings(method)
         if url == "/mail":
             return self.reply(403, {}) if self.away() else self.mail_settings(method)
         if url == "/icon":
@@ -667,6 +671,22 @@ class Handler(BaseHTTPRequestHandler):
         else:
             return self.reply(400, {})
         return self.reply(200 if done else 409, {})
+
+    def whole_settings(self, method):
+        """設定全体の保存、別のパソコンからの引き継ぎ、初期化。"""
+        if method == "GET":
+            return self.reply(200, all_settings.pack())
+        if method != "POST":
+            return self.reply(405, {})
+        data = self.body(8_000_000)
+        action = data.get("action")
+        if action == "look":
+            return self.reply(200, all_settings.look(data.get("file")))
+        if action == "restore":
+            return self.reply(200, dict(todo=all_settings.restore(data.get("file"), data.get("trim") is True)))
+        if action == "reset":
+            return self.reply(200, dict(todo=all_settings.reset()))
+        return self.reply(400, {})
 
     def llm_settings(self, method):
         if method == "GET":

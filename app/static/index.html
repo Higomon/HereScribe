@@ -10,6 +10,7 @@
 <script src="./formats.js" defer></script>
 <script src="./backup.js" defer></script>
 <script src="./sounds.js" defer></script>
+<script src="./settings.js" defer></script>
 <script src="./automation.js" defer></script>
 <script src="./mail.js" defer></script>
 <script src="./llm.js" defer></script>
@@ -152,7 +153,8 @@
 <button id="homeOpen" aria-haspopup="dialog" hidden><svg class="i"><use href="#phoneIcon"/></svg><b>ホーム画面に追加</b><span></span><svg class="i go"><use href="#chev"/></svg></button></div>
 <p id="loginHint" class="foot">画面を開かず裏で始まる。Dockには出ない</p>
 <p id="iconProblem" class="foot error" role="alert" hidden></p>
-<div id="updateGroup" class="group rows"><button id="updateOpen" aria-haspopup="dialog"><svg class="i"><use href="#updateIcon"/></svg><b class="withPath">アップデート<small id="nowUpdate"></small></b><svg class="i go"><use href="#chev"/></svg></button></div>
+<div id="updateGroup" class="group rows"><button id="updateOpen" aria-haspopup="dialog"><svg class="i"><use href="#updateIcon"/></svg><b class="withPath">アップデート<small id="nowUpdate"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="wholeOpen" aria-haspopup="dialog"><svg class="i"><use href="#gearIcon"/></svg><b class="withPath">設定の保存・初期化<small>別のパソコンへの移行にも</small></b><svg class="i go"><use href="#chev"/></svg></button></div>
 <h3 class="last">表示言語</h3>
 <div id="languages" role="group" aria-label="表示言語"><button lang="ja">日本語</button><button lang="en">English</button></div>
 <div id="quitGroup" class="group rows"><button id="quit" class="trash">HereScribeを終了</button></div>
@@ -255,7 +257,7 @@
 </div>
 <h3>アプリ パスワード</h3>
 <div class="group fields">
-<ol id="mailSteps" class="points"><li><a class="google" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Googleのページを開く</a></li><li>アプリ名を入力（例　HereScribe）して「作成」</li><li>出てきた16文字をコピーし、下に貼り付け</li></ol>
+<ol id="mailSteps" class="points"><li><a class="google" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Googleのアプリ パスワード設定を開く</a></li><li>アプリ名を入力（例　HereScribe）して「作成」</li><li>出てきた16文字をコピーし、下に貼り付け</li></ol>
 <label><span>16文字</span><input id="mailPassword" type="password" autocomplete="new-password" aria-label="アプリ パスワード"></label>
 </div>
 <p class="foot">メール送信専用の鍵。いつものGmailのパスワードとは別</p>
@@ -310,6 +312,22 @@
 <div id="backupResult" hidden><h3 id="backupDone"></h3>
 <div class="group rows"><button id="backupShow">フォルダを開く</button></div>
 <p id="backupCount" class="foot" role="status"></p></div>
+</dialog>
+<dialog id="wholeBox" class="fileDialog panel" aria-labelledby="wholeTitle">
+<div class="fileHead"><button id="wholeClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="wholeTitle" tabindex="-1" autofocus>設定の保存・初期化</h2></div>
+<p id="wholeProblem" class="foot error" role="alert"></p>
+<div id="wholeResult" hidden><h3 id="wholeDone" role="status"></h3>
+<div class="group rows" id="wholeTodo"></div></div>
+<h3>設定を保存する</h3>
+<div class="group rows"><button id="wholeSave">設定をファイルに保存</button></div>
+<p class="foot">用語辞書・テンプレート込み。パスワードは除く</p>
+<h3>保存した設定を使う</h3>
+<div class="group rows"><button id="wholePick">設定のファイルを選ぶ</button></div>
+<p class="foot">別のパソコンで保存したファイルも可</p>
+<input type="file" id="wholeFile" accept=".json" hidden>
+<h3>初めの状態に戻す</h3>
+<div class="group rows"><button id="wholeReset" class="trash">設定を初期化</button></div>
+<p class="foot">ノート・録音・用語辞書・テンプレートはそのまま</p>
 </dialog>
 <dialog id="llmBox" class="fileDialog panel" aria-labelledby="llmTitle">
 <div class="fileHead"><button id="llmClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="llmTitle" tabindex="-1" autofocus>校正・文書のAI</h2></div>

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 配布用の dmg を作る。中身は、ダブルクリックで導入を始めるアプリが 1 つ。
+# 配布用の dmg を作る。中身は、ダブルクリックで導入を始めるアプリが 1 つ。窓の背景に手順を書く（tools/dmg）。
 #   tools/make_dmg.sh <release.py の出力先>
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -24,5 +24,6 @@ codesign --force --sign - "$app"
 version="$(sed -n 's/^ "version": "\([0-9.]*\)".*/\1/p' "$out/update.json")"
 [ -n "$version" ] || exit 1
 rm -f "$out/HereScribe-Mac-$version.dmg"
-hdiutil create -quiet -volname "HereScribe $version" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$out/HereScribe-Mac-$version.dmg"
+uv="$(command -v uv || echo "$HOME/Library/Application Support/HereScribe/bin/uv")"
+"$uv" tool run --from dmgbuild==2.0.0 dmgbuild -s "$here/dmg/settings.py" -D app="$app" -D background="$here/dmg/window.tiff" "HereScribe $version" "$out/HereScribe-Mac-$version.dmg" >/dev/null
 echo "$out/HereScribe-Mac-$version.dmg"

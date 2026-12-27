@@ -216,7 +216,8 @@ def free(home):
 
 def prepare(folder):
     Path(folder).mkdir(mode=system.PRIVATE, exist_ok=True)
-    system.exclude_from_backup(folder)  # 消した音声が、バックアップの側に残らないように
+    # 消した音声が、バックアップの側に残らないように。macOS の返事に 10 秒ほどかかるので、待たない。
+    threading.Thread(target=system.exclude_from_backup, args=(folder,), daemon=True).start()
 
 
 def choose(folder):
@@ -551,15 +552,23 @@ def clear_parts():
                     path.unlink()
 
 
-def begin():
-    """初めて使うときは「ダウンロード」の中に置く。利用者が一度でも選んでいれば、変えない。"""
+def first():
+    """初めの置き場所は「ダウンロード」の中。使えなければ空で、この Mac の保存先になる。"""
     folder = system.downloads()
-    if STORE.exists() or not folder.is_dir() or system.on_network(folder) or config.in_cloud(folder / NAME) or config.in_cloud(folder):
+    if not folder.is_dir() or system.on_network(folder) or config.in_cloud(folder / NAME) or config.in_cloud(folder):
+        return ""
+    return str(folder / NAME)
+
+
+def begin():
+    """初めて使うときの置き場所を決める。利用者が一度でも選んでいれば、変えない。"""
+    folder = "" if STORE.exists() else first()
+    if not folder:
         return
     with contextlib.suppress(OSError):  # macOS の確認で断られたら、この Mac の保存先のまま
-        prepare(folder / NAME)
+        prepare(folder)
         with lock:
-            save(folder=str(folder / NAME), disk=system.disk_id(folder / NAME))
+            save(folder=folder, disk=system.disk_id(folder))
 
 
 def run(jobs):

@@ -174,13 +174,31 @@ The MCP server has no tool that returns audio or text, but it cannot stop an age
 - Saved data is not encrypted by the app. FileVault on your Mac can protect it
 - The app is for one person on one Mac. It is not designed to be shared
 
-### Backing up and moving to another computer
+### Moving your settings to another computer, or resetting them
+
+Open **Settings** → **Save or reset settings**.
+
+1. On your current computer, choose **Save settings to a file**
+2. Copy the file (`HereScribe-settings_2026-12-27.json`) to the other computer
+3. In HereScribe on the other computer, choose **Choose a settings file**
+4. If a list of remaining steps appears, click each one and finish it
+
+- **Moved:** the glossary, document templates, automatic transcription and documents, email address and message, auto-delete, folders, your choice of AI, and startup and update settings. Works between Mac and Windows
+- **Not moved:** the Gmail app password, registered phones and PCs, voice recorders, deleting recordings from the recorder, and the display language. Use **Note backup** below for notes and recordings
+- **AI model:** if you chose one and the other computer doesn't have it, it is downloaded for you
+- **Folders:** any that don't exist on the other computer are listed as remaining steps
+- **Auto-delete:** if bringing it over would delete notes or audio right away, you see how many and decide
+- **Inside the file:** it is not encrypted. Glossary words and your email address can be read
+
+**Reset settings** puts only the settings back to how they started. Notes, recordings, the glossary, templates, registered devices and your Gmail account stay. Imported audio moves to the original folder.
+
+### Backing up notes and moving to another computer
 
 **Settings** → **Note backup** saves all your notes in one zip file. Restore from it on another computer or after reinstalling.
 
 - **What's inside:** one folder per note, with the transcript and documents (.txt), the audio, and a record used to restore the note (`note.json`). The text and audio open without HereScribe. The file is not encrypted
 - **Restoring:** brings back your corrections, speaker names, documents, dates and audio. Notes you already have are never overwritten, and audio is checked against the original before it is restored
-- **Not included:** notes still being processed, the glossary and your settings. Restored notes cannot use **Redo** or speaker splitting
+- **Not included:** notes still being processed, the glossary and your settings (use **Save or reset settings** above). Restored notes cannot use **Redo** or speaker splitting
 - **Auto-delete:** days are counted from the day you import
 - **A single note:** use **Save** in the note to get a `.herescribe` file, and **Import note** in the list to bring it back. Older `.voicenote` files still work
 

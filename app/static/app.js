@@ -1313,11 +1313,11 @@ function setupKeep(){
   $('keepPlace').onclick=()=>{box.close();$('audioOpen').click()};
 }
 if(away){
-  for(const id of ['flowOpen','audioOpen','folderOpen','llmOpen','keepOpen','backupOpen'])$(id).hidden=true;
+  for(const id of ['flowOpen','audioOpen','folderOpen','llmOpen','keepOpen','backupOpen','wholeOpen'])$(id).hidden=true;
   $('loginRow').hidden=$('loginHint').hidden=$('iconRow').hidden=$('iconGroup').hidden=$('updateGroup').hidden=true;
   for(const title of $('menu').querySelectorAll('h3:not(.last)'))title.hidden=true;  // 残るのは用語辞書だけ
 }
-else{setupAuto();setupLlm();setupMail();setupAudio();setupKeep();setupBackup();setupSounds();setupUpdate()}
+else{setupAuto();setupLlm();setupMail();setupAudio();setupKeep();setupBackup();setupSounds();setupWhole();setupUpdate()}
 // スマホでは、URL を打たずに開けるよう、ホーム画面にアイコンを置いてもらう。
 // iPhone のアイコンは Safari と別の入れ物で開くので、登録を引き継ぐ鍵を、追加する間だけ URL に付ける。
 function homeSteps(){
