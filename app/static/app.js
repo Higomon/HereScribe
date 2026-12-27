@@ -37,6 +37,7 @@ class LocalAudio{
   keepOriginal(id,file){this.originals.set(id,file)}
   keepExtracted(id,file){this.extracted.set(id,file)}
   dropOriginal(id){this.originals.delete(id)}
+  forget(id){this.originals.delete(id);this.extracted.delete(id)}
   forPlayback(id){return this.extracted.get(id)||this.originals.get(id)}
   // 書き出しに使えるもの。音声を取り出し直した録音や動画の元ファイルは、ノートの音声と中身が違う。
   forSaving(job){return this.extracted.get(job.id)||(!job.extractedFingerprint&&!isVideo(job.name)?this.originals.get(job.id):null)}
@@ -1316,7 +1317,7 @@ if(away){
   $('loginRow').hidden=$('loginHint').hidden=$('iconRow').hidden=$('iconGroup').hidden=$('updateGroup').hidden=true;
   for(const title of $('menu').querySelectorAll('h3:not(.last)'))title.hidden=true;  // 残るのは用語辞書だけ
 }
-else{setupAuto();setupLlm();setupMail();setupAudio();setupKeep();setupBackup();setupUpdate()}
+else{setupAuto();setupLlm();setupMail();setupAudio();setupKeep();setupBackup();setupSounds();setupUpdate()}
 // スマホでは、URL を打たずに開けるよう、ホーム画面にアイコンを置いてもらう。
 // iPhone のアイコンは Safari と別の入れ物で開くので、登録を引き継ぐ鍵を、追加する間だけ URL に付ける。
 function homeSteps(){

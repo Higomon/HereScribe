@@ -206,6 +206,8 @@ class EnglishScreen(unittest.TestCase):
             return route.fulfill(path=STATIC / (path[1:] or "index.html"))
         if path == "/keep":
             return route.fulfill(json=dict(audio=30, result=0, bytes=3e9, limit=100, percent=80, audioBytes=2e9, free=5e11))
+        if path == "/sounds":
+            return route.fulfill(json=dict(rows=[dict(id="3" * 32, name="a.mp3", created=1.79e9, bytes=2e8)]))
         if path == "/mail":
             view = dict(on=True, account="a@example.com", to="a@example.com", password=True, refused=True, problem=mail.REFUSED)
             text = dict(subject="{files}", body="Done", preview=dict(subject="a.mp3", body="Done"))

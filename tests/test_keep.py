@@ -77,6 +77,25 @@ class Keep(unittest.TestCase):
             with self.assertRaises(ValueError):
                 jobs.set_keep(0, 0, **bad)
 
+    def test_only_chosen_audio_is_deleted(self):
+        jobs.set_keep(0, 0)
+        a, b, c, working = self.note(1), self.note(2), self.note(3), self.note(4)
+        jobs.update(working, state="running")
+        self.assertEqual([r["id"] for r in jobs.sounds()], [a["id"], b["id"], c["id"]])
+        self.assertEqual(jobs.sounds()[0]["bytes"], 1)
+        ids = [a["id"], c["id"], a["id"], working["id"], "0" * 32]
+        self.assertEqual(jobs.delete_sounds(ids), [a["id"], c["id"]])
+        self.assertEqual([r["id"] for r in jobs.sounds()], [b["id"]])
+        for j in (a, c):
+            self.assertFalse((jobs.directory(j) / "source").exists())
+            self.assertTrue((jobs.directory(j) / "result").exists())
+            self.assertIn(j["id"], jobs.store.items)
+        self.assertTrue((jobs.directory(working) / "source").exists())
+        self.assertEqual(jobs.delete_sounds([a["id"]]), [])
+        for bad in (None, "x", [1]):
+            with self.assertRaises(ValueError):
+                jobs.delete_sounds(bad)
+
     def test_choice_survives_restart(self):
         jobs.set_keep(30, 0)
         jobs.keeper.policy = support.retention.Policy(3, 3)
@@ -153,6 +172,9 @@ class Requests(unittest.TestCase):
         self.assertEqual((now["audio"], now["result"]), (30, 0))
         self.assertGreater(now["bytes"], 0)
         self.assertEqual(call("POST", "/keep", dict(audio="x", result=0))[0], 400)
+        self.assertEqual(call("GET", "/sounds"), (200, dict(rows=[])))
+        self.assertEqual(call("POST", "/sounds", dict(ids=["0" * 32])), (200, dict(deleted=[])))
+        self.assertEqual(call("POST", "/sounds", dict(ids="x"))[0], 400)
 
 
 if __name__ == "__main__":

@@ -812,3 +812,13 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
 #updateNow{min-height:34px;padding-inline:16px;border-radius:var(--r-s);background:var(--ink);color:var(--bg);font-weight:600}
 #updateSkip{display:grid;place-items:center;width:34px;min-height:34px;padding:0;margin-right:-8px}
 #updateLine progress{flex-basis:100%}
+/* 音声を選んで削除 */
+#soundsBox .choice span{overflow-wrap:anywhere}
+#soundsBox .choice{gap:14px}
+#soundsBox .choice input{order:-1;flex:none;width:24px;height:24px;margin:0;border:1.5px solid var(--dim);border-radius:50%}
+#soundsBox .choice input:is(:checked,:indeterminate){clip-path:none;border-color:var(--ink);background:var(--ink)}
+#soundsBox .choice input:checked::after{content:"";display:block;width:6px;height:11px;margin:2px 0 0 7px;border:solid var(--face);border-width:0 2.2px 2.2px 0;rotate:42deg}
+#soundsBox .choice input:indeterminate::after{content:"";display:block;width:11px;height:2.2px;margin:9.5px 0 0 5px;background:var(--face)}
+#soundsBox .choice:not([hidden])~.choice::before{left:56px}
+.soundsEnd{position:sticky;bottom:0;margin-top:16px;padding:10px 0 4px;background:linear-gradient(transparent,var(--sheet) 12px)}
+.soundsEnd button{margin:0}

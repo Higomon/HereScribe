@@ -170,7 +170,7 @@ The MCP server has no tool that returns audio or text, but it cannot stop an age
 
 - English has been checked with read speech and a short synthetic conversation, not with real meetings
 - Results are produced by AI and contain errors. Check names, numbers and decisions against the recording
-- Audio, transcripts and documents stay until you delete them. Under **Settings** → **Automation** → **Delete audio and notes** you can have audio and notes deleted after 30 days, for example, and see how much space is used
+- Audio, transcripts and documents stay until you delete them. Under **Settings** → **Automation** → **Delete audio and notes** you can have audio and notes deleted after 30 days, for example, and see how much space is used. **Delete audio only** on the same screen removes the recordings you select, or all of them, and keeps the transcripts and documents
 - Saved data is not encrypted by the app. FileVault on your Mac can protect it
 - The app is for one person on one Mac. It is not designed to be shared
 

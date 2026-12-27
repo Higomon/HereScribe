@@ -308,6 +308,32 @@ def drop_audio(j):
         update(j, audioDeleted=True, audioAt=None)
 
 
+def sounds():
+    """画面で選んで消せる音声。新しい順。文字起こし前と処理中のものは出さない。"""
+    with lock:
+        return [
+            dict(id=j["id"], name=j["name"], created=j["created"], bytes=size)
+            for j, size in reversed(audio_sizes())
+            if j.get("finished") and not busy(j) and has_audio(j)
+        ]
+
+
+def delete_sounds(ids):
+    """選んだノートの音声だけを消す。文字起こしと文書は残す。戻り値は、消せた番号。"""
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise ValueError
+    done = []
+    with lock:
+        for key in dict.fromkeys(ids):
+            j = store.get(key)
+            if not j or not j.get("finished") or busy(j) or j.get("audioDeleted"):
+                continue
+            drop_audio(j)
+            if j.get("audioDeleted"):
+                done.append(key)
+    return done
+
+
 def trim(now):
     if keeper.time_to_trim(now):
         for j in keeper.policy.excess(audio_sizes(), busy):

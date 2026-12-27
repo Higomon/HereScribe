@@ -59,6 +59,7 @@ PAGES = {
     "/redo.js": "redo.js",
     "/formats.js": "formats.js",
     "/backup.js": "backup.js",
+    "/sounds.js": "sounds.js",
     "/automation.js": "automation.js",
     "/mail.js": "mail.js",
     "/llm.js": "llm.js",
@@ -417,6 +418,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {}) if self.away() else self.login_settings(method)
         if url == "/keep":
             return self.keep_settings(method)
+        if url == "/sounds":
+            return self.reply(403, {}) if self.away() else self.sounds(method)
         if url == "/dictionary" and method == "GET":
             return self.reply(200, dictionary.view())
         if url == "/dictionary" and method == "PUT":
@@ -591,6 +594,14 @@ class Handler(BaseHTTPRequestHandler):
         data = self.body(256)
         given = {k: data[k] for k in ("limit", "percent") if k in data}
         return self.reply(200, jobs.set_keep(data.get("audio"), data.get("result"), data.get("trial") is True, **given))
+
+    def sounds(self, method):
+        """音声だけを選んで消す画面。"""
+        if method == "GET":
+            return self.reply(200, dict(rows=jobs.sounds()))
+        if method != "POST":
+            return self.reply(405, {})
+        return self.reply(200, dict(deleted=jobs.delete_sounds(self.body(4 * 2**20).get("ids"))))
 
     def mail_settings(self, method):
         """完了のメール通知。パスワードは受け取るだけで、返さない。"""

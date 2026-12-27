@@ -9,6 +9,7 @@
 <script src="./redo.js" defer></script>
 <script src="./formats.js" defer></script>
 <script src="./backup.js" defer></script>
+<script src="./sounds.js" defer></script>
 <script src="./automation.js" defer></script>
 <script src="./mail.js" defer></script>
 <script src="./llm.js" defer></script>
@@ -334,21 +335,31 @@
 <div class="group rows"><button id="llmEdit">テキストで編集</button><button id="llmRestore" hidden>標準に戻す</button></div>
 </dialog>
 <dialog id="keepBox" class="fileDialog panel" aria-labelledby="keepTitle">
-<div class="fileHead"><button id="keepClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="keepTitle" tabindex="-1" autofocus>音声・ノートの自動削除</h2></div>
-<h3>音声</h3>
+<div class="fileHead"><button id="keepClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="keepTitle" tabindex="-1" autofocus>音声・ノートの削除</h2></div>
+<h3>音声の使用量</h3>
 <div class="group" id="keepUse"><div class="taskLine"><span id="keepAudioUsed"></span><b id="keepPercentUsed"></b></div>
 <div id="keepMeter" role="img"><i></i><u></u></div>
 <small id="keepFree"></small></div>
+<div class="group rows"><button id="soundsOpen" aria-haspopup="dialog"><b class="withPath">音声を選んで削除<small>文字起こしは残る</small></b><svg class="i go"><use href="#chev"/></svg></button><button id="keepPlace" aria-haspopup="dialog"><b class="withPath">取り込んだ音声の保存先<small id="keepPlaceNow"></small></b><svg class="i go"><use href="#chev"/></svg></button></div>
+<h3>音声の自動削除</h3>
 <div class="group picks"><label class="pickRow"><span>日数</span><select id="keepAudio"></select></label>
 <label class="pickRow"><span>容量の上限</span><select id="keepLimit"></select></label>
 <label class="pickRow" id="keepPercentRow"><span>削除の開始</span><select id="keepPercent"></select></label></div>
 <p id="keepRule" class="foot"></p>
-<div class="group rows"><button id="keepPlace" aria-haspopup="dialog"><b class="withPath">取り込んだ音声の保存先<small id="keepPlaceNow"></small></b><svg class="i go"><use href="#chev"/></svg></button></div>
-<h3>ノート</h3>
+<h3>ノートの自動削除</h3>
 <div class="group"><label class="pickRow"><span>日数</span><select id="keepResult"></select></label></div>
 <p class="foot">文字起こしと文書。最後に作った日から。音声も同時に削除</p>
 <p class="foot">元のファイルと書き出したファイルは対象外</p>
 <p id="keepUsed" class="foot" role="status"></p>
+</dialog>
+<dialog id="soundsBox" class="fileDialog panel" aria-labelledby="soundsTitle">
+<div class="fileHead"><button id="soundsClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="soundsTitle" tabindex="-1" autofocus>音声を選んで削除</h2></div>
+<p id="soundsState" class="foot" role="status"></p>
+<div id="soundsPick">
+<div class="group rows"><label class="choice"><span>すべて選択<small id="soundsTotal"></small></span><input type="checkbox" id="soundsAll"></label></div>
+<div class="group rows" id="soundsList" role="group" aria-label="音声"></div>
+<div class="soundsEnd"><button id="soundsDelete" class="danger wide"></button></div>
+</div>
 </dialog>
 <dialog id="remoteBox" class="fileDialog panel" aria-labelledby="remoteTitle">
 <div class="fileHead"><button id="remoteClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="remoteTitle" tabindex="-1" autofocus>スマホ・PC</h2></div>

@@ -1066,6 +1066,54 @@ class Screen(unittest.TestCase):
             ):
                 self.assertEqual(len({edge(sel, side) for sel in group}), 1, (width, side, group))
 
+    def test_audio_is_chosen_and_deleted(self):
+        p, sent = self.page, []
+        rows = [dict(id=str(i) * 32, name=f"会議{i}.mp3", created=1.79e9 - i * 86400, bytes=(i + 1) * 10**8) for i in range(3)]
+
+        def answer(route):
+            if route.request.method == "POST":
+                sent.append(route.request.post_data_json["ids"])
+                rows[:] = [r for r in rows if r["id"] not in sent[-1]]
+                return route.fulfill(json=dict(deleted=sent[-1]))
+            return route.fulfill(json=dict(rows=rows))
+
+        p.route("**/sounds", answer)
+        p.click("#menuOpen")
+        p.click("#keepOpen")
+        p.wait_for_selector("#keepBox")
+        if folder := os.environ.get("SHOTS"):
+            p.wait_for_timeout(500)
+            p.screenshot(path=folder + "/keep.png")
+        p.click("#soundsOpen")
+        p.wait_for_selector("#soundsBox")
+        self.assertTrue(p.is_disabled("#soundsDelete"))
+        p.click("#soundsList label:nth-child(2)")
+        self.assertIn("200 MB", p.inner_text("#soundsDelete"))
+        self.assertTrue(p.evaluate("document.querySelector('#soundsAll').indeterminate"))
+        if folder:
+            p.wait_for_timeout(500)
+            p.screenshot(path=folder + "/sounds.png")
+        p.click("#soundsDelete")
+        self.assertIn("文字起こしと文書は残る", p.inner_text("#explain"))
+        p.click("#cancel")
+        self.assertEqual(sent, [])
+        p.click("#soundsDelete")
+        if folder:
+            p.wait_for_timeout(500)
+            p.screenshot(path=folder + "/sounds-ask.png")
+        p.click("#yes")
+        p.wait_for_function("document.querySelectorAll('#soundsList label').length===2")
+        self.assertEqual(sent, [["1" * 32]])
+        p.click("#soundsAll")
+        self.assertIn("400 MB", p.inner_text("#soundsDelete"))
+        p.click("#soundsDelete")
+        p.click("#yes")
+        p.wait_for_selector("#soundsPick", state="hidden")
+        self.assertEqual(sent[1], ["0" * 32, "2" * 32])
+        self.assertEqual(p.inner_text("#soundsState"), "消せる音声なし")
+        p.click("#soundsClose")
+        p.wait_for_selector("#keepBox")
+
     def test_retention_is_chosen_on_screen(self):
         p = self.page
         p.click("#menuOpen")
