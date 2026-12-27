@@ -16,10 +16,8 @@
 
 ## Download
 
-<p>
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Mac-0.1.11.dmg"><img src="docs/images/en-get-mac.png" width="408" alt="Download for Mac. M-series chip, 16 GB of memory or more (64 GB recommended)"></a> &nbsp;
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Windows-0.1.11.exe"><img src="docs/images/en-get-windows.png" width="408" alt="Download for Windows (experimental). NVIDIA graphics card with 8 GB of its own memory or more"></a>
-</p>
+- [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Mac-0.1.11.dmg) — M-series chip, 16 GB of memory or more (64 GB recommended)
+- [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Windows-0.1.11.exe) (experimental) — NVIDIA graphics card with 8 GB of its own memory or more
 
 ### Set it up
 

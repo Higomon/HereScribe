@@ -16,10 +16,8 @@
 
 ## ダウンロード
 
-<p>
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Mac-0.1.11.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Windows-0.1.11.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
-</p>
+- [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Mac-0.1.11.dmg) — Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）
+- [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.11/HereScribe-Windows-0.1.11.exe)（試験版） — NVIDIA製のグラフィックボード、専用メモリ8GB以上
 
 ### 入れ方
 
