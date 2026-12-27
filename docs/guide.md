@@ -59,7 +59,7 @@
 
 **ログインしたら自動で始める：** 「設定」→「起動」の「ログイン時に起動」をオンにする（初めはオフ）。画面は開かず、裏で動き始める。始まるのはログインしたあとで、電源を入れただけでは動かない。窓も Dock の表示も、いつも出ない。画面を開くには「HereScribe」のアイコンか Spotlight を使う。
 
-画面を閉じてしまったときは、もう一度「HereScribe」を開く。URL を直接入力しても使えない（[SECURITY.md](SECURITY.md)）。
+画面を閉じてしまったときは、もう一度「HereScribe」を開く。起動のたびに鍵が変わるので、URL を直接入力しても使えない（[鍵の役割](SECURITY.md#守っていること)）。
 
 ### 話者が 1 人にまとまったとき、多すぎるとき
 
@@ -104,7 +104,7 @@
 | TranscriptionSuite 1.3.10（Whisper large-v3） | 5.1%（4.0〜6.2） | 5.9%（4.8〜7.1） |
 | mojiroku（標準） | 5.0%（4.0〜6.1） | 5.8%（4.7〜6.9） |
 
-最初の表の朗読は公開データ（FLEURS）の各 200 文で、誰でも測り直せる。会議は、人が全編を確認していない原稿との食い違いなので、参考値である。**会議では、朗読よりずっと誤りが増える。** ほかの AI との比較、測り方、限界は [accuracy.md](accuracy.md) にある。
+最初の表の朗読は公開データ（FLEURS）の各 200 文で、誰でも測り直せる。会議は、人が全編を確認していない原稿との食い違いなので、参考値である。**会議では、朗読よりずっと誤りが増える。** [ほかの AI との比較](accuracy.md#まとめる-ai-の比較)と[測定の限界](accuracy.md#限界)は別のページにある。
 
 ## 実際の録音での注意
 
@@ -237,7 +237,9 @@ MCP には、音声や本文を渡す道具がない。ただし、エージェ�
 - モデルの取り寄せが止まった：導入の 1 行（または dmg）をもう一度実行する。済んだファイルはとばす
 - 前の版に戻したい：[配布ページ](https://github.com/Higomon/HereScribe/releases) から前の版を落とし、HereScribe を終了してから開く。ノートと設定は残る。ただし、新しい版で作ったノートを古い版で開けるかは試していない。先に「設定」→「ノートのバックアップ」で保存しておく
 
-消すときは、デスクトップの「HereScribe」、`~/Applications/HereScribe.app`、`~/Library/LaunchAgents/herescribe.login.plist`（自動起動をオンにしたとき）、`~/Library/Application Support/HereScribe` を捨てる。`data_dir` や `models_dir` を変えたときは、その中の `HereScribe-jobs` と `HereScribe-models` も捨てる。Ollama の設定を元に戻すときは、`~/Library/LaunchAgents/herescribe.ollama-no-disk-cache.plist` を捨てて Mac を再起動する。
+### アンインストール
+
+Mac で消すときは、デスクトップの「HereScribe」、`~/Applications/HereScribe.app`、`~/Library/LaunchAgents/herescribe.login.plist`（自動起動をオンにしたとき）、`~/Library/Application Support/HereScribe` を捨てる。`data_dir` や `models_dir` を変えたときは、その中の `HereScribe-jobs` と `HereScribe-models` も捨てる。Ollama の設定を元に戻すときは、`~/Library/LaunchAgents/herescribe.ollama-no-disk-cache.plist` を捨てて Mac を再起動する。
 
 ## 開発
 

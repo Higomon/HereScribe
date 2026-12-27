@@ -10,7 +10,7 @@
 - **Draft summaries, minutes and reports.** Use a built-in template or create your own.
 - **Automate the whole process.** Plug in a registered voice recorder. HereScribe can import new recordings, transcribe and correct them, draft minutes and **email you when it's done**.
 
-The AI runs on your computer. You can use the default settings or [choose a different AI for corrections and documents](models.en.md).
+The AI runs on your computer. You can use the default settings or [choose a different AI for corrections and documents](models.en.md#change-the-default-model).
 
 ## Will it run on my computer?
 
@@ -19,7 +19,7 @@ The AI runs on your computer. You can use the default settings or [choose a diff
 | **Mac** | Apple silicon (an M-series chip), at least 16 GB of memory and macOS 14 or later | About 30 GB |
 | **Windows (experimental)** | Windows 10 (22H2) or later, at least 16 GB of memory and an NVIDIA graphics card with at least 8 GB of its own memory | About 32 GB |
 
-We recommend a **Mac with 64 GB of memory** or a Windows PC that matches [our tested configuration](models.en.md). Allow 50 GB of free disk space on either computer.
+We recommend a **Mac with 64 GB of memory** or a Windows PC like [the one we tested](windows.md) (in Japanese): Windows 11, NVIDIA RTX A5000 with 24 GB of video memory, 47 GB of system memory. Allow 50 GB of free disk space on either computer.
 
 We haven't tested the minimum memory configurations. The Windows installer checks whether your PC meets the requirements. The [Windows guide](windows.md) (in Japanese) lists what we've tested.
 
@@ -58,7 +58,7 @@ Windows may show a warning because the installer lacks a paid code-signing certi
 
 <details><summary>Install with Claude Code or Codex on Mac or Windows</summary>
 
-Give Claude Code or Codex the URL of this page and ask it to install HereScribe. The instructions are in [AGENTS.md](../AGENTS.md).
+Give Claude Code or Codex the URL of this page and ask it to install HereScribe. The agent follows [these instructions](../AGENTS.md) (in Japanese).
 
 </details>
 
@@ -142,7 +142,7 @@ Some of these apps offer cloud AI as an option. Check their settings before usin
 | Guide | What it covers |
 |---|---|
 | [Technical details](technology.en.md) | Processing steps, how the models work together, speaker identification and architecture |
-| [User guide](guide.en.md) | How to import recordings, edit transcripts, change settings and troubleshoot problems |
+| [User guide](guide.en.md) | Importing recordings, editing transcripts, automation and backups. In Japanese: [troubleshooting](guide.md#うまくいかないとき) |
 | [Windows setup](windows.md) (Japanese) | Hardware requirements, installation and what we've tested |
 | [AI models](models.en.md) | Which models are installed, how much space they need and how to switch |
 | [Accuracy and speed](accuracy.md) (Japanese) | Test recordings, hardware and how to interpret the error rates |

@@ -30,9 +30,9 @@ HereScribe uses [Ollama](https://ollama.com/), an app that runs AI models on you
 | Windows | 8 GB of video memory | `gemma4:e4b` | 7 GB |
 
 - **On a Mac**, check the computer's memory. HereScribe hasn't been tested on Macs with 32 GB or less.
-- **On Windows**, check the dedicated memory on your graphics card (GPU). We recommend 24 GB. The test PC ran Windows 11 with an NVIDIA RTX A5000 (24 GB) and 47 GB of system memory. The figures for 12 GB and 8 GB are estimates. See the [Windows requirements](windows.md) (in Japanese).
+- **On Windows**, check the dedicated memory on your graphics card (GPU). We recommend 24 GB. The test PC ran Windows 11 with an NVIDIA RTX A5000 (24 GB) and 47 GB of system memory. The figures for 12 GB and 8 GB are estimates. See the [Windows requirements](windows.md#必要なもの) (in Japanese).
 - **Size** covers only the model that corrects transcripts and writes documents. The speech recognition models need additional disk space.
-- Smaller models can leave more mistakes in the transcript. See [error rates and processing times by model](accuracy.md) (in Japanese).
+- Smaller models can leave more mistakes in the transcript. See [small and large models compared](accuracy.md#メモリの少ない-mac-向けの-ai) and [other models](accuracy.md#まとめる-ai-の比較) (in Japanese).
 
 ## Change the default model
 

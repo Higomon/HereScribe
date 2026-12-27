@@ -42,7 +42,9 @@
 
 </details>
 
-Everything you need is installed for you. The download is 10 to 30 GB, so it can take from a few minutes to a few hours. If something goes wrong, see the [full steps](docs/details.en.md#install-herescribe).
+Everything you need is installed for you. The download is 10 to 30 GB, so it can take from a few minutes to a few hours.
+
+If something goes wrong: [Mac](docs/guide.md#うまくいかないとき) · [Windows](docs/windows.md#導入) (both in Japanese). [Other ways to install](docs/details.en.md#install-herescribe)
 
 ## How it works
 
@@ -58,7 +60,7 @@ The recording goes to your computer, not to a company's server. [Tailscale](http
 
 **Setup:** [Connect your phone to your computer](docs/phone.en.md)
 
-![A recording travels from a phone over an encrypted connection to a computer at home, then becomes a transcript and minutes](docs/images/en-flow-phone.png)
+![A recording travels from a phone over an encrypted connection to a computer at home, where it is transcribed](docs/images/en-flow-phone.png)
 
 ## Why HereScribe
 
@@ -98,11 +100,11 @@ The recording goes to your computer, not to a company's server. [Tailscale](http
 
 - [More about HereScribe](docs/details.en.md) — How everything works, which computers can run it, and how long it takes
 - [Technical details](docs/technology.en.md) — The processing steps, how the models work together, and the architecture
-- [User guide](docs/guide.en.md) — Settings, troubleshooting and uninstalling
+- [User guide](docs/guide.en.md) — Transcription, automation and backups. Uninstalling, in Japanese: [Mac](docs/guide.md#アンインストール) · [Windows](docs/windows.md#使い方)
 - [AI models](docs/models.en.md) — The AI models and how to change them
 - [Accuracy and speed](docs/accuracy.md) (Japanese) — How we measured accuracy and speed, including real meetings
 - [Security and privacy](docs/SECURITY.md) (Japanese) — How your recordings are protected
 
 Want to dictate and see your words as you speak? We recommend [OpenWhispr](https://github.com/OpenWhispr/openwhispr).
 
-[Apache License 2.0](LICENSE) · [Third-party code and models](NOTICE)
+[Apache License 2.0](LICENSE) · [Third-party code and models (notes in Japanese)](NOTICE)

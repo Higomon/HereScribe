@@ -89,7 +89,7 @@ Error rates on 120 read sentences per language from the public FLEURS dataset, w
 | Whisper large-v3 alone | 5.1% | 5.9% |
 | Several models plus correction | **3.0%** | **4.3%** |
 
-See [accuracy](accuracy.md) (Japanese) for the conditions, confidence intervals and reference results from real meetings.
+In Japanese: [conditions and confidence intervals](accuracy.md#ほかのソフトとの比較) · [reference results from real meetings](accuracy.md#まとめる-ai-の比較)
 
 ## 4. Dictionary
 

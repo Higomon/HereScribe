@@ -42,7 +42,9 @@
 
 </details>
 
-必要なものはすべて自動で入る。10〜30GBを取り寄せるため、数分〜数時間かかる。うまくいかないときは [くわしい手順](docs/details.md#インストール) へ。
+必要なものはすべて自動で入る。10〜30GBを取り寄せるため、数分〜数時間かかる。
+
+うまくいかないとき：[Mac](docs/guide.md#うまくいかないとき) ・ [Windows](docs/windows.md#導入)　／　[ほかの入れ方](docs/details.md#インストール)
 
 ## 使い方
 
@@ -98,11 +100,11 @@
 
 - [HereScribeをもっと詳しく](docs/details.md) — 使い方の全体、必要なパソコン、処理時間の目安
 - [技術詳細](docs/technology.md) — 処理の流れ、AIの組み合わせ、ソフトの構成
-- [使い方と設定](docs/guide.md) — 設定、困ったとき、アンインストール
+- [使い方と設定](docs/guide.md) — [困ったとき](docs/guide.md#うまくいかないとき)、アンインストール（[Mac](docs/guide.md#アンインストール) ・ [Windows](docs/windows.md#使い方)）
 - [AIの種類と変更方法](docs/models.md) — 使っているAIと変え方
 - [精度の測り方](docs/accuracy.md) — 正確さと速さの測り方。実際の会議での結果
 - [安全の仕組み](docs/SECURITY.md) — 録音と文字の守り方
 
 話した言葉をその場で文字にしたいなら、[OpenWhispr](https://github.com/OpenWhispr/openwhispr) がおすすめ。
 
-[Apache License 2.0](LICENSE) ・ [使用したコードとモデル](NOTICE)
+[Apache License 2.0（英語）](LICENSE) ・ [使用したコードとモデル](NOTICE)

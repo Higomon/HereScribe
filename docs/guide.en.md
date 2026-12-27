@@ -60,7 +60,7 @@ Double-click 「HereScribe」 (HereScribe) on your desktop, and the app appears 
 
 **Start at login:** turn on **Start at login** under Settings → Startup (off by default). HereScribe starts in the background without opening its page. It starts after you log in, not when the computer is merely switched on. It never shows a window or a Dock icon. To open the page, use the 「HereScribe」 icon or Spotlight.
 
-If you close the browser page, open 「HereScribe」 again. Typing the URL directly does not work; [SECURITY.md](SECURITY.md) (in Japanese) explains why.
+If you close the browser page, open 「HereScribe」 again. Typing the URL directly does not work, because the app uses a new key each time it starts. See [how your data is protected](SECURITY.md#守っていること) (in Japanese).
 
 ### When several speakers are shown as one, or there are too many
 
@@ -105,7 +105,7 @@ We also compared other apps that run on a Mac, using the same read speech: 120 s
 | TranscriptionSuite 1.3.10 (Whisper large-v3) | 5.1% (4.0–6.2) | 5.9% (4.8–7.1) |
 | mojiroku (default) | 5.0% (4.0–6.1) | 5.8% (4.7–6.9) |
 
-In the first table, read speech is 200 sentences per language from the public FLEURS dataset, so anyone can repeat it. The meeting figures compare against a draft made by another AI and not fully checked by a person. **Expect far more errors in meetings than in read speech.** Other models, the method and the limits are in [docs/accuracy.md](accuracy.md) (in Japanese).
+In the first table, read speech is 200 sentences per language from the public FLEURS dataset, so anyone can repeat it. The meeting figures compare against a draft made by another AI and not fully checked by a person. **Expect far more errors in meetings than in read speech.** See the [comparison with other models](accuracy.md#まとめる-ai-の比較) and the [limits of these tests](accuracy.md#限界) (in Japanese).
 
 ## What to expect from real recordings
 
@@ -186,7 +186,7 @@ The MCP server has no tool that returns audio or text, but it cannot stop an age
 
 ## Settings, troubleshooting and development
 
-See the [Japanese guide](guide.md).
+In Japanese: [Settings and storage](guide.md#設定と保存先) · [Troubleshooting](guide.md#うまくいかないとき) · [Uninstalling](guide.md#アンインストール) · [Development and tests](guide.md#開発)
 
 ## Going back to an earlier version
 
