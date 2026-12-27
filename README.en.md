@@ -4,9 +4,15 @@
 
 [![Latest version](https://img.shields.io/github/v/release/Higomon/HereScribe?label=version&color=ffe45c&labelColor=1d1d1f)](https://github.com/Higomon/HereScribe/releases/latest)
 
-**From recording to transcript to meeting minutes, all on your own computer.**
+## Transcription for recordings you can’t share
 
-<img src="docs/images/en-local.png" width="828" alt="Cloud transcription sends your recording to a company's server. HereScribe runs the AI on your own computer, so the recording stays there">
+**Your audio, transcripts and minutes stay on your own computer.** Made for confidential work.
+
+<img src="docs/images/en-local.png" width="828" alt="Cloud transcription sends your recording to a company's server. With HereScribe, the recorder, the computer and the transcript all stay inside your home">
+
+- **No company gets your recordings.** The AI that transcribes and writes minutes runs on your computer.
+- **No account.** Your recordings and transcripts never reach the developer.
+- **Check it yourself.** All the code is public. See [how your data is protected](docs/SECURITY.md) (Japanese).
 
 ## Download
 
@@ -53,10 +59,6 @@ The recording goes to your computer, not to a company's server. It is encrypted 
 ![A voice recorder is plugged into a computer, the recording is transcribed automatically, and an email arrives when it is done](docs/images/en-flow-recorder.png)
 
 ## Why HereScribe
-
-<p>
-<img src="docs/images/en-feature-1.png" width="828" alt="Recordings stay on your computer. Every AI model runs locally, so it suits confidential work.">
-</p>
 
 <p>
 <img src="docs/images/en-feature-2.png" width="408" alt="Plug in or send. Connect a recorder or use your phone. Get an email when it is done."> &nbsp;

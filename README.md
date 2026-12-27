@@ -4,9 +4,15 @@
 
 [![公開中の版](https://img.shields.io/github/v/release/Higomon/HereScribe?label=version&color=ffe45c&labelColor=1d1d1f)](https://github.com/Higomon/HereScribe/releases/latest)
 
-**録音から文字起こし、議事録まで。すべて自分のパソコンの中だけで。**
+## 外に出せない録音のための、文字起こし
 
-<img src="docs/images/ja-local.png" width="828" alt="クラウド型の文字起こしは、録音が他社のサーバーへ出る。HereScribeは、AIが自分のパソコンの中で動き、録音は外に出ない">
+**録音も、文字も、議事録も、自分のパソコンの中だけ。** 守秘義務のある仕事に。
+
+<img src="docs/images/ja-local.png" width="828" alt="クラウド型の文字起こしは、録音が他社のサーバーへ飛んでいく。HereScribeは、レコーダーもパソコンも文字起こしも家の中で終わり、録音が外に出ない">
+
+- **他社に送らない** — 文字起こしも議事録も、自分のパソコンの中のAIが作成
+- **誰にも預けない** — 利用者登録なし。録音も文字も、開発者には届かない
+- **確かめられる** — プログラムはすべて公開。[録音と文字の守り方](docs/SECURITY.md)
 
 ## ダウンロード
 
@@ -53,10 +59,6 @@
 ![ボイスレコーダーをパソコンにつなぐと、自動で文字起こしされ、完了のメールが届く流れ](docs/images/ja-flow-recorder.png)
 
 ## 特徴
-
-<p>
-<img src="docs/images/ja-feature-1.png" width="828" alt="録音も文字も、外に出さない。AIはすべて自分のパソコンの中で動作。守秘義務のある仕事向け">
-</p>
 
 <p>
 <img src="docs/images/ja-feature-2.png" width="408" alt="つなぐだけ、送るだけ。レコーダーをつなぐか、スマホから送信。終わったらメールでお知らせ"> &nbsp;
