@@ -55,6 +55,21 @@ def rename(old, new):
             time.sleep(0.5)
 
 
+def retry(act, seconds=10):
+    """印の読み書き。ほかのソフトが開いている一瞬は断られる。だめでも、入れ替えや差し戻しは続ける。"""
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            act()
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            if time.monotonic() > until:
+                return False
+            time.sleep(0.2)
+
+
 class Moves:
     """したことを覚えておき、逆の順に戻す。"""
 
@@ -140,21 +155,24 @@ def main(plan):
             return False
 
     if not wait(lambda: not alive(plan["pid"]), RETRY):
+        # 前の版がまだ動いている。入れ替えず、印も残す。
         problem = "stop"
-    mark.unlink(missing_ok=True)
+        retry(lambda: (home / "update-failed").write_text(problem))
+    else:
+        retry(mark.unlink)
     moves = Moves()
     if not problem:
         time.sleep(plan["pause"])  # Mac のアイコンが、終わったことに気づくまで
         try:
             swap(plan, moves)
-            trial.write_text("")
+            retry(lambda: trial.write_text(""))
             begin(plan)
             wait(lambda: running().get("version") == plan["version"] or failed(), START)
             if running().get("version") != plan["version"]:
                 problem = "start"
         except OSError as exc:
             problem = type(exc).__name__
-        trial.unlink(missing_ok=True)
+        retry(trial.unlink)
         if problem:
             pid = running().get("pid")
             if pid and alive(pid):
@@ -162,7 +180,7 @@ def main(plan):
                 wait(lambda: not alive(pid), RETRY)
                 time.sleep(plan["pause"])
             moves.undo()
-            (home / "update-failed").write_text(problem)
+            retry(lambda: (home / "update-failed").write_text(problem))
             begin(plan)
     for folder in (home / "venv.old", home / "venv.new", stage):
         shutil.rmtree(folder, ignore_errors=True)

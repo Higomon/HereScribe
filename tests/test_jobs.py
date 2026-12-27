@@ -63,10 +63,16 @@ class Jobs(unittest.TestCase):
         job = dict(self.job, duration=7200, state="running", started=self.now)
         proc = Mock()
         proc.poll.return_value = None
+        clock = Mock(return_value=0)
+        support.start(self, s, began={})
+        support.start(self, s.system, uptime=clock)
         with patch.object(s, "terminate") as stop:
-            s.poll_job((job, proc), self.now + 7 * 3600)
+            s.poll_job((job, proc))
+            clock.return_value = 7 * 3600
+            s.poll_job((job, proc))
             stop.assert_not_called()
-            s.poll_job((job, proc), self.now + 8 * 3600 + 1)
+            clock.return_value = 8 * 3600 + 1
+            s.poll_job((job, proc))
             stop.assert_called_once_with(proc)
 
     def test_too_long_is_distinct_from_unreadable(self):

@@ -36,6 +36,11 @@ def sound(path, same=False):
         w.writeframes((b"\0\0" if same else path.name.encode().ljust(40)) * (32000 // (2 if same else 40)))
 
 
+def at(path):
+    """保存先に移して、中身を照合した音声の控え。"""
+    return dict(audioAt=str(path), audioSeen=auto.audio_place.seen(path.stat()))
+
+
 class Auto(unittest.TestCase):
     def setUp(self):
         self.root = support.isolate(self)
@@ -135,7 +140,7 @@ class Auto(unittest.TestCase):
                 j = next(j for j in jobs.store.items.values() if j["name"] == name)
                 (jobs.directory(j) / "result").write_text("本文")
                 shutil.copyfile(jobs.directory(j) / "source", kept / name)
-                jobs.update(j, **dict(dict(state="done", duration=1.0, audioAt=str(kept / name)), **changes))
+                jobs.update(j, **dict(dict(state="done", duration=1.0, **at(kept / name)), **changes))
                 return j
 
             finish("off.wav")
@@ -597,6 +602,10 @@ class Auto(unittest.TestCase):
             shutil.copyfile(work / "a.wav", kept / "日時_a.wav")
             (kept / "日時_b.mp3").write_bytes(b"x")
             jobs.update(jobs_by["b.wav"], state="done", audioAt=str(kept / "日時_b.mp3"))
+            auto.automation.airdrop.tidy()  # 保存先の中身を確かめる前も、消さない
+            self.assertEqual(names(work), ["a.wav", "b.wav", "c.wav"])
+            jobs.update(jobs_by["a.wav"], **at(kept / "日時_a.wav"))
+            jobs.update(jobs_by["b.wav"], **at(kept / "日時_b.mp3"))
             auto.automation.airdrop.tidy()
             self.assertEqual((names(work), names(kept)), (["c.wav"], ["b.wav", "日時_a.wav", "日時_b.mp3"]))
             jobs.update(jobs_by["c.wav"], state="deleting")
@@ -633,7 +642,7 @@ class Auto(unittest.TestCase):
         def back():
             path.write_bytes(original)
             shutil.copyfile(path, copy)
-            jobs.update(j, state="done", audioDeleted=False)
+            jobs.update(j, state="done", audioDeleted=False, **at(copy))
 
         with patch.dict(auto.audio_place.state, folder=str(kept)):
             for change in (other, copy.unlink, lambda: jobs.update(j, audioDeleted=True), lambda: jobs.update(j, state="deleting")):

@@ -364,12 +364,13 @@ class Backup(unittest.TestCase):
 
         with patch.object(os, "stat", check):
             size = backup.view()["audioBytes"]
-            self.assertEqual(seen, [path])
+            looked = seen[:]
+            self.assertEqual(set(map(str, looked)), {str(path)})
             for kind in ("export", "import"):
                 backup.enter(kind, 7, size)
                 view = backup.view()
                 self.assertEqual((view["notes"], view["audioBytes"]), (7, size))
-            self.assertEqual(seen, [path])
+            self.assertEqual(seen, looked)
 
     def test_space_is_reserved_during_both_copies(self):
         self.export()

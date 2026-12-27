@@ -15,6 +15,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audio_files
 import config
 import connect
 import jobs
@@ -26,6 +27,7 @@ VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 WAIT = 45  # 1 回の返事を待たせる上限。MCP の側の時間切れより短くする。
 UPLOAD_TIMEOUT = 3 * 3600
 ENDED = ("done", "failed", "stopped")
+sent = {}  # この入口から送った録音と、頼まれた条件。受け取り中は、一覧にまだ指紋がない
 KEY = dict(type="string", pattern="^[a-f0-9]{32}$", description="The id returned by transcribe.")
 SECONDS = dict(
     type="integer",
@@ -248,6 +250,20 @@ def send(cookie, key, path, size, result):
             pass
 
 
+def repeats(before, asked):
+    """用語は、頼み直しでは省かれることがある。"""
+    return not before or before[2][:3] == asked[:3] and asked[3] in ([], before[2][3])
+
+
+def same_request(j, path, asked):
+    """いま処理している録音を、同じ条件で頼み直したものか。名前と大きさが同じだけの、別の録音を取り違えない。"""
+    if j["kind"] != "speech" or j.get("language", "ja") != asked[0] or j.get("asked") != list(asked[1:3]) or not repeats(sent.get(j["id"]), asked):
+        return False
+    if j.get("audioFingerprint"):
+        return audio_files.fingerprint(path) == j["audioFingerprint"]
+    return j["id"] in sent and sent[j["id"]][:2] == (str(path), audio_files.identity(path))
+
+
 def transcribe(cookie, path, language="ja", max_speakers=8, correct=True, terms=()):
     path = absolute(path)
     if path.suffix.lower().lstrip(".") not in {f.lstrip(".") for f in jobs.FORMATS}:
@@ -255,10 +271,11 @@ def transcribe(cookie, path, language="ja", max_speakers=8, correct=True, terms=
     if not path.is_file():
         raise Failed("The file was not found.")
     size, now = path.stat().st_size, listing(cookie)
-    for j in now["items"]:  # 時間切れのあとの頼み直しで、同じ録音を二重に処理しない。
-        if (j["name"], j["size"]) == (path.name, size) and j["state"] not in ENDED:
-            return dict(view(j), note="This recording is already being processed.")
     model = now["settings"]["defaultModel"] if correct else None
+    asked = (language, max_speakers, bool(model), list(terms))
+    for j in now["items"]:  # 時間切れのあとの頼み直しで、同じ録音を二重に処理しない。
+        if (j["name"], j["size"]) == (path.name, size) and j["state"] not in ENDED and same_request(j, path, asked):
+            return dict(view(j), note="This recording is already being processed.")
     data = dict(
         name=path.name,
         size=size,
@@ -268,7 +285,9 @@ def transcribe(cookie, path, language="ja", max_speakers=8, correct=True, terms=
         terms=[[t.get("wrong", ""), t["correct"]] for t in terms],
         dictionary=True,
     )
+    mark = audio_files.identity(path)
     key = json.loads(ask(cookie, "POST", "/jobs", data))["id"]
+    sent[key] = (str(path), mark, asked)
     result = dict(status=0)
     thread = threading.Thread(target=send, args=(cookie, key, path, size, result))
     thread.start()

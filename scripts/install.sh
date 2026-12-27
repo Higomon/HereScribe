@@ -57,7 +57,8 @@ if [ "$("$UV" --version 2>/dev/null | cut -d' ' -f2)" != "$UV_VERSION" ]; then
 fi
 # Python も環境もこのフォルダの中に作り、Mac に元からあるものには触れない。
 UV_PYTHON_INSTALL_DIR="$HOME_DIR/python" UV_PROJECT_ENVIRONMENT="$HOME_DIR/venv" \
-  "$UV" sync --quiet --frozen --no-dev --managed-python
+  "$UV" sync --quiet --frozen --no-dev --managed-python --compile-bytecode
+touch "$HOME_DIR/venv/compiled"
 PYTHON="$HOME_DIR/venv/bin/python"
 
 echo "[2/4] 認識用のモデル（約 10 GB。回線によっては時間がかかります）"

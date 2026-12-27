@@ -3,6 +3,7 @@
 すでに動いている Ollama があれば、それを使い、入れない。
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -31,8 +32,14 @@ def installed():
     return PROGRAM.is_file()
 
 
+def version():
+    with contextlib.suppress(OSError, ValueError):
+        return (PLACE / "version").read_text().strip()
+    return ""
+
+
 def install():
-    if not installed() or (PLACE / "version").read_text().strip() != VERSION:
+    if not installed() or version() != VERSION:
         print("Ollama を取り寄せます（約 1.8 GB）。", flush=True)
         archive, fresh = config.HOME / "ollama.zip", config.HOME / "ollama.new"
         download.fetch(URL, archive, SHA)
@@ -40,8 +47,17 @@ def install():
         with zipfile.ZipFile(archive) as z:
             z.extractall(fresh)
         (fresh / "version").write_text(VERSION)
-        shutil.rmtree(PLACE, ignore_errors=True)
-        system.swap(fresh, PLACE)
+        old = config.HOME / "ollama.old"
+        shutil.rmtree(old, ignore_errors=True)
+        if PLACE.exists():
+            PLACE.rename(old)
+        try:
+            system.swap(fresh, PLACE)
+        except OSError:
+            if old.exists():
+                old.rename(PLACE)
+            raise
+        shutil.rmtree(old, ignore_errors=True)
         archive.unlink()
     return PROGRAM
 

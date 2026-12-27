@@ -23,18 +23,25 @@ def read_wav(path):
         return np.frombuffer(f.readframes(f.getnframes()), dtype="<i2").astype(np.float32) / 32768
 
 
+def card():
+    """いちばんメモリの大きい GPU の番号。導入のときに確かめたもの。"""
+    import torch
+
+    return max(range(torch.cuda.device_count()), key=lambda i: torch.cuda.get_device_properties(i).total_memory)
+
+
 def room(large, small, need):
     """GPU の空きが need GB 以上なら、一度に渡す数を多くする。"""
     import torch
 
-    return large if torch.cuda.mem_get_info()[0] >= need * 10**9 else small
+    return large if torch.cuda.mem_get_info(card())[0] >= need * 10**9 else small
 
 
 def whisper(model):
     import torch  # noqa: F401  CUDA の部品を、faster-whisper より先に読み込ませる
     from faster_whisper import WhisperModel
 
-    return WhisperModel(str(model), device="cuda", compute_type="float16", local_files_only=True)
+    return WhisperModel(str(model), device="cuda", device_index=card(), compute_type="float16", local_files_only=True)
 
 
 def load(name, model, language):
@@ -94,12 +101,18 @@ def keep_windows(layer, args, kwargs):
 
 
 def load_qwen(model, language):
+    import sys
+    import types
+
     import torch
+
+    # 使わない時刻合わせのために、読み込みに 3 秒かかる部品まで読まれる。
+    sys.modules.setdefault("nagisa", types.ModuleType("nagisa"))
     from qwen_asr import Qwen3ASRModel
 
     count = room(24, 8, 10)
     engine = Qwen3ASRModel.from_pretrained(
-        str(model), dtype=torch.bfloat16, device_map="cuda:0", max_inference_batch_size=count, max_new_tokens=1024
+        str(model), dtype=torch.bfloat16, device_map=f"cuda:{card()}", max_inference_batch_size=count, max_new_tokens=1024
     )
     for layer in engine.model.thinker.audio_tower.layers:
         layer.register_forward_pre_hook(keep_windows, with_kwargs=True)

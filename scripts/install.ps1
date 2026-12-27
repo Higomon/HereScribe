@@ -61,10 +61,21 @@ if ($Check) { 'この PC で使えます。'; exit 0 }
 # 本人だけが読めるようにする。AppData も、ほかのソフトが作ったアカウントに開いていることがある。
 # 本人の名前で許すので、管理者として入れても、ふだんの権限で開ける。前に入れたものも、同じ権限にそろえる。
 $Me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-Invoke-Step "$HomeDir を、本人だけが読める設定にできません。" {
-    & icacls.exe $HomeDir /inheritance:r /grant:r "*${Me}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
-}
+# 許す相手だけの一覧を作って、丸ごと置き換える。前に付いた、ほかの人への許可は残らない。
+$Private = "$HomeDir を、本人だけが読める設定にできません。"
+try {
+    $Acl = New-Object Security.AccessControl.DirectorySecurity
+    $Acl.SetAccessRuleProtection($true, $false)
+    foreach ($Id in $Me, 'S-1-5-18', 'S-1-5-32-544') {
+        $Who = New-Object Security.Principal.SecurityIdentifier $Id
+        $Acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule $Who, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+    }
+    [IO.Directory]::SetAccessControl($HomeDir, $Acl)
+} catch { Stop-Here "$Private`n$_" }
+$Jobs = Join-Path $HomeDir 'jobs'
+if (Test-Path $Jobs) { Invoke-Step $Private { & icacls.exe $Jobs /reset /T /C /Q | Out-Null } }  # 録音と文字起こし。そろわなければ進まない
 & icacls.exe (Join-Path $HomeDir '*') /reset /T /C /Q | Out-Null
+if ($LASTEXITCODE) { "注意：$HomeDir の一部の部品を、本人だけが読める設定にできませんでした。" }
 $Config = Join-Path $HomeDir 'config.toml'
 if (-not (Test-Path $Config)) { Copy-Item app\config.example.toml $Config }
 
@@ -87,8 +98,9 @@ $env:UV_PYTHON_INSTALL_REGISTRY = '0'
 $env:UV_PYTHON_INSTALL_BIN = '0'
 $env:UV_HTTP_TIMEOUT = '120'
 Invoke-Step "プログラムの部品を取り寄せられません。通信と空き容量を確かめて、もう一度実行してください。$Security" {
-    & $Uv sync --quiet --frozen --no-dev --managed-python
+    & $Uv sync --quiet --frozen --no-dev --managed-python --compile-bytecode
 }
+New-Item -ItemType File -Force (Join-Path $env:UV_PROJECT_ENVIRONMENT 'compiled') | Out-Null
 Remove-Item -Recurse -Force $env:UV_CACHE_DIR -ErrorAction SilentlyContinue
 $Python = Join-Path $HomeDir 'venv\Scripts\python.exe'
 function Invoke-App([string]$Name) {

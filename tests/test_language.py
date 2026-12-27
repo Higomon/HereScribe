@@ -73,7 +73,7 @@ class Translations(unittest.TestCase):
         used = {llm.TOO_BIG, llm.NO_ROOM, system.LOST, llm.UNKNOWN, system.NO_OLLAMA, *dict(llm.STANDARD).values()}
         used |= set(reports.NAMES.values()) | set(reports.PARTS.values()) | set(remote.WAITING.values()) | set(remote.FAILED.values())
         used |= {mail.REFUSED, mail.UNSENT, mail.NO_SECRET, audio_place.NO_FOLDER, audio_place.NO_WRITE, audio_place.CLOUD, audio_place.CHANGED, backup.config.PROGRAM}
-        used |= {audio_files.TOO_LONG, update.UNREACHED, update.UNTRUSTED, update.BROKEN, update.RETURNED}
+        used |= {audio_files.TOO_LONG, update.UNREACHED, update.UNTRUSTED, update.BROKEN, update.RETURNED, update.NOT_STOPPED, jobs.NO_SOUND}
         for path in APP.glob("*.py"):
             for node in ast.walk(ast.parse(path.read_text())):
                 if not isinstance(node, ast.Call):

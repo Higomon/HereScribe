@@ -10,6 +10,7 @@ import shutil
 
 import audio_files
 import audio_place
+import config
 import jobs
 import taking
 
@@ -33,6 +34,8 @@ class AirDropOriginals:
         """取り込んだ AirDrop の音声を「文字起こし中」に移す。移せなければ、届いた場所のまま続ける。"""
         row, folder = dict(job=job, path=str(path), home=str(path), mark=mark), path.parent / audio_place.WORKING
         with contextlib.suppress(OSError):
+            if config.in_cloud(folder):
+                raise OSError("同期するフォルダには移さない")
             audio_place.prepare(folder)
             new = free_name(folder, path.name)
             path.rename(new)
@@ -64,7 +67,7 @@ class AirDropOriginals:
                 not jobs.store.holds(j)
                 or j.get("audioDeleted")
                 or audio_place.find(j, jobs.directory(j)) != kept
-                or not (path.is_file() and kept.is_file())
+                or not (path.is_file() and kept.is_file() and audio_place.sure(j))
                 or path.is_symlink()
                 or kept.is_symlink()
                 or path.samefile(kept)
@@ -93,7 +96,7 @@ class AirDropOriginals:
             if not alive:
                 self.bring_back(row)
             elif path.is_file() and not path.is_symlink():
-                if not kept.is_file():  # ディスクが外れている
+                if not kept.is_file() or not audio_place.sure(j):  # ディスクが外れているか、まだ照合していない
                     continue
                 if not path.samefile(kept):
                     seen = audio_files.identity(path), audio_files.identity(kept)
@@ -101,6 +104,8 @@ class AirDropOriginals:
                         if not self.erase_original(path, kept, j, seen):
                             continue  # 比べている間に変わった。次の見回りで比べ直す
                     elif j.get("audioAt"):
+                        if not audio_place.writable(audio_place.state["folder"]) or not audio_place.inside(kept):
+                            continue
                         shutil.move(path, free_name(kept.parent, path.name))
             with self.settings.lock:
                 self.settings["came"].remove(row)

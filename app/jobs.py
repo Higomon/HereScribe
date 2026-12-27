@@ -43,7 +43,9 @@ receiving = Receiving(lock)
 gate = Gate(lock)
 keeper = retention.Keeper(config.HOME / "keep.json", retention.Policy(config.values["audio_days"], config.values["result_days"]))
 cleanup = set()
+NO_SOUND = "録音が見つかりません。保存先をつないで、もう一度お試しください。"
 active = None
+began = {}  # 処理を始めたときの system.uptime()。眠っていた時間を、処理時間に数えない
 shutdown = threading.Event()
 
 
@@ -261,11 +263,11 @@ def time_budget(j):
     return max(6 * 3600, 4 * (j.get("duration") or 0))
 
 
-def poll_job(slot, now):
+def poll_job(slot):
     if not slot:
         return None
     j, proc = slot
-    over = j["state"] == "running" and now - j["started"] > time_budget(j)
+    over = j["state"] == "running" and system.uptime() - began.setdefault(j["id"], system.uptime()) > time_budget(j)
     if j["state"] != "running" or over:
         terminate(proc)
     code = proc.poll()
@@ -281,6 +283,7 @@ def poll_job(slot, now):
             update(j, state="failed", error=failure(j, code))
     elif state != "deleting":
         update(j, state="queued" if state == "restarting" else "stopped")
+    began.pop(j["id"], None)
     tidy(j)
     return None
 
@@ -293,7 +296,7 @@ def audio_sizes(notes=None):
     """文字起こしが済んだノートの音声と、その大きさ。古い順。外れたディスクの分は数えない。"""
     rows = []
     for j in sorted(store.all() if notes is None else notes, key=lambda j: j["created"]):
-        if j.get("audioDeleted"):
+        if j.get("audioDeleted") or audio_place.lost(j):
             continue
         with contextlib.suppress(OSError):
             rows.append((j, os.stat(audio_place.find(j, directory(j))).st_size))
@@ -336,7 +339,7 @@ def delete_sounds(ids):
 
 def trim(now):
     if keeper.time_to_trim(now):
-        for j in keeper.policy.excess(audio_sizes(), busy):
+        for j in keeper.policy.excess([r for r in audio_sizes() if audio_place.sure(r[0])], busy):
             drop_audio(j)
 
 
@@ -398,10 +401,11 @@ def tick():
             if j["state"] == "deleting":
                 remove(j)
         trim(now)
-        active = poll_job(active, now)
+        active = poll_job(active)
         if active or shutdown.is_set() or not store.root.is_dir():
             return
-        queue = [j for j in store.all() if j["state"] == "queued"]
+        # 旧版で移した音声は、中身を確かめてから始める。その間は、次の録音を先に進める。
+        queue = [j for j in store.all() if j["state"] == "queued" and (j["kind"] == "minutes" or audio_place.lost(j) or audio_place.sure(j))]
         if queue:
             active = start_job(min(queue, key=lambda j: j["order"]), now)
 
@@ -410,11 +414,17 @@ def start_job(j, now):
     folder = directory(j)
     if not folder.is_dir():
         return None
+    if j["kind"] != "minutes" and audio_place.lost(j):  # 待っている間に外されたか、置き換わった
+        update(j, state="failed", error=NO_SOUND)
+        return None
+    if j["kind"] != "minutes" and not audio_place.sure(j):  # 選んだあとに読めなくなった。次の回に見直す
+        return None
     clean_work(j)
     cleanup.discard(j["id"])
     if j["kind"] == "minutes":
         update(j, minutesVersion=j.get("version", "0"))
     update(j, state="running", started=now, error=None)
+    began[j["id"]] = system.uptime()
     env = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
     env.update(
         HF_HUB_OFFLINE="1",
@@ -501,6 +511,8 @@ def info(j):
     if view["hasAudio"] and keeper.policy.audio:
         view["audioExpires"] = keeper.policy.audio_end(j)
     view["language"] = language(j)
+    if busy(j) and j["kind"] == "speech":
+        view["asked"] = [j.get("maxSpeakers"), bool(j.get("corrector"))]  # 同じ頼み直しかを見分ける（mcp.py）
     view["hasText"] = has_text(j)
     if j["state"] == "done" and (folder / "redo").is_file():
         view["redo"] = True  # まだ選んでいない、やり直しの案がある

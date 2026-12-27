@@ -27,7 +27,7 @@ import signature
 import switch
 import system
 
-VERSION = "0.1.9"
+VERSION = "0.1.10"
 REPO = "Higomon/HereScribe"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 FEED = os.environ.get("HERESCRIBE_FEED") or (f"{PAGE}/download/" if REPO else "")  # 環境変数は試験用。署名は同じように確かめる
@@ -41,6 +41,7 @@ LARGEST = 300 * 10**6  # 本体の大きさの上限。モデルは含まない
 UNREACHED = "配布元を確認できません。通信を確かめてください。"
 UNTRUSTED = "配布元のものと確かめられないため、使いませんでした。"
 BROKEN = "更新の用意ができませんでした。通信と空き容量を確かめてください。"
+NOT_STOPPED = "HereScribeを終了できず、更新を中止しました。もう一度お試しください。"
 RETURNED = "新しい版を開けなかったため、前の版に戻しました。"
 lock = threading.RLock()
 state = dict(auto=True, looked=0.0, new=None, skip="")
@@ -51,6 +52,13 @@ target = None  # 取り寄せている途中のファイル
 
 class Untrusted(Exception):
     pass
+
+
+def trying():
+    """入れ替えた新しい版を試している間か。消せずに残った古い印は除く。"""
+    with contextlib.suppress(OSError):
+        return time.time() - TRIAL.stat().st_mtime <= switch.START + switch.RETRY
+    return False
 
 
 def clean_stages():
@@ -69,10 +77,8 @@ def clean_stages():
                 pid = int(mark.read_text())
                 if pid > 0 and switch.alive(pid):
                     continue
-            elif TRIAL.exists() and (stage / "plan.json").exists():
-                # 前の版には pid の印がない。試す時間を過ぎた古い印は除く。
-                if time.time() - TRIAL.stat().st_mtime <= switch.START + switch.RETRY:
-                    continue
+            elif trying() and (stage / "plan.json").exists():
+                continue  # 前の版には pid の印がない
             shutil.rmtree(stage)
 
 
@@ -81,7 +87,8 @@ def load():
     with contextlib.suppress(OSError, ValueError):
         state.update(json.loads(STORE.read_text(encoding="utf-8")))
     if FAILED.exists():
-        problem = RETURNED
+        with contextlib.suppress(OSError):
+            problem = NOT_STOPPED if FAILED.read_text() == "stop" else RETURNED
         FAILED.unlink(missing_ok=True)
 
 
@@ -152,9 +159,12 @@ def check(asked=False):
     except Untrusted:
         trouble = UNTRUSTED
     with lock:
-        state["looked"] = time.time()
-        save()
         problem, phase = trouble or ("" if asked else problem), ""
+        state["looked"] = time.time()
+        try:
+            save()
+        except OSError as exc:  # 控えられなくても、また確かめられるようにする
+            print("更新の控え:", type(exc).__name__, file=sys.stderr, flush=True)
 
 
 def replaceable():
@@ -194,6 +204,8 @@ def prepare(new, version):
     """新しい版の部品をそろえ、動くかを確かめる。いま動いている版の部品には触れない。"""
     home, python = config.HOME, sys.executable
     shutil.rmtree(home / "venv.new", ignore_errors=True)
+    if (home / "venv.new").exists():
+        raise OSError("前の作りかけを消せません")  # 残っていると、確かめていない部品に切り替わる
     if differs(new, "uv.lock"):
         env = dict(
             os.environ,
@@ -204,7 +216,8 @@ def prepare(new, version):
             UV_HTTP_TIMEOUT="120",
         )
         uv = home / "bin" / ("uv.exe" if system.WINDOWS else "uv")
-        run([str(uv), "sync", "--quiet", "--frozen", "--no-dev", "--managed-python"], cwd=new, env=env)
+        run([str(uv), "sync", "--quiet", "--frozen", "--no-dev", "--managed-python", "--compile-bytecode"], cwd=new, env=env)
+        (home / "venv.new" / "compiled").touch()
         python = str(home / "venv.new" / Path(sys.executable).relative_to(home / "venv"))
     program = [system.console(python), "-X", "utf8", "-IB"]
     if differs(new, "app/fetch_models.py"):
@@ -305,7 +318,7 @@ def install(stop):
 
 def started():
     """動き出したことを、switch.py に知らせる。"""
-    RUNNING.write_text(json.dumps(dict(version=VERSION, pid=os.getpid())))
+    switch.retry(lambda: RUNNING.write_text(json.dumps(dict(version=VERSION, pid=os.getpid()))))
 
 
 def set_auto(value):

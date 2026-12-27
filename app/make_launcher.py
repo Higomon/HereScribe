@@ -149,7 +149,9 @@ def take_away():
 def opening(command):
     """アイコンを押したのと同じように始めるコマンド。更新の入れ替えのあとに使う。"""
     if system.WINDOWS:
-        return [os.environ["COMSPEC"], "/c", str(command)]
+        # cmd を通すと、場所の名前にある % や & が読み替えられる。
+        program = config.HOME / "venv/Scripts/pythonw.exe"
+        return [str(program), "-X", "utf8", "-IB", str(command.parent.parent / "app/server.py"), "--background"]
     return ["/usr/bin/open", str(on_mac(command))]
 
 

@@ -287,6 +287,7 @@ const EN={
 };
 // Mac の側（Python）から届く文。
 const SERVER={
+  '録音が見つかりません。保存先をつないで、もう一度お試しください。':'The recording was not found. Connect its location and try again.','HereScribeを終了できず、更新を中止しました。もう一度お試しください。':'HereScribe could not be closed, so the update was cancelled. Please try again.',
   '配布元を確認できません。通信を確かめてください。':'Cannot check for updates. Check your internet connection.','配布元のものと確かめられないため、使いませんでした。':'The update could not be verified, so it was not used.',
   '更新の用意ができませんでした。通信と空き容量を確かめてください。':'The update could not be prepared. Check your connection and free space.','新しい版を開けなかったため、前の版に戻しました。':'The new version did not open, so the previous one was restored.',
   '話者を分け直せませんでした。ノートは元のままです。':'Could not separate the speakers again. The note is unchanged.',

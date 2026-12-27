@@ -9,8 +9,8 @@
 ## ダウンロード
 
 <p>
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.9/HereScribe-Mac-0.1.9.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
-<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.9/HereScribe-Windows-0.1.9.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
+<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.10/HereScribe-Mac-0.1.10.dmg"><img src="docs/images/ja-get-mac.png" width="408" alt="Mac版をダウンロード。Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）"></a> &nbsp;
+<a href="https://github.com/Higomon/HereScribe/releases/download/v0.1.10/HereScribe-Windows-0.1.10.exe"><img src="docs/images/ja-get-windows.png" width="408" alt="Windows版（試験版）をダウンロード。NVIDIA製のグラフィックボード（専用メモリ8GB以上）"></a>
 </p>
 
 自分のパソコンに合うほうの「ダウンロード」を押す。保存されたファイルの開き方は [入れ方](#入れ方) へ。

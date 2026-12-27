@@ -64,6 +64,10 @@ class Agent(unittest.TestCase):
         key = made["id"]
         # 頼み直しても増えない。
         self.assertEqual(self.use("transcribe", path=str(self.audio))[1]["id"], key)
+        for other in (dict(language="en"), dict(max_speakers=2), dict(terms=[dict(correct="別")])):  # 条件が違えば、別の依頼
+            made = self.use("transcribe", path=str(self.audio), **other)[1]
+            self.assertNotEqual(made["id"], key)
+            jobs.operate(jobs.store.items[made["id"]], "delete")
         self.assertTrue(self.use("save", id=key, folder=str(self.out))[0])
         self.finish(key)
         self.assertEqual(self.use("status", id=key, wait_seconds=5)[1]["saved_kinds"], ["transcript"])

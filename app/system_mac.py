@@ -2,6 +2,7 @@
 
 import contextlib
 import ctypes
+import errno
 import fcntl
 import functools
 import os
@@ -12,6 +13,8 @@ import re
 import signal
 import socket
 import subprocess
+import threading
+import time
 
 HOME = Path.home() / "Library/Application Support/HereScribe"
 CURL = "/usr/bin/curl"
@@ -69,7 +72,9 @@ def publish(part, path):
         return os.link(part, path)
     if lib.renamex_np(os.fsencode(part), os.fsencode(path), 4):  # RENAME_EXCL
         error = ctypes.get_errno()
-        raise OSError(error, os.strerror(error))
+        if error not in (errno.ENOTSUP, errno.EINVAL) or os.path.lexists(path):
+            raise OSError(error, os.strerror(error))
+        os.rename(part, path)  # exFAT などは、上書きしない改名を持たない
 
 
 def swap(new, old):
@@ -275,16 +280,90 @@ def volumes():
     return {p for p in VOLUMES.iterdir() if not p.is_symlink() and os.path.ismount(p)}
 
 
+def volume(mount):
+    """diskutil の答え。ネットワークの場所などは空。答えがないときは OSError。"""
+    try:
+        done = subprocess.run(["/usr/sbin/diskutil", "info", "-plist", str(mount)], capture_output=True, timeout=5)
+    except subprocess.SubprocessError as exc:
+        raise OSError("diskutil") from exc
+    try:
+        info = plistlib.loads(done.stdout)
+    except (plistlib.InvalidFileException, ValueError):
+        return {}
+    return {} if info.get("Error") else info
+
+
 def volume_id(mount):
     """外付けのボリュームの識別子。内蔵のディスクやネットワークの場所は空。"""
     try:
-        done = subprocess.run(
-            ["/usr/sbin/diskutil", "info", "-plist", str(mount)], capture_output=True, timeout=20
-        )
-        info = plistlib.loads(done.stdout)
-    except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException, ValueError):
+        info = volume(mount)
+    except OSError:
         return ""
     return "" if info.get("Internal", True) else str(info.get("VolumeUUID") or "")
+
+
+def volume_stamp(mount):
+    """差し替えに気づくための、すぐ読める印。変わったら volume_id で調べ直す。"""
+    info, size = os.stat(mount), os.statvfs(mount)
+    return info.st_dev, info.st_ino, info.st_birthtime, size.f_blocks
+
+
+def share(mount):
+    """ネットワークの場所の、つなぎ先。ディスクなのに識別子がなければ空。"""
+    try:
+        listing = subprocess.run(["/sbin/mount"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    for line in listing.splitlines():
+        source, _, rest = line.partition(" on ")
+        if rest.rpartition(" (")[0] == str(mount) and not source.startswith("/dev/"):
+            return f"share:{source}"
+    return ""
+
+
+asking = threading.Lock()
+disks = {}  # 場所 → (印, 調べた時刻, 識別子)。diskutil は遅いので、少しの間は前の答えを使う
+
+
+def disk_id(path):
+    """このフォルダがあるディスクの識別子。起動ディスクは空。調べられなければ OSError。"""
+    mount = Path(path).resolve()
+    while not os.path.ismount(mount):
+        mount = mount.parent
+    if VOLUMES not in mount.parents:
+        return ""
+    stamp, now = volume_stamp(mount), time.monotonic()
+    known = disks.get(mount)
+    if not known or known[0] != stamp or now - known[1] > 5:
+        with asking:
+            known = disks.get(mount)
+            if not known or known[0] != stamp or known[1] < now - 5:
+                name = ""  # 答えがないときも、少しの間は聞き直さない
+                with contextlib.suppress(OSError):
+                    name = str(volume(mount).get("VolumeUUID") or share(mount))
+                known = disks[mount] = (stamp, time.monotonic(), name)
+    if not known[2]:
+        raise OSError("ディスクを見分けられません")
+    return known[2]
+
+
+def look_again():
+    """次の disk_id は、必ず調べ直す。同じ大きさの媒体に差し替わると、印だけでは分からない。"""
+    disks.clear()
+
+
+def on_network(path):
+    return False
+
+
+def uptime():
+    """眠っていた時間を含まない経過秒数。"""
+    return time.monotonic()
+
+
+def fit(stem, folder):
+    """このフォルダに置けるように、ファイルの名前（拡張子を除く）を切る。"""
+    return stem[:200]
 
 
 def volume_name(mount):

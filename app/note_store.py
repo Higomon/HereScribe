@@ -275,6 +275,7 @@ def write_new(folder, stem, text):
     stem = re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", stem)
     while len(stem.encode()) > 230:  # ファイル名の長さの上限に収める
         stem = stem[:-1]
+    stem = system.fit(stem, folder)
     for n in range(1, 1000):
         path = folder / (stem + (f" ({n})" if n > 1 else "") + ".txt")
         try:

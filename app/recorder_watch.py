@@ -20,6 +20,7 @@ import titles
 RETRY = 60  # 空き不足などのときに、もう一度試すまでの秒数
 TWINS = "同じ番号の機器が2台あり、見分けられません。1台だけを接続してください。"
 WAITING = "空き容量が足りません。空きしだい、続きを取り込みます。"
+CONFIRM = 30  # 識別子を調べ直す間隔（秒）
 GLANCE = 5  # 画面に出す一覧を、読み直さずに使う秒数
 SHORT = 3  # 録音がこの秒数より短ければ、電源の入れ切りなどとみなして取り込まない
 ADJUST = 600  # つないでいる間、時刻を書き直す間隔。抜いたときのずれは、これより小さい
@@ -54,6 +55,8 @@ class RecorderMonitor(taking.Collector):
         self.eraser = eraser
         self.problem = ""
         self.mounted = {}  # 場所 → 識別子（調べられないものは空）
+        self.stamps = {}  # 場所 → 差し替えに気づくための印
+        self.asked = {}  # 場所 → 識別子を最後に調べた時刻
         self.adjusted = {}  # 場所 → 次に時刻を合わせる時刻
         self.retry = {}  # 識別子 → 次に調べる時刻
         self.glances = {}  # 場所 → (見た時刻, 中の録音)。画面に出すときだけ使う
@@ -65,12 +68,29 @@ class RecorderMonitor(taking.Collector):
         except OSError:
             now = set()
         for gone in set(self.mounted) - now:
-            del self.mounted[gone]
+            self.forget(gone)
         fresh = []
-        for path in now - set(self.mounted):
-            self.mounted[path] = system.volume_id(path)
-            fresh.append(self.mounted[path])
+        for path in now:
+            try:
+                stamp = system.volume_stamp(path)
+            except OSError:
+                self.forget(path)
+                continue
+            # 同じ場所のまま、別の機器に差し替えられることがある（眠っている間など）。
+            if path in self.mounted and self.stamps.get(path) != stamp:
+                self.forget(path)
+            elif path in self.mounted and time.monotonic() - self.asked.get(path, 0) > CONFIRM:
+                self.asked[path] = time.monotonic()  # 番号を取れなかったものと、印だけでは分からない差し替え
+                if system.volume_id(path) != self.mounted[path]:
+                    self.forget(path)
+            if path not in self.mounted:
+                self.mounted[path], self.stamps[path], self.asked[path] = system.volume_id(path), stamp, time.monotonic()
+                fresh.append(self.mounted[path])
         return fresh
+
+    def forget(self, path):
+        for kept in (self.mounted, self.stamps, self.asked, self.adjusted, self.glances):
+            kept.pop(path, None)
 
     def places(self):
         """識別子 → 場所。同じ識別子が 2 台つながっていれば、どちらか分からないので、どちらも使わない。"""
@@ -82,7 +102,7 @@ class RecorderMonitor(taking.Collector):
         if system.volume_id(folder) == source["id"]:
             return True
         with self.settings.lock:
-            self.mounted.pop(folder, None)  # 次の見回りで調べ直す
+            self.forget(folder)  # 次の見回りで調べ直す
         return False
 
     def watch(self):

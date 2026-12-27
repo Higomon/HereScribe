@@ -28,7 +28,7 @@ def originals(group):
 def safe(j):
     """文字起こしと、取り込んだ音声が手元にあるか。"""
     kept = audio_place.find(j, jobs.directory(j))
-    if audio_place.state["folder"] and not j.get("audioAt") or not kept.is_file():
+    if audio_place.state["folder"] and not j.get("audioAt") or not kept.is_file() or not audio_place.sure(j):
         return False
     if not (jobs.directory(j) / "result").is_file() or not j.get("duration"):
         return False
@@ -95,7 +95,7 @@ class RecorderEraser:
                         entry = recorder.get("log", {}).get(mark, {})
                         expected = entry.get("fingerprint") if j.get("parts") else j.get("audioFingerprint")
                         kept = audio_place.find(j, jobs.directory(j))
-                        if not kept.is_file() or kept.is_symlink():
+                        if not kept.is_file() or kept.is_symlink() or not audio_place.sure(j):
                             continue
                         copy = audio_files.identity(kept)
                         key = (j["id"], kept, copy)
@@ -111,7 +111,7 @@ class RecorderEraser:
                             if (jobs.shutdown.is_set() or not self.settings["erase"] or not self.settings.in_use(recorder)
                                     or recorder.get("log", {}).get(mark) is not entry or not entry.get("erase")
                                     or not jobs.store.holds(j) or not audio_place.heard(j) or j.get("audioDeleted")
-                                    or kept != audio_place.find(j, jobs.directory(j)) or not kept.is_file()
+                                    or kept != audio_place.find(j, jobs.directory(j)) or not kept.is_file() or not audio_place.sure(j)
                                     or not (jobs.directory(j) / "result").is_file() or kept.is_symlink()
                                     or not recorders.connected(recorder, mount) or kept.samefile(path) or path.is_symlink()
                                     or copy != audio_files.identity(kept) or original != audio_files.identity(path)):

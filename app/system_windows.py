@@ -399,6 +399,58 @@ def volume_id(mount):
     return f"{serial:08X}" if serial else ""
 
 
+def volume_stamp(mount):
+    return volume(mount)
+
+
+def root_of(path):
+    root = ctypes.create_unicode_buffer(32768)
+    if not kernel.GetVolumePathNameW(str(Path(path).resolve()), root, 32768):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return root.value
+
+
+def disk_id(path):
+    """このフォルダがあるディスクの識別子。調べられなければ OSError。"""
+    root = root_of(path)
+    found = volume_id(root)
+    if not found:
+        raise OSError("ディスクを見分けられません")
+    return found
+
+
+def look_again():
+    """disk_id は、いつも調べ直している。"""
+
+
+def on_network(path):
+    try:
+        return kernel.GetDriveTypeW(root_of(path)) == 4
+    except OSError:
+        return False
+
+
+def uptime():
+    """眠っていた時間を含まない経過秒数。time.monotonic は、Windows では含む。"""
+    ticks = ctypes.c_uint64()
+    kernel.QueryUnbiasedInterruptTime(ctypes.byref(ticks))
+    return ticks.value / 1e7
+
+
+def fit(stem, folder):
+    """このフォルダに置けるように、ファイルの名前（拡張子を除く）を切る。
+
+    場所と合わせて 260 文字までしか使えない PC が多い。拡張子と番号の分を残す。
+    """
+    size = lambda text: len(text.encode("utf-16-le")) // 2
+    room = min(200, 259 - 20 - size(str(folder)))
+    if room < 8:
+        raise OSError("フォルダが深すぎます")
+    while size(stem) > room:
+        stem = stem[:-1]
+    return stem
+
+
 def volume_name(mount):
     return volume(mount)[0] or str(mount)[:2]
 

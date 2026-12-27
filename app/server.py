@@ -31,6 +31,7 @@ import audio_files
 import audio_place
 import auto
 import backup
+import bytecode
 import config
 import dictionary
 import formats
@@ -236,10 +237,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def audio(self, j):
         try:
-            f = audio_place.find(j, jobs.directory(j)).open("rb")
-        except FileNotFoundError:
+            f = audio_place.ensure(j, jobs) and audio_place.find(j, jobs.directory(j)).open("rb")
+        except OSError:
+            f = None
+        if not f:
             return self.reply(404, {})
         with f:
+            if audio_place.lost(j) or not audio_place.same(j, os.fstat(f.fileno())):
+                return self.reply(404, {})
             size = os.fstat(f.fileno()).st_size
             lo, hi = 0, size - 1
             value = self.headers.get("Range")
@@ -871,6 +876,14 @@ def missing():
     return ""
 
 
+def forget_opener():
+    """画面を開く印を消す。Windows では、ほかのソフトが読んでいる一瞬は消せない。残っても、次の起動で書き直す。"""
+    for _ in range(20):
+        with contextlib.suppress(PermissionError):
+            return OPENER.unlink(missing_ok=True)
+        time.sleep(0.1)
+
+
 def main():
     parser = argparse.ArgumentParser(description="この Mac で録音を文字起こしする Web 画面を開く")
     parser.add_argument("--background", action="store_true", help="窓を出さずに動く。アイコンから開くとき")
@@ -934,6 +947,7 @@ def main():
     threading.Thread(target=outer.serve_forever, daemon=True).start()
     remote.resume()
     update.begin()
+    bytecode.run()
     print(f"起動しました: {ORIGIN}", flush=True)
     if not options.background:
         print("終了するには、この画面で Control + C を押します。", flush=True)
@@ -944,11 +958,12 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        OPENER.unlink(missing_ok=True)
-        remote.close()
-        backup.close()
-        jobs.stop_all()
-        server.server_close()
+        # 1 つでつまずいても、残りの後始末は必ずする。
+        for end in (forget_opener, bytecode.close, remote.close, backup.close, jobs.stop_all, server.server_close):
+            try:
+                end()
+            except Exception as exc:
+                print("終了の途中:", type(exc).__name__, file=sys.stderr, flush=True)
         print("終了しました。", flush=True)
 
 
@@ -971,7 +986,7 @@ if __name__ == "__main__":
     if reason:
         print(reason, file=sys.stderr, flush=True)
         login_start.clear()
-        if update.TRIAL.exists():  # 更新の途中。窓は出さず、前の版に戻してもらう
+        if update.trying():  # 更新の途中。窓は出さず、前の版に戻してもらう
             update.TRIAL.write_text("failed")
         elif {"--background", "--login"} & set(sys.argv):
             system.tell(reason)

@@ -9,9 +9,13 @@ import json
 import os
 import re
 from pathlib import Path
+import secrets
 import shutil
+import stat
 import sys
 import threading
+import time
+import types
 
 import audio_files
 import config
@@ -28,8 +32,17 @@ NO_WRITE = "取り込んだ音声の保存先に書き込めません。空き�
 CHANGED = "照合できず削除保留"
 CLOUD = "クラウドと同期するフォルダは、取り込んだ音声の保存先に選べません。"
 lock = threading.RLock()
-state = dict(folder="", leftover=[])  # leftover は、ディスクが外れていて、まだ消せていない音声
+# disk は、folder があるディスクの識別子。同じ名前や文字で、別のディスクがつながることがある。
+# leftover は、ディスクが外れていて、まだ消せていない音声。
+state = dict(folder="", disk=None, leftover=[])
+apart = False  # 保存先の場所に、別のディスクがつながっている
 compared = {}  # ノート → 中身を比べて、違うと分かったファイル
+checked = {}  # ノート → (移した音声の印, 時刻)。照合して違ったもの。しばらくは読み直さない
+searched = (None, 0.0)  # 見当たらないノートの組と、最後に探した時刻
+AGAIN = 600  # 照合し直すまでの秒数
+SEARCH = 30  # 同じ組を、もう一度探すまでの秒数
+SPARE = 5  # 1 回の巡回で、照合に使う秒数の目安
+PART = re.compile(r"\.[0-9a-f]{8}\.part")  # 書きかけ。止まって残ったものは、次の起動で消す
 problem = ""
 waiting = 0  # これから移す件数
 
@@ -63,34 +76,107 @@ def find(j, folder):
     return Path(j["audioAt"]) if j.get("audioAt") else at_home(j, folder)
 
 
+def inside(path):
+    return bool(state["folder"]) and Path(path).is_relative_to(state["folder"])
+
+
+def right_disk(disk, path):
+    """控えたときと同じディスクか。調べられないときは、違うものとして扱う。None は、控えのない版で移したもの。"""
+    if disk is None:
+        return True
+    try:
+        return system.disk_id(path) == disk
+    except OSError:
+        return False
+
+
+def seen(info):
+    return [info.st_size, info.st_mtime_ns]
+
+
+def expected(j):
+    """音声の大きさ。動画から取り出したもので、控えていなければ None。"""
+    return j.get("playbackBytes") or (None if j.get("extractedFingerprint") else j["size"])
+
+
+def known(j):
+    return j.get("extractedFingerprint") or j.get("audioFingerprint")
+
+
+def same(j, info):
+    """移したときのままのファイルか。違えば使わない。中身は recheck が確かめ直す。"""
+    if not j.get("audioAt"):
+        return True
+    if j.get("audioSeen"):
+        return j["audioSeen"] == seen(info)
+    if j["id"] in checked and checked[j["id"]][0] == [j["audioAt"], *seen(info)]:
+        return False  # 照合して、違うと分かっている
+    return expected(j) in (None, info.st_size)
+
+
+def sure(j):
+    """中身を照合した音声か。元を消してよいかを決めるときに使う。"""
+    return not lost(j) and bool(not j.get("audioAt") or j.get("audioSeen"))
+
+
 def lost(j):
-    """移した音声が見当たらない。"away" ディスクが外れている / "gone" ファイルが消されたか、外に出された。"""
-    if not j.get("audioAt") or Path(j["audioAt"]).is_file():
+    """移した音声が使えない。"away" ディスクが外れている / "gone" ファイルが消されたか、外に出されたか、置き換わった。"""
+    if not j.get("audioAt"):
         return ""
-    return "gone" if state["folder"] and Path(state["folder"]).is_dir() else "away"
+    path = Path(j["audioAt"])
+    away = not right_disk(j.get("audioDisk"), path.parent) or j.get("audioDisk") is None and apart and inside(path)
+    with contextlib.suppress(OSError):
+        info = path.stat()
+        if stat.S_ISREG(info.st_mode) and not away and same(j, info):
+            return ""
+    return "gone" if not away and state["folder"] and Path(state["folder"]).is_dir() else "away"
 
 
-def discard(j):
-    """大きな音声の照合は次の巡回に任せる。"""
+def discard(j, keep=None):
+    """消す予約をする。大きな音声の照合は次の巡回に任せる。keep は、写しが無事な間だけ消してよいノート。"""
     if j.get("audioAt"):
         with lock:
-            row = dict(path=j["audioAt"], fingerprint=j.get("extractedFingerprint") or j.get("audioFingerprint"))
+            disk = j.get("audioDisk")
+            if disk is None and inside(j["audioAt"]):
+                disk = state["disk"]
+            row = dict(path=j["audioAt"], disk=disk, fingerprint=known(j), **(dict(keep=keep) if keep else {}))
             save(leftover=[*state["leftover"], row])
 
 
-def sweep():
+def needed(row, jobs):
+    """移した先の写しが無事と確かめられない間は、元の音声を消さない。"""
+    with jobs.lock:
+        j = jobs.store.get(row["keep"])
+        if not j or j.get("audioDeleted"):
+            return False
+        copy = find(j, jobs.directory(j))
+        if not sure(j) or copy == Path(row["path"]) or not copy.is_file():
+            return True
+    found = audio_files.fingerprint(copy, jobs.shutdown)
+    if found and found != row["fingerprint"] and j.get("audioAt") == str(copy):
+        with jobs.lock:
+            if jobs.store.holds(j) and j.get("audioAt") == str(copy):
+                jobs.update(j, audioSeen=None)  # 大きさと日時が同じでも、別のもの。照合からやり直す
+    return found != row["fingerprint"]
+
+
+def sweep(jobs=None):
     with lock:
         rows = state["leftover"][:]
     left = []
+    if rows:
+        system.look_again()
     for row in rows:
         if not isinstance(row, dict):
             continue
         path = Path(row["path"])
         try:
-            if not path.parent.is_dir():
-                raise OSError
+            if not path.parent.is_dir() or not right_disk(row.get("disk"), path.parent):
+                raise OSError  # 元のディスクがつながるまで残す
             if not path.exists():
                 continue
+            if row.get("keep") and jobs and needed(row, jobs):
+                raise OSError
             before = list(audio_files.identity(path))
             if (not row.get("fingerprint") or path.is_symlink() or before == row.get("changed")
                     or audio_files.fingerprint(path) != row["fingerprint"]):
@@ -112,7 +198,7 @@ def sweep():
 def used(items):
     total = 0
     for j in items:
-        if j.get("audioAt"):
+        if j.get("audioAt") and not lost(j):
             with contextlib.suppress(OSError):
                 total += os.stat(j["audioAt"]).st_size
     return total
@@ -120,6 +206,8 @@ def used(items):
 
 def free(home):
     """音声を置くディスクの空き。外れていれば 0。"""
+    if apart:
+        return 0
     try:
         return shutil.disk_usage(state["folder"] or home).free
     except OSError:
@@ -133,21 +221,23 @@ def prepare(folder):
 
 def choose(folder):
     """置き場所を決める。空なら、この Mac の保存先に戻す。いまある音声も移す。"""
-    global problem
+    global problem, apart
     if folder:
-        if config.in_cloud(folder):
-            problem = CLOUD
-            return
         path = Path(folder)
         folder = str(path if path.name == NAME else path / NAME)
+        if config.in_cloud(path) or config.in_cloud(folder):  # 中の同じ名前が、同期するフォルダを指していることがある
+            problem = CLOUD
+            return
         try:
             prepare(folder)
+            system.fit("0" * 8, folder)
+            disk = system.disk_id(folder)
         except OSError:
             problem = NO_WRITE
             return
     with lock:
-        save(folder=folder)
-        problem = ""
+        save(folder=folder, disk=disk if folder else "")
+        problem, apart = "", False
 
 
 def suffix(j):
@@ -156,6 +246,7 @@ def suffix(j):
 
 def target(j, folder):
     stem = re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", titles.file_stem(j))  # Windows や exFAT で使えない文字
+    stem = system.fit(stem, folder).rstrip(" .")
     for n in range(1, 1000):
         path = Path(folder) / f"{stem}{'' if n == 1 else f' {n}'}{suffix(j)}"
         if not path.exists():
@@ -183,94 +274,261 @@ def renamed(j):
 
 def find_again(jobs, folder):
     """保存先の中で名前や場所を変えられた音声を、中身で見つけて結び直す。"""
+    global searched
     with jobs.lock:
-        missing = [j for j in jobs.store.all() if lost(j) == "gone" and not jobs.busy(j)]
+        rows = [j for j in jobs.store.all() if j.get("audioAt") and not jobs.busy(j)]
         claimed = {j.get("audioAt") for j in jobs.store.all()}
+    missing = [j for j in rows if lost(j) == "gone"]
     if not missing:
         compared.clear()
         return
-    files = [p for p in Path(folder).rglob("*") if str(p) not in claimed and p.suffix != ".part" and p.is_file()]
+    ids = {j["id"] for j in missing}
+    if searched[0] == ids and time.monotonic() - searched[1] < SEARCH:
+        return
+    searched = (ids, time.monotonic())
+    files = [(p, p.stat()) for p in Path(folder).rglob("*") if str(p) not in claimed and p.suffix != ".part" and p.is_file()]
     for j in missing:
-        size = j.get("playbackBytes") or (None if j.get("extractedFingerprint") else j["size"])
-        seen = compared.setdefault(j["id"], set())
-        for path in files:
-            info = path.stat()
-            key = (str(path), info.st_size, info.st_mtime)
-            if key in seen or size not in (None, info.st_size) or path.suffix.lower() != suffix(j):
+        size, tried = expected(j), compared.setdefault(j["id"], set())
+        for path, info in files:
+            key = (str(path), info.st_size, info.st_mtime_ns)
+            if key in tried or size not in (None, info.st_size) or path.suffix.lower() != suffix(j):
                 continue
-            same = audio_files.fingerprint(path, jobs.shutdown)
-            if same and same == (j.get("extractedFingerprint") or j.get("audioFingerprint")):
+            found = audio_files.fingerprint(path, jobs.shutdown)
+            if found and found == known(j):
                 with jobs.lock:
-                    if jobs.store.holds(j) and lost(j):
-                        jobs.update(j, audioAt=str(path))
-                files.remove(path)
+                    if jobs.store.holds(j) and lost(j) and seen(path.stat()) == seen(info):
+                        jobs.update(j, audioAt=str(path), audioSeen=seen(info), audioDisk=system.disk_id(path.parent))
+                files.remove((path, info))
                 break
-            seen.add(key)
+            tried.add(key)
+
+
+def verified(j, jobs, path, info, clock=None):
+    """移した音声の中身を確かめる。同じなら控え直して True。clock は、1 回の巡回で照合を始めた時刻。"""
+    mark, now = [str(path), *seen(info)], time.monotonic()
+    if expected(j) not in (None, info.st_size):
+        checked[j["id"]] = (mark, now)
+        return False
+    if known(j):
+        old = checked.get(j["id"])
+        if old and old[0] == mark and now - old[1] < AGAIN or clock and now - clock[0] > SPARE:
+            return False
+        if clock == []:
+            clock.append(now)  # 最初の照合から数える。1 回に 1 件は必ず進む
+        try:
+            found = audio_files.fingerprint(path, jobs.shutdown)
+        except OSError:  # 中身を読めない。少ししてから読み直す
+            checked[j["id"]] = (mark, now - AGAIN + SEARCH)
+            return False
+        if found != known(j):
+            if found:
+                checked[j["id"]] = (mark, now)
+                with jobs.lock:
+                    if jobs.store.holds(j) and j.get("audioAt") == str(path) and j.get("audioSeen"):
+                        jobs.update(j, audioSeen=None)
+            return False
+    disk = system.disk_id(path.parent)
+    with jobs.lock:
+        if not jobs.store.holds(j) or j.get("audioAt") != str(path) or seen(path.stat()) != seen(info):
+            return False
+        checked.pop(j["id"], None)
+        if j.get("audioSeen") != seen(info) or j.get("audioDisk") != disk:
+            jobs.update(j, audioSeen=seen(info), audioDisk=disk)
+        return True
+
+
+def ensure(j, jobs):
+    """使う直前に、まだなら照合する。旧版で移した音声は、控えができるまで中身を確かめていない。"""
+    if lost(j):
+        return False
+    if sure(j):
+        return True
+    path = Path(j["audioAt"])
+    try:
+        return verified(j, jobs, path, path.stat())
+    except OSError:
+        return False
+
+
+def recheck(jobs):
+    """移した音声が、元の録音のままかを確かめる。大きさと日時が控えと同じなら、中身は読まない。
+
+    ほかのソフトが日時だけを変えることや、時差でディスクの日時がずれることがある。
+    """
+    with jobs.lock:
+        rows = [(j, Path(j["audioAt"])) for j in jobs.store.all() if j.get("audioAt") and j["state"] != "running"]
+    clock, found = [], {}
+
+    def there(disk, folder):  # 同じフォルダは、1 回の巡回で 1 度だけ調べる
+        if (disk, folder) not in found:
+            found[disk, folder] = right_disk(disk, folder)
+        return found[disk, folder]
+
+    for j, path in sorted(rows, key=lambda row: bool(row[0].get("audioLeft"))):  # 後始末だけのものは、あとで
+        if jobs.shutdown.is_set():
+            return
+        try:
+            # 選び直した保存先にあるものは、番号が控えと違っても、中身が同じなら結び直す。
+            here = inside(path) and state["disk"] is not None and known(j) and there(state["disk"], path.parent)
+            if not (there(j.get("audioDisk"), path.parent) or here) or j.get("audioDisk") is None and apart and inside(path):
+                raise OSError
+            info = path.stat()
+            if there(j.get("audioDisk"), path.parent) and j.get("audioSeen") == seen(info) and j.get("audioDisk") is not None and not j.get("audioLeft"):
+                continue
+            if verified(j, jobs, path, info, clock) and j.get("audioLeft"):
+                clear_left(j, jobs, path)
+        except OSError:
+            checked.pop(j["id"], None)  # つなぎ直したら、すぐに確かめる
+
+
+def clear_left(j, jobs, path):
+    """移したときに、再生中で消せなかった元の音声を消す。写しは、直前に照合してある。"""
+    with jobs.lock:
+        if jobs.store.holds(j) and j.get("audioAt") == str(path) and not jobs.busy(j) and sure(j):
+            for name in j["audioLeft"]:
+                (jobs.directory(j) / name).unlink(missing_ok=True)
+            jobs.update(j, audioLeft=None)
+
+
+def writable(folder):
+    """いま、この保存先に書いてよいか。写す直前と、名前を付ける直前に確かめる。"""
+    system.look_again()
+    return not folder or state["folder"] == folder and right_disk(state["disk"], folder) and not config.in_cloud(folder)
+
+
+def rename(j, jobs, folder):
+    with jobs.lock:
+        old = find(j, jobs.directory(j))
+        if misplaced(j, folder) and jobs.store.holds(j) and sure(j) and writable(folder):
+            new = target(j, old.parent)
+            try:
+                old.rename(new)
+            except PermissionError:  # Windows では、再生中のファイルの名前を変えられない。次の回に試す
+                return
+            jobs.update(j, audioAt=str(new), audioNamed=Path(j["name"]).stem, audioSeen=seen(new.stat()))
 
 
 def move(j, jobs, folder):
-    """写してから、元を消す。途中で止まっても、どちらかは必ず残る。"""
+    """写して、中身を照合してから、元を消す。途中で止まっても、どちらかは必ず残る。"""
     old, home = find(j, jobs.directory(j)), jobs.directory(j)
-    if not old.is_file():
+    if lost(j) or not old.is_file():
         return
-    title = Path(j["name"]).stem
     if folder and old.is_relative_to(folder):  # 名前だけを変える
-        with jobs.lock:
-            if misplaced(j, folder) and jobs.store.holds(j):
-                new = target(j, old.parent)
-                try:
-                    old.rename(new)
-                except PermissionError:  # Windows では、再生中のファイルの名前を変えられない。次の回に試す
-                    return
-                jobs.update(j, audioAt=str(new), audioNamed=title)
-        return
+        return rename(j, jobs, folder)
+    if not writable(folder):
+        raise OSError("保存先が変わった")
+    title = Path(j["name"]).stem
     new = target(j, folder) if folder else at_home(j, home)
-    part = new.with_name(new.name + ".part")
+    part = new.with_name(f".{secrets.token_hex(4)}.part" if folder else new.name + ".part")
     size = old.stat().st_size
     if shutil.disk_usage(new.parent).free < size + jobs.FREE_FLOOR:
         raise OSError("空き不足")
+    stop = types.SimpleNamespace(is_set=lambda: jobs.shutdown.is_set() or state["folder"] != folder)
+    made = False
     try:
-        with old.open("rb") as src, open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
-            while block := src.read(1 << 20):
-                if jobs.shutdown.is_set() or state["folder"] != folder:
-                    return
-                f.write(block)
+        with old.open("rb") as src, open(os.open(part, os.O_WRONLY | os.O_CREAT | (os.O_EXCL if folder else os.O_TRUNC), 0o600), "wb") as f:
+            made = True
+            if not writable(folder):  # 開いている間は、取り外せない
+                raise OSError("保存先が変わった")
+            try:
+                found = audio_files.copy_sound(src, f, size, stop=stop)
+            except ValueError as exc:
+                raise OSError("途中で変わった") from exc
             f.flush()
             os.fsync(f.fileno())
-        extra = {}
-        if not (j.get("audioFingerprint") or j.get("extractedFingerprint")):
-            extra["audioFingerprint"] = audio_files.fingerprint(part)
+        if not found:
+            return
+        if known(j) and found != known(j):
+            print("音声の移動: 元の音声が、控えと違います", file=sys.stderr, flush=True)
+            return
+        if audio_files.fingerprint(part) != found:
+            raise OSError("書いた内容が違う")
+        disk = system.disk_id(new.parent) if folder else None
         with jobs.lock:
-            if part.stat().st_size != size or not misplaced(j, folder) or not jobs.store.holds(j):
+            if not misplaced(j, folder) or not jobs.store.holds(j) or lost(j):
                 return
-            system.swap(part, new)
-            before = j.get("audioAt")
-            jobs.update(j, audioAt=str(new) if folder else None, audioNamed=title, **extra)
-            if before:
-                discard(dict(j, audioAt=before))
+            if not writable(folder):
+                raise OSError("保存先が変わった")
+            before = dict(j)
+            if folder:
+                system.publish(part, new)
             else:
-                old.unlink(missing_ok=True)
+                system.swap(part, new)
+            jobs.update(j, audioAt=str(new) if folder else None, audioNamed=title, audioDisk=disk,
+                        audioSeen=seen(new.stat()) if folder else None, **({} if known(j) else dict(audioFingerprint=found)))
+            if before.get("audioAt"):
+                discard(dict(before, audioFingerprint=before.get("audioFingerprint") or found), keep=j["id"])
+            else:
+                try:
+                    old.unlink(missing_ok=True)
+                except PermissionError:  # Windows では、再生中のファイルは消せない。recheck が後で消す
+                    jobs.update(j, audioLeft=[old.name])
     finally:
-        with contextlib.suppress(OSError):
-            part.unlink(missing_ok=True)
+        if made:
+            with contextlib.suppress(OSError):
+                part.unlink(missing_ok=True)
+
+
+def belongs(jobs, folder, disk):
+    """控えのない版から使っている保存先が、いまのディスクか。移した音声が 1 つでも合えば、そうみなす。"""
+    if disk == system.disk_id(config.HOME):
+        return True
+    with jobs.lock:
+        rows = [j for j in jobs.store.all() if j.get("audioAt") and inside(j["audioAt"])]
+    for j in rows:
+        path = Path(j["audioAt"])
+        if known(j) and path.is_file() and expected(j) in (None, path.stat().st_size):
+            if audio_files.fingerprint(path, jobs.shutdown) == known(j):
+                return True
+    return False  # 裏付けがない。選び直してもらう
+
+
+def ready(jobs, folder):
+    """保存先に書けるか。書けなければ、理由を problem に出す。"""
+    global problem, apart
+    place = Path(folder)
+    there = place.is_dir()
+    base = place if there else place.parent
+    apart = False
+    if config.in_cloud(folder):
+        problem = CLOUD
+        return False
+    try:
+        if not base.is_dir():
+            raise OSError
+        system.look_again()
+        disk = system.disk_id(base)
+        if state["disk"] is None and belongs(jobs, folder, disk):
+            with lock:
+                if state["folder"] == folder:
+                    save(disk=disk)
+        apart = state["disk"] != disk
+        if apart:
+            raise OSError
+        if not there:
+            prepare(folder)  # 入れ物だけが消されたとき
+    except OSError:
+        apart = apart or base.is_dir()
+        problem = NO_FOLDER
+        return False
+    return True
 
 
 def step(jobs):
     global problem, waiting
-    sweep()
     with lock:
         folder = state["folder"]
-    if folder and Path(folder).is_dir():
+    good = not folder or ready(jobs, folder)
+    sweep(jobs)
+    recheck(jobs)
+    if folder and good:
         find_again(jobs, folder)
     with jobs.lock:
-        rows = [j for j in jobs.store.all() if misplaced(j, folder) and not lost(j)]
+        rows = [j for j in jobs.store.all() if misplaced(j, folder)]
+    rows = [j for j in rows if sure(j)]
     waiting = len(rows)
-    if folder and not Path(folder).is_dir():
-        try:
-            prepare(folder)  # 入れ物だけが消されたとき。ディスクが外れていれば失敗する
-        except OSError:
-            problem = NO_FOLDER
-            return
+    if not good:
+        return
     trouble = ""
     for j in rows:
         if jobs.shutdown.is_set() or state["folder"] != folder:
@@ -280,24 +538,34 @@ def step(jobs):
         except OSError:
             trouble = NO_WRITE
         waiting -= 1
-    if rows or problem in (NO_FOLDER, NO_WRITE):
+    if rows or problem in (NO_FOLDER, NO_WRITE, CLOUD):
         problem = trouble
+
+
+def clear_parts():
+    """前に止まったときの書きかけを消す。録音の一部なので、残さない。"""
+    if state["folder"] and right_disk(state["disk"], state["folder"]):
+        with contextlib.suppress(OSError):
+            for path in Path(state["folder"]).iterdir():
+                if PART.fullmatch(path.name) and path.is_file():
+                    path.unlink()
 
 
 def begin():
     """初めて使うときは「ダウンロード」の中に置く。利用者が一度でも選んでいれば、変えない。"""
     folder = system.downloads()
-    if STORE.exists() or not folder.is_dir() or config.in_cloud(folder):
+    if STORE.exists() or not folder.is_dir() or system.on_network(folder) or config.in_cloud(folder / NAME) or config.in_cloud(folder):
         return
     with contextlib.suppress(OSError):  # macOS の確認で断られたら、この Mac の保存先のまま
         prepare(folder / NAME)
         with lock:
-            save(folder=str(folder / NAME))
+            save(folder=str(folder / NAME), disk=system.disk_id(folder / NAME))
 
 
 def run(jobs):
     def loop():
         begin()
+        clear_parts()
         while not jobs.shutdown.is_set():
             try:
                 step(jobs)
@@ -309,7 +577,7 @@ def run(jobs):
 
 
 def open_folder():
-    if not state["folder"] or not Path(state["folder"]).is_dir():
+    if not state["folder"] or apart or not Path(state["folder"]).is_dir():
         return False
     system.show(state["folder"])
     return True
