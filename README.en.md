@@ -6,9 +6,9 @@
 
 ## Transcription for recordings you can’t share
 
-**Your audio, transcripts and minutes stay on your own computer.** Made for confidential work.
+<img src="docs/images/en-cloud-or-here.png" width="828" alt="Cloud transcription sends your recording to a company's server. With HereScribe, the recorder, the computer and the transcript all stay inside your home">
 
-<img src="docs/images/en-contrast.png" width="828" alt="Cloud transcription sends your recording to a company's server. With HereScribe, the recorder, the computer and the transcript all stay inside your home">
+**Your audio, transcripts and minutes stay on your own computer.** Made for confidential work.
 
 - **No company gets your recordings.** The AI that transcribes and writes minutes runs on your computer.
 - **No account.** Your recordings and transcripts never reach the developer.
