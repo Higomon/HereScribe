@@ -6,7 +6,7 @@
 
 ## Transcription for recordings you can’t share
 
-<img src="docs/images/en-cloud-or-here.png" width="828" alt="Cloud transcription sends your recording to a company's server. With HereScribe, the recorder, the computer and the transcript all stay inside your home">
+<img src="docs/images/en-cloud-vs-here.png" width="828" alt="Cloud transcription sends your recording to a company's server. With HereScribe, the recorder, the computer and the transcript all stay inside your home">
 
 **Your audio, transcripts and minutes stay on your own computer.** Made for confidential work.
 
