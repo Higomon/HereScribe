@@ -56,7 +56,7 @@ The recording goes to your computer, not to a company's server. [Tailscale](http
 
 **What you need:** the Tailscale app on both your phone and your computer
 
-**Setup:** [Connect your phone to your computer](docs/details.en.md#connect-your-phone-to-your-computer)
+**Setup:** [Connect your phone to your computer](docs/phone.en.md)
 
 ![A recording travels from a phone over an encrypted connection to a computer at home, then becomes a transcript and minutes](docs/images/en-flow-phone.png)
 
