@@ -52,7 +52,9 @@ Everything you need is installed for you. The download is 10 to 30 GB, so it can
 
 ### Or send from your phone to your own computer
 
-The recording goes to your computer, not to a company's server. It is encrypted on the way, and only your phone and your computer can read it.
+The recording goes to your computer, not to a company's server. [Tailscale](https://tailscale.com/) encrypts it on the way, and only your phone and your computer can read it.
+
+**What you need:** Tailscale on both your phone and your computer, signed in to the same account. [How to connect](docs/details.en.md#send-recordings-from-your-phone)
 
 ![A recording travels from a phone over an encrypted connection to a computer at home, then becomes a transcript and minutes](docs/images/en-flow-phone.png)
 
