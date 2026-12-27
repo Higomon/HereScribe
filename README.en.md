@@ -6,6 +6,8 @@
 
 **From recording to transcript to meeting minutes, all on your own computer.**
 
+<img src="docs/images/en-local.png" width="828" alt="Cloud transcription sends your recording to a company's server. HereScribe runs the AI on your own computer, so the recording stays there">
+
 ## Download
 
 <p>
@@ -40,7 +42,13 @@ Everything you need is installed for you. The download is 10 to 30 GB, so it can
 
 ## How it works
 
+### Send from your phone to your own computer
+
+The recording goes to your computer, not to a company's server. It is encrypted on the way, and only your phone and your computer can read it.
+
 ![A recording travels from a phone over an encrypted connection to a computer at home, then becomes a transcript and minutes](docs/images/en-flow-phone.png)
+
+### Or plug in a voice recorder
 
 ![A voice recorder is plugged into a computer, the recording is transcribed automatically, and an email arrives when it is done](docs/images/en-flow-recorder.png)
 
