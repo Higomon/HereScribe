@@ -12,6 +12,7 @@
 
 - **No company gets your recordings.** The AI that transcribes and writes minutes runs on your computer.
 - **No account.** Your recordings and transcripts never reach the developer.
+- **Works offline.** Once installed, it transcribes and corrects text with the internet turned off.
 - **Check it yourself.** All the code is public. See [how your data is protected](docs/SECURITY.md) (Japanese).
 
 ## Download
