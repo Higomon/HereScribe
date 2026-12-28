@@ -104,7 +104,7 @@ The recording goes to your computer, not to a company's server. [Tailscale](http
 ## Learn more
 
 - [More about HereScribe](docs/details.en.md) — How everything works, which computers can run it, and how long it takes
-- [Technical details](docs/technology.en.md) — The processing steps, how the models work together, and the architecture
+- [Technical details](docs/technology.en.md) — The processing steps, how the models work together, and the architecture. Includes our [test of GPT-OSS Swallow](docs/technology.en.md#10-models-we-tested-but-did-not-adopt), a Japanese-enhanced model
 - [User guide](docs/guide.en.md) — Transcription, automation and backups. Uninstalling, in Japanese: [Mac](docs/guide.md#アンインストール) · [Windows](docs/windows.md#使い方)
 - [AI models](docs/models.en.md) — The AI models and how to change them
 - [Accuracy and speed](docs/accuracy.md) (Japanese) — How we measured accuracy and speed, including real meetings

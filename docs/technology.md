@@ -158,6 +158,33 @@ AI に任せきりにしないための処理：
 
 想定する攻撃と、守れない範囲は[安全の仕組み](SECURITY.md)。
 
+## 9. 聞くための音（声を強調）
+
+録音を聞き直すための音。文字起こしには使わず、元の録音も変えない。
+
+1. 録音を 16 kHz・モノラルにし、60 秒ずつに分割。つなぎ目が変わらないように、直前の 3 秒も一緒に渡す
+2. 声だけを残すAI [DPDFNet-8](https://huggingface.co/Ceva-IP/DPDFNet)（約 15 MB、CPU で動作）で背景を抑制。下げ幅は 20 dB まで。消し切ると声まで欠けるため
+3. 70 Hz より低い振動を除き、声の大きさをそろえ、音割れを防止
+4. 元の録音と同じ長さの m4a に保存。1 時間で約 20 MB
+
+ノートを開いたときに、裏で低い優先度で作成。1 時間の録音で約 2 分（M5 Max）。[効果の測定結果](accuracy.md#声を強調した音の効果)
+
+## 10. 試して採用しなかった AI
+
+校正と文書作成のAIの候補として、東京科学大学と産業技術総合研究所が日本語を強化した [GPT-OSS Swallow](https://swallow-llm.github.io/gptoss-swallow.ja.html) を検証。
+
+| まとめる AI | 会議 C の誤り率 | 会議 D の誤り率 | 1 区間の時間 |
+|---|---|---|---|
+| **Gemma 4 31B（採用）** | **29.5%** | **20.5%** | 3.4 秒 |
+| GPT-OSS Swallow 120B | 34.7% | 24.5% | 29〜35 秒 |
+| GPT-OSS Swallow 20B | 答えが返らず中止 | 未測定 | 72 秒 |
+
+- **120B**：議事録は Gemma 4 と同じくらい正確。校正は誤りが 4〜5 ポイント多く、時間は 8〜10 倍
+- **20B**：考え続けて生成の上限に達し、答えを返さないことが多い
+- この用途と設定での結果。モデル全体の優劣ではなく、非公式の変換版（GGUF）で測ったため、公式の動かし方では違う結果になりうる
+
+[測定の条件とすべての結果](accuracy.md#gpt-oss-swallow-を試した結果)
+
 ## 限界
 
 - 発言の重なり、遠いマイク、雑音の多い録音では、聞き取りも話者の判定も誤りが増える
@@ -173,6 +200,7 @@ AI に任せきりにしないための処理：
 | 抜けの検査 | [app/dropped.py](../app/dropped.py) |
 | 話者の判定、本文との対応付け | [app/diarize.py](../app/diarize.py)、[app/speakers.py](../app/speakers.py)、[app/align.py](../app/align.py) |
 | 文書の作成 | [app/reports.py](../app/reports.py) |
+| 聞くための音 | [app/clear_voice.py](../app/clear_voice.py)、[app/listening.py](../app/listening.py) |
 | スマホとの接続 | [app/remote.py](../app/remote.py) |
 
 [テストの動かし方](guide.md#開発)

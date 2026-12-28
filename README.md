@@ -104,7 +104,7 @@
 ## もっと詳しく
 
 - [HereScribeをもっと詳しく](docs/details.md) — 使い方の全体、必要なパソコン、処理時間の目安
-- [技術詳細](docs/technology.md) — 処理の流れ、AIの組み合わせ、ソフトの構成
+- [技術詳細](docs/technology.md) — 処理の流れ、AIの組み合わせ、ソフトの構成。日本語を強化したAI「[GPT-OSS Swallow](docs/technology.md#10-試して採用しなかった-ai)」の検証結果
 - [使い方と設定](docs/guide.md) — [困ったとき](docs/guide.md#うまくいかないとき)、アンインストール（[Mac](docs/guide.md#アンインストール) ・ [Windows](docs/windows.md#使い方)）
 - [AIの種類と変更方法](docs/models.md) — 使っているAIと変え方
 - [精度の測り方](docs/accuracy.md) — 正確さと速さの測り方。実際の会議での結果

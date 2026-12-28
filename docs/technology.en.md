@@ -158,6 +158,43 @@ Browser --> server.py --> jobs.py --> worker.py (one process per job)
 
 See [security](SECURITY.md) (Japanese) for the threats considered and what is not protected.
 
+## 9. Clear voice, for listening
+
+A second version of the recording, made only for playback. Transcription does not use it, and the recording itself is never changed.
+
+1. The audio is converted to 16 kHz mono and split into 60-second pieces. Each piece also gets the 3 seconds before it, so the joins do not change the sound.
+2. A speech enhancement model, [DPDFNet-8](https://huggingface.co/Ceva-IP/DPDFNet) (about 15 MB, runs on the CPU), reduces the background by up to 20 dB. Removing all of it would also cut into the voices.
+3. Rumble below 70 Hz is removed, the loudness of voices is evened out, and clipping is prevented.
+4. The result is saved as an m4a file of the same length, about 20 MB per hour.
+
+It is made in the background at low priority when you open a note. One hour of audio takes about 2 minutes on an M5 Max.
+
+We measured it by mixing synthetic Japanese speech with real noise from the [DEMAND](https://zenodo.org/records/1227121) recordings, with the noise 5 dB louder than the voice.
+
+| Noise | Voice level | Voice above background | Intelligibility (STOI) |
+|---|---|---|---|
+| Car | −44 → −21 dB | 2 → 27 dB | 0.98 → 0.95 |
+| Bus | −44 → −22 dB | 1 → 29 dB | 0.97 → 0.95 |
+| Café | −44 → −24 dB | 2 → 15 dB | 0.71 → 0.77 |
+
+STOI drops slightly in the car and on the bus because processing alters the voice a little. We have not run a listening test with people.
+
+## 10. Models we tested but did not adopt
+
+We tested [GPT-OSS Swallow](https://swallow-llm.github.io/gptoss-swallow.ja.html), a Japanese-enhanced model from Institute of Science Tokyo and AIST, for correction and document writing.
+
+| Model | Errors, meeting C | Errors, meeting D | Time per section |
+|---|---|---|---|
+| **Gemma 4 31B (adopted)** | **29.5%** | **20.5%** | 3.4 s |
+| GPT-OSS Swallow 120B | 34.7% | 24.5% | 29–35 s |
+| GPT-OSS Swallow 20B | Stopped: no answers returned | Not measured | 72 s |
+
+- **120B:** Its minutes were about as accurate as Gemma 4's. Its corrections had 4 to 5 points more errors and took 8 to 10 times as long.
+- **20B:** It often kept reasoning until it hit the output limit and returned no answer.
+- These results are for this task and these settings, not a ranking of the models. We used unofficial GGUF conversions, so the official setup may give different results.
+
+See the [test conditions and full results](accuracy.md#gpt-oss-swallow-を試した結果) (Japanese).
+
 ## Limits
 
 - Overlapping speech, distant microphones and noise increase errors in both the text and the speaker labels.
@@ -173,4 +210,5 @@ See [security](SECURITY.md) (Japanese) for the threats considered and what is no
 | Lost-speech check | [app/dropped.py](../app/dropped.py) |
 | Speakers and matching to text | [app/diarize.py](../app/diarize.py), [app/speakers.py](../app/speakers.py), [app/align.py](../app/align.py) |
 | Documents | [app/reports.py](../app/reports.py) |
+| Clear voice | [app/clear_voice.py](../app/clear_voice.py), [app/listening.py](../app/listening.py) |
 | Phone connection | [app/remote.py](../app/remote.py) |
