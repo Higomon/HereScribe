@@ -2,7 +2,7 @@
 
 [READMEに戻る](../../README.md)
 
-QZT社の[小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14DMMRG)を、服やポケットに挟んで使うためのホルダー。3Dプリンター用のデータで、参考情報として公開。
+QZT社の[小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14DMMRG)を、Yシャツや仕事着に挟んで使うためのホルダー。Yシャツのような薄い生地にも挟めるように設計。3Dプリンター用のデータで、参考情報として公開。
 
 <img src="recorder-holder.png" width="828" alt="クリップ付きホルダーを、クリップの側と、レコーダーを入れる側から見た図">
 
@@ -29,5 +29,6 @@ QZT社の[小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14
 上の画像と同じ向きに、立てたまま印刷。
 
 - 対象は、上のリンクのレコーダーだけ。似た形の別の製品に合うかは未確認
+- 設計は、HereScribeの作者の指示のもとで、AI（OpenAI CodexのGPT-6.3 Astra）が作成
 - HereScribeは、レコーダーの販売元とは無関係
 - ライセンスはHereScribeと同じ [Apache License 2.0](../../LICENSE)
