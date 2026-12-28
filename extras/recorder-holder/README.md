@@ -4,14 +4,14 @@
 
 QZT社の[小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14DMMRG)を、Yシャツや仕事着に挟んで使うためのホルダー。Yシャツのような薄い生地にも挟めるように設計。3Dプリンター用のデータで、参考情報として公開。
 
-<img src="recorder-holder.png" width="828" alt="クリップ付きホルダーを、クリップの側と、レコーダーを入れる側から見た図">
+<img src="QZT-IC-recorder-clip-holder.png" width="828" alt="クリップ付きホルダーを、クリップの側と、レコーダーを入れる側から見た図">
 
 ## データ
 
 | ファイル | 用途 |
 |---|---|
-| [recorder-holder.stl](recorder-holder.stl) | 形のデータ。どの3Dプリンターでも使える。GitHubの画面で、回して見られる |
-| [recorder-holder-bambu-a1-petg.3mf](recorder-holder-bambu-a1-petg.3mf) | Bambu Lab A1で、PETGを使って印刷するための設定入りデータ |
+| [QZT-IC-recorder-clip-holder.stl](QZT-IC-recorder-clip-holder.stl) | 形のデータ。どの3Dプリンターでも使える。GitHubの画面で、回して見られる |
+| [QZT-IC-recorder-clip-holder_BambuLab-A1_PETG.3mf](QZT-IC-recorder-clip-holder_BambuLab-A1_PETG.3mf) | Bambu Lab A1で、PETGを使って印刷するための設定入りデータ |
 
 ## 印刷の設定
 
