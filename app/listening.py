@@ -4,6 +4,7 @@
 """
 
 import contextlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -58,11 +59,12 @@ def make(j):
     part = folder / PART
     command = [*system.PYTHON, str(Path(__file__).with_name("clear_voice.py"))]
     command += [str(audio_place.find(j, folder)), str(part), str(j.get("duration") or 0)]
+    env = dict(os.environ, HERESCRIBE_HOME=str(config.HOME))
     with jobs.lock:
         if jobs.shutdown.is_set():
             return True
         process = subprocess.Popen(
-            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, **system.APART
+            command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, **system.APART
         )
         now, percent = (j["id"], process), 0
     gone = False

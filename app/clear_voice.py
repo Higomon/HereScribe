@@ -12,6 +12,7 @@ import queue
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config
 import resources
 import system

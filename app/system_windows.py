@@ -35,6 +35,7 @@ NO_OLLAMA = "Ollama を用意できませんでした。セキュリティソフ
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel.CreateJobObjectW.restype = wintypes.HANDLE
 kernel.GetCurrentProcess.restype = wintypes.HANDLE
+kernel.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
 kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
 kernel.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
 
@@ -165,7 +166,7 @@ def free_memory():
 
 def step_back():
     """このプロセスと、ここから動かすものを、ほかの処理より後回しにする。"""
-    kernel.SetPriorityClass(kernel.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
+    kernel.SetPriorityClass(kernel.GetCurrentProcess(), subprocess.BELOW_NORMAL_PRIORITY_CLASS)
 
 
 def free_cores():

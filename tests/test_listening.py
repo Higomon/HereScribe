@@ -57,6 +57,20 @@ class Pieces(unittest.TestCase):
         self.assertLess(np.abs(after).max(), 1)
 
 
+class Started(unittest.TestCase):
+    def test_starts_the_way_the_app_starts_it(self):
+        """入れた後の環境では、同じフォルダの部品も、自分で場所を足さないと読めない。"""
+        command = [*listening.system.PYTHON, str(Path(clear_voice.__file__))]
+        said = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+        self.assertIn("IndexError", said)  # 録音を渡していないので、そこまで進んで止まる
+        self.assertNotIn("ModuleNotFoundError", said)
+
+    def test_steps_back(self):
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import system; system.step_back()"
+        app = str(Path(clear_voice.__file__).parent)
+        subprocess.run([*listening.system.PYTHON, "-c", code, app], check=True)
+
+
 class Making(test_redo.Redo):
     for name in [n for n in dir(test_redo.Redo) if n.startswith("test_")]:
         locals()[name] = None
