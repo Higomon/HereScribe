@@ -11,8 +11,9 @@ function pickSections(on,first=-1){
   $('reader').classList.toggle('picking',on);
   $('redoBar').hidden=!on;
   for(const box of $('sections').querySelectorAll('.pick'))box.remove();
+  for(const row of n.rows)row.section.querySelector('.edit').inert=on;  // 選んでいる間は、本文を直せない
   if(!on)return;
-  $('reviewAudio').pause();
+  hush();
   if(n.rows.length===1)first=0;  // 1 つしかなければ、選ぶまでもない
   redoWords=null;$('redoTerms').value='saved';paintRedoTerms();
   let last=first;
@@ -43,7 +44,7 @@ function paintRedoTerms(){
 const picked=()=>note.rows.flatMap((row,i)=>row.section.querySelector('.pick')?.checked?[i]:[]);
 function countPicked(){
   const chosen=picked(),seconds=chosen.reduce((sum,i)=>sum+note.rows[i].end-note.rows[i].part.start,0);
-  $('redoCount').textContent=chosen.length?chosen.length+t('区間')+'・'+lasting(seconds):t('直したい所を選択');
+  $('redoCount').textContent=chosen.length?chosen.length+(lang==='en'?chosen.length===1?' section':' sections':t('区間'))+'・'+lasting(seconds):t('直したい所を選択');
   $('redoRun').disabled=!chosen.length||$('redoTerms').value==='file'&&!redoWords;
 }
 async function runRedo(){
@@ -144,11 +145,15 @@ function setupRedo(){
   $('redoCancel').onclick=()=>pickSections(false);
   // Esc は、いまの操作だけをやめる。ノートは閉じない。押したボタンが消えると、どこも選ばれていないので、画面全体で受ける。
   document.addEventListener('keydown',e=>{
-    if(e.key!=='Escape'||e.isComposing||!$('reader').open||document.querySelector('dialog[open]:not(#reader)'))return;
+    if(e.key!=='Escape'||e.isComposing||e.keyCode===229||!$('reader').open||document.querySelector('dialog[open]:not(#reader)'))return;
     const picking=$('reader').classList.contains('picking'),field=e.target.closest('#sections textarea');
     if(!picking&&!field)return;
     e.preventDefault();
-    if(picking){pickSections(false);$('redoOpen').focus({preventScroll:true})}else field.blur();
+    if(!picking)return field.blur();
+    pickSections(false);
+    // 画面を動かさずに、見えているボタンへ戻す。
+    const seen=b=>{const r=b.getBoundingClientRect();return !b.disabled&&r.top>70&&r.bottom<innerHeight-100};
+    [$('redoOpen'),...note.rows.map(row=>row.play)].find(seen)?.focus({preventScroll:true});
   });
   $('redoRun').onclick=runRedo;
   $('redoStop').onclick=()=>{$('redoStop').disabled=true;api(noteUrl(note)+'/stop','POST').then(refresh,e=>message(problem(e)))};

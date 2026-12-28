@@ -18,7 +18,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 | パソコン | 必要なもの | 空き容量の目安 |
 |---|---|---|
-| **Mac** | Appleシリコン（Mシリーズのチップ）、メモリ16GB以上、macOS 14以降 | 約30GB |
+| **Mac** | Appleシリコン（Mシリーズのチップ）、メモリ16GB以上、macOS 14以降 | メモリ32GB以上のMacは約37GB、それ未満は約27GB |
 | **Windows（試験版）** | Windows 10（22H2）以降、メモリ16GB以上、NVIDIA製のグラフィックボード（専用メモリ8GB以上） | 約32GB |
 
 - **おすすめ**はメモリ64GBのMacか、[動作を確認した構成のWindows PC](windows.md)。空き容量はどちらも50GB
@@ -30,7 +30,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Mac
 
-1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.20/HereScribe-Mac-0.1.20.dmg)
+1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.21/HereScribe-Mac-0.1.21.dmg)
 2. ダウンロードした「HereScribe-Mac」を開き、「Install HereScribe」をダブルクリック
 3. 警告が出たら「完了」を選択。「システム設定」→「プライバシーとセキュリティ」→画面下部の「このまま開く」
 4. もう一度「このまま開く」を選択。導入後に自動で起動
@@ -52,7 +52,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Windows（試験版）
 
-1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.20/HereScribe-Windows-0.1.20.exe)し、「HereScribe-Windows」を開く
+1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.21/HereScribe-Windows-0.1.21.exe)し、「HereScribe-Windows」を開く
 2. 青い警告が出たら「詳細情報」→「実行」
 3. 「始める」を選択。導入後に自動で起動
 

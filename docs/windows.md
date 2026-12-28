@@ -21,7 +21,7 @@ GPU のない PC は、処理する側にはなれない。処理する Mac か 
 
 ## 導入
 
-1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.20/HereScribe-Windows-0.1.20.exe)し、「HereScribe-Windows」を開く
+1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.21/HereScribe-Windows-0.1.21.exe)し、「HereScribe-Windows」を開く
 2. 青い警告（SmartScreen）が出たら「詳細情報」→「実行」を押す。有料の署名を付けていないためである
 3. 「始める」を押す。終わると画面が開く
 
@@ -46,7 +46,7 @@ curl.exe -fsSL -o "$env:TEMP\install-windows.ps1" https://github.com/Higomon/Her
 
 ## Mac 版との違い
 
-- 認識の部品が違う（faster-whisper、qwen-asr、sherpa-onnx）。朗読での誤り率は Mac 版とほぼ同じである
+- 認識の部品が違う（faster-whisper、qwen-asr、sherpa-onnx）。朗読での誤り率は[精度の測り方](accuracy.md)にある。Mac 版とは試験の音声が違うので、直接は比べられない
 - Ollama は `%LOCALAPPDATA%\HereScribe` の中だけに入れ、「HereScribe」を開いている間だけ動かす。すでに Ollama が動いていれば、それを使う
 - 保存データは暗号化しない。Windows の BitLocker（デバイスの暗号化）で守れる
 

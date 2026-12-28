@@ -289,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         f.seek(lo)
         left = hi + 1 - lo
-        while left and j["state"] != "deleting":
+        while left and j["state"] != "deleting" and not j.get("audioDeleted"):
             chunk = f.read(min(262144, left))
             if not chunk:
                 break

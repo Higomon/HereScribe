@@ -44,7 +44,7 @@ receiving = Receiving(lock)
 gate = Gate(lock)
 keeper = retention.Keeper(config.HOME / "keep.json", retention.Policy(config.values["audio_days"], config.values["result_days"]))
 cleanup = set()
-CLEAR = "clear.m4a"  # 「声を強調」した音。listening.py が作る
+CLEAR = "clear2.m4a"  # 「声を強調」した音。listening.py が作る
 NO_SOUND = "録音が見つかりません。保存先をつないで、もう一度お試しください。"
 active = None
 began = {}  # 処理を始めたときの system.uptime()。眠っていた時間を、処理時間に数えない
@@ -315,9 +315,9 @@ def audio_sizes(notes=None):
 
 def drop_audio(j):
     with contextlib.suppress(OSError):
+        (directory(j) / CLEAR).unlink(missing_ok=True)  # 先に消す。再生中で消せなければ、元の音声も残して次に試す
         (directory(j) / "source").unlink(missing_ok=True)
         (directory(j) / "playback.mp3").unlink(missing_ok=True)
-        (directory(j) / CLEAR).unlink(missing_ok=True)
         audio_place.discard(j)
         update(j, audioDeleted=True, audioAt=None)
 
@@ -350,7 +350,7 @@ def delete_sounds(ids):
 
 def trim(now):
     if keeper.time_to_trim(now):
-        for j in keeper.policy.excess([r for r in audio_sizes() if audio_place.sure(r[0])], busy):
+        for j in keeper.policy.excess([r for r in audio_sizes(store.all()) if audio_place.sure(r[0])], busy):
             drop_audio(j)
 
 
@@ -359,7 +359,7 @@ def set_keep(audio, result, trial=False, limit=None, percent=None):
     with lock:
         now = keeper.policy
         policy = retention.Policy(audio, result, now.limit if limit is None else limit, now.percent if percent is None else percent)
-        gone = policy.preview(store.all(), audio_sizes, time.time(), busy)
+        gone = policy.preview(store.all(), lambda: audio_sizes(store.all()), time.time(), busy)
         if not trial:
             keeper.save(policy)
     return gone

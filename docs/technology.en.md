@@ -146,7 +146,7 @@ Browser --> server.py --> jobs.py --> worker.py (one process per job)
 | Storage | No database. One folder per note. The original transcript is kept separately from your edits |
 | Mac and Windows | Differences are confined to `engines_*.py` (models), `system_*.py` (OS features) and `ollama_*.py` |
 | Dependencies | Versions pinned in `uv.lock` |
-| Models | Revision and SHA-256 pinned; a file that does not match is not used |
+| Speech models | Revision and SHA-256 pinned; a file that does not match is not used. Models for AI correction are downloaded and checked by Ollama |
 | Updates | Ed25519 signature and SHA-256 verified; if the new version does not start, the previous one is restored |
 
 ### Network protection
@@ -162,7 +162,7 @@ See [security](SECURITY.md) (Japanese) for the threats considered and what is no
 
 A second version of the recording, made only for playback. Transcription does not use it, and the recording itself is never changed.
 
-1. The audio is converted to 16 kHz mono and split into 60-second pieces. Each piece also gets the 3 seconds before it, so the joins do not change the sound.
+1. The audio is converted to 16 kHz mono and split into 60-second pieces. Each piece also gets the 3 seconds before it and the 0.2 seconds after it, so the joins do not change the sound.
 2. A speech enhancement model, [DPDFNet-8](https://huggingface.co/Ceva-IP/DPDFNet) (about 15 MB, runs on the CPU), reduces the background by up to 20 dB. Removing all of it would also cut into the voices.
 3. Rumble below 70 Hz is removed, the loudness of voices is evened out, and clipping is prevented.
 4. The result is saved as an m4a file of the same length, about 20 MB per hour.
@@ -173,11 +173,11 @@ We measured it by mixing synthetic Japanese speech with real noise from the [DEM
 
 | Noise | Voice level | Voice above background | Intelligibility (STOI) |
 |---|---|---|---|
-| Car | −44 → −21 dB | 2 → 27 dB | 0.98 → 0.95 |
-| Bus | −44 → −22 dB | 1 → 29 dB | 0.97 → 0.95 |
-| Café | −44 → −24 dB | 2 → 15 dB | 0.71 → 0.77 |
+| Car | −44 → −21 dB | 2 → 28 dB | 0.98 → 0.97 |
+| Bus | −44 → −21 dB | 1 → 30 dB | 0.97 → 0.97 |
+| Café | −44 → −24 dB | 2 → 14 dB | 0.71 → 0.79 |
 
-STOI drops slightly in the car and on the bus because processing alters the voice a little. We have not run a listening test with people.
+In recordings that are already quiet and clear, and where two people talk at once, STOI drops slightly because processing alters the voice a little; you can switch to the original sound. We have not run a listening test with people.
 
 ## 10. Models we tested but did not adopt
 

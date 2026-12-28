@@ -16,7 +16,7 @@ The AI runs on your computer. You can use the default settings or [choose a diff
 
 | Computer | What you need | Free disk space |
 |---|---|---|
-| **Mac** | Apple silicon (an M-series chip), at least 16 GB of memory and macOS 14 or later | About 30 GB |
+| **Mac** | Apple silicon (an M-series chip), at least 16 GB of memory and macOS 14 or later | About 37 GB on a Mac with 32 GB of memory or more, 27 GB otherwise |
 | **Windows (experimental)** | Windows 10 (22H2) or later, at least 16 GB of memory and an NVIDIA graphics card with at least 8 GB of its own memory | About 32 GB |
 
 We recommend a **Mac with 64 GB of memory** or a Windows PC like [the one we tested](windows.md) (in Japanese): Windows 11, NVIDIA RTX A5000 with 24 GB of video memory, 47 GB of system memory. Allow 50 GB of free disk space on either computer.
@@ -29,7 +29,7 @@ The download is 10 to 30 GB. Depending on your connection, installation can take
 
 ### Mac
 
-1. Download and open [HereScribe for Mac](https://github.com/Higomon/HereScribe/releases/download/v0.1.20/HereScribe-Mac-0.1.20.dmg), then double-click **Install HereScribe**.
+1. Download and open [HereScribe for Mac](https://github.com/Higomon/HereScribe/releases/download/v0.1.21/HereScribe-Mac-0.1.21.dmg), then double-click **Install HereScribe**.
 2. If macOS displays a warning, click **Done**. Open **System Settings → Privacy & Security** and click **Open Anyway** near the bottom.
 3. Click **Open Anyway** again. HereScribe opens when installation finishes.
 
@@ -50,7 +50,7 @@ The warning appears because the developer isn't enrolled in Apple's paid develop
 
 ### Windows (experimental)
 
-1. Download and open [HereScribe for Windows](https://github.com/Higomon/HereScribe/releases/download/v0.1.20/HereScribe-Windows-0.1.20.exe).
+1. Download and open [HereScribe for Windows](https://github.com/Higomon/HereScribe/releases/download/v0.1.21/HereScribe-Windows-0.1.21.exe).
 2. If you see a blue warning screen, click **More info** and then **Run anyway**.
 3. Click **Install**. HereScribe opens when installation finishes.
 

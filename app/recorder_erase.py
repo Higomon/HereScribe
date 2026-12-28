@@ -48,9 +48,9 @@ class RecorderEraser:
         self.settings = settings
         self.retry = {}  # 識別子 → 消せなかったレコーダーを、次に試す時刻
 
-    def remember(self, entry, mark, fingerprints):
+    def remember(self, entry, mark, fingerprints, chosen=False):
         """取り込んだときの控えに、消してよいことと、照合に使う指紋を書き足す。"""
-        if entry["job"] and self.settings["erase"]:
+        if entry["job"] and self.settings["erase"] and not chosen:
             entry["erase"] = True
         if mark in fingerprints:
             entry["fingerprint"] = fingerprints[mark]

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -36,6 +37,20 @@ class Pieces(unittest.TestCase):
             out = np.concatenate(list(clear_voice.cleaned(io.BytesIO(samples.tobytes()), 3)))
         np.testing.assert_array_equal(out, samples)
 
+    def test_no_gap_between_pieces(self):
+        """モデルは、渡した音の終わりを無音で返す。つなぎ目にも、録音の終わりにも残さない。"""
+
+        class Late(Same):
+            def run(self, samples, rate):
+                samples[-640:] = 0
+                return super().run(samples, rate)
+
+        for extra in (0, 1, 123, clear_voice.TAIL, clear_voice.TAIL + 1):
+            samples = np.ones(clear_voice.RATE * 6 + extra, dtype="<f4")
+            with patch.object(clear_voice, "denoiser", Late), patch.object(clear_voice, "PIECE", clear_voice.RATE * 2):
+                out = np.concatenate(list(clear_voice.cleaned(io.BytesIO(samples.tobytes()), 3)))
+            np.testing.assert_array_equal(out, samples)
+
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_small_voice_becomes_louder(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -55,6 +70,8 @@ class Pieces(unittest.TestCase):
         self.assertLess(abs(len(after) - len(before)), 1100)  # 時刻がずれない
         self.assertGreater(np.std(after), np.std(before) * 5)
         self.assertLess(np.abs(after).max(), 1)
+        with patch.object(clear_voice, "denoiser", Same), self.assertRaises(SystemExit):
+            clear_voice.make(source, target, 60)  # 録音の途中までしか読めなかった
 
 
 class Started(unittest.TestCase):
@@ -123,6 +140,48 @@ class Making(test_redo.Redo):
             self.assertTrue(listening.make(self.job))
         self.assertLess(time.monotonic() - began, 20)
         self.assertFalse(listening.path(self.job).exists())
+
+    def test_stops_without_progress(self):
+        """長さの分からない録音では、進み具合が出ない。それでも、音声を消したらすぐに止まる。"""
+        self.script("Path(sys.argv[2]).write_bytes(b'x')\ntime.sleep(60)")
+        began = time.monotonic()
+        threading.Timer(1, jobs.drop_audio, [self.job]).start()
+        self.assertTrue(listening.make(self.job))
+        self.assertLess(time.monotonic() - began, 20)
+        self.assertFalse((self.folder / listening.PART).exists())
+
+    def test_never_takes_the_sound_of_another_note(self):
+        """作る間に元の音声が移り、空いた名前を別のノートが使っても、その音を渡さない。"""
+        old, new = self.folder / "old.wav", self.folder / "new.wav"
+        old.write_bytes(b"A" * 100)
+        self.enterContext(patch.object(listening.audio_place, "ensure", return_value=True))
+        place = self.enterContext(patch.object(listening.audio_place, "find", return_value=old))
+        self.script("time.sleep(1)\nPath(sys.argv[2]).write_bytes(Path(sys.argv[1]).read_bytes())")
+
+        def swap():
+            old.rename(new)
+            old.write_bytes(b"B" * 100)
+            place.return_value = new
+
+        threading.Timer(0.3, swap).start()
+        self.assertTrue(listening.make(self.job))
+        self.assertFalse(listening.path(self.job).exists())
+        self.assertTrue(listening.make(self.job))  # 新しい場所から作り直す
+        self.assertEqual(listening.path(self.job).read_bytes(), b"A" * 100)
+
+    def test_not_asked_twice_and_no_room(self):
+        with patch.object(listening, "now", (self.job["id"], None)):
+            listening.ask(self.job)
+        self.assertEqual(listening.waiting, [])
+        with patch.object(listening.shutil, "disk_usage", return_value=type("U", (), dict(free=1000))):
+            self.assertFalse(listening.make(self.job))
+
+    def test_audio_stays_when_the_clear_voice_cannot_be_removed(self):
+        listening.path(self.job).write_bytes(b"x")
+        with patch.object(Path, "unlink", side_effect=PermissionError):  # Windows で再生中
+            jobs.drop_audio(self.job)
+        self.assertFalse(self.job.get("audioDeleted"))
+        self.assertTrue((self.folder / "source").exists())
 
     def test_failure_leaves_the_original(self):
         self.script("raise SystemExit(1)")
@@ -223,6 +282,57 @@ class HearScreen(test_redo.RedoScreen):
         p.reload()  # 開き直すと、また「声を強調」から
         p.click("#list button.name")
         self.until(p, "document.querySelector('#reviewAudio').src.endsWith('/clear')")
+        self.assertFalse(self.errors)
+
+    def test_what_is_done_while_the_sound_changes_wins(self):
+        self.ready()
+        p = self.open()
+        p.wait_for_selector("#hear", state="visible")
+        p.click("#dockPlay")
+        p.evaluate("""()=>{document.querySelector('#hear [data-hear=raw]').click();
+          const s=$('dockSeek');s.value='18';s.dispatchEvent(new Event('input'))}""")
+        self.until(p, "(a=>!a.paused&&a.currentTime>=18&&a.currentTime<22)($('reviewAudio'))")
+        p.evaluate("()=>{document.querySelector('#hear [data-hear=clear]').click();pickSections(true)}")
+        p.wait_for_timeout(700)
+        self.assertTrue(p.evaluate("$('reviewAudio').paused"))
+        self.assertTrue(p.evaluate("note.rows.every(r=>r.section.querySelector('.edit').inert)"))
+        p.keyboard.press("Escape")
+        self.assertTrue(p.evaluate("note.rows.every(r=>!r.section.querySelector('.edit').inert)"))
+        p.click("#hear button:has-text('原音')")
+        p.click("#back")  # 次に開くノートは、また「声を強調」から
+        p.click("#list button.name")
+        self.until(p, "$('reviewAudio').src.endsWith('/clear')")
+        self.assertFalse(self.errors)
+
+    def test_a_section_stops_after_a_split(self):
+        self.ready()
+        p = self.open()
+        p.wait_for_selector("#dockPlay", state="visible")
+        p.click(".section:first-child .transport > button")
+        self.until(p, "!$('reviewAudio').paused")
+        field = p.locator("#sections textarea").nth(1)
+        field.focus()
+        field.evaluate("e=>e.setSelectionRange(2,2)")
+        p.click(".section:nth-child(2) .split:enabled")
+        self.until(p, "note.rows.length===4&&!note.reshaping")
+        self.assertEqual(p.evaluate("note.selected"), 0)
+        p.evaluate("$('reviewAudio').currentTime=note.parts[0].end-.3")
+        self.until(p, "$('reviewAudio').paused")
+        self.assertLess(p.evaluate("$('reviewAudio').currentTime"), p.evaluate("note.parts[0].end") + 1)
+
+    def test_save_fails(self):
+        self.ready()
+        p = self.open()
+        p.evaluate("()=>{window.showSaveFilePicker=async()=>{throw new DOMException('','SecurityError')}}")
+        p.click("#saveMenu")
+        p.click("#saveClear:enabled")
+        self.until(p, "$('saveError').textContent.startsWith('音声を保存できません')")
+        p.evaluate("""()=>{window.asks=0;window.showSaveFilePicker=()=>{window.asks++;return new Promise((_,no)=>{window.no=no})};
+          $('saveClear').click();$('saveClear').click()}""")
+        self.assertEqual(p.evaluate("asks"), 1)
+        p.evaluate("no(new DOMException('','AbortError'))")
+        p.wait_for_selector("#saveClear:enabled")
+        self.assertEqual(p.inner_text("#saveError"), "")
         self.assertFalse(self.errors)
 
     def test_save_the_clear_voice(self):

@@ -11,7 +11,7 @@ let locale;
 const EN={
   '：':': ',
   '抜けの可能性':'Possibly missing','抜けの可能性 ':'Possibly missing: ','か所':'','本文に追加':'Add to text','無視':'Ignore',
-  '再文字起こし':'Transcribe again','文字起こしの操作':'Transcript actions','結果を確認':'Review results','話者分け':'Speakers','直したい所を選択':'Select what to fix','区間':' sections',' を選ぶ':' – select',
+  '再文字起こし':'Transcribe again','文字起こしの操作':'Transcript actions','結果を確認':'Review results','話者分け':'Speakers','直したい所を選択':'Select what to fix','音声を保存できません。保存先と空き容量を確認してください。':'The audio could not be saved. Check the folder and free space.',' を選ぶ':' – select',
   '再文字起こしの確認待ち':'New transcript ready to review','再文字起こしの順番待ち':'Waiting to transcribe again','再文字起こし中 ':'Transcribing again ',
   '再文字起こしの結果':'New transcript','元の文':'Current','新しい文':'New','元のまま':'Keep current','採用する':'Use','区間）':' sections)','保存済み ':'Saved: ','編集':'Edit','ファイルを選ぶ':'Choose a file','再文字起こしに使う用語辞書':'Glossary to use','変化なし ':'Unchanged: ','使わない':'None',
   '変わった所はありませんでした。':'Nothing changed.','本文が変わったため使用不可':'Text has changed; cannot use','手で直した区間':'Edited by hand','聞く':'Listen',

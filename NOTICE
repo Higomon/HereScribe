@@ -42,6 +42,18 @@ app/diarize.py の limit_voices は、OpenWhispr の diarizationPolicy.js を基
     https://creativecommons.org/licenses/by/4.0/
   pyannote segmentation-3.0（CNRS、sherpa-onnx の ONNX 版）  MIT
   3D-Speaker CAM++（3D-Speaker、sherpa-onnx の ONNX 版）  Apache-2.0
+  Silero VAD（Silero Team）  MIT
   DPDFNet-8（Ceva、Ceva-IP/DPDFNet の ONNX 版）  Apache-2.0
   Windows 版では、同じモデルの別の形式（Systran/faster-whisper-large-v3、Qwen/Qwen3-ASR-1.7B、
     sherpa-onnx の Parakeet）を取り寄せる。ライセンスは上と同じである。
+
+校正と文書作成のモデル（Gemma、Qwen など）は、Ollama が配布元から取り寄せる。
+それぞれのライセンスに従う。内容は ollama show --license モデル名 で確かめられる。
+
+install.sh と install.ps1 が取り寄せる主な部品。リポジトリには含まない。
+
+  sherpa-onnx  Apache-2.0
+  ONNX Runtime  MIT
+  segno  BSD-3-Clause
+  MLX、mlx-audio、mlx-whisper（Mac）  MIT
+  そのほかの部品と版は uv.lock にある。

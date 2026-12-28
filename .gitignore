@@ -17,5 +17,6 @@ models/
 *.mp4
 *.mov
 *.voicenote
+*.herescribe
 config.toml
 .pytest_cache/

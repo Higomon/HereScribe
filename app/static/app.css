@@ -399,7 +399,7 @@ html:has(#reader[open]){overflow:hidden}
  display:flex;align-items:center;gap:18px;padding:14px var(--end) 14px var(--pad);border-radius:var(--r-l);font-size:13px;font-variant-numeric:tabular-nums;
  background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:var(--float)}
 /* 再文字起こし。押したボタンがあった所に出し、下へ送っても上に残す */
-#redoBar{position:sticky;z-index:2;top:72px;margin:0 calc(-1*var(--end)) 24px calc(-1*var(--pad));
+#redoBar{position:sticky;z-index:2;top:calc(var(--bar,64px) + 8px);margin:0 calc(-1*var(--end)) 24px calc(-1*var(--pad));
  display:flex;align-items:center;gap:8px;padding:14px var(--end) 14px var(--pad);border-radius:var(--r-l);
  background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:var(--float)}
 #redoBar[hidden],.picking :is(#dock,#doubtList,.doubt,#makeMinutes){display:none}
@@ -766,7 +766,6 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  .dictTop,.dictContent,.dictBottom{padding-inline:20px}
  #dictError{padding-inline:20px}
  .noteBar .wrap{padding-block:6px}
- #redoBar{top:60px}
  .picking #redoCount{flex:0 0 100%;padding-block:4px}
  .picking :is(#redoCancel,#redoRun){flex:1}
  #saved:not(.error){display:none}  /* ボタンと 1 段に収める。失敗したときだけ出す */
@@ -793,6 +792,7 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
 }
 @media(pointer:coarse){
  button,#filter,#previewSpeed,#speed,#useSaved,.row .controls button{min-height:44px}
+ #hear .hearPick button{min-height:44px}
  #mute{display:none}/* 音量は本体のボタンで変える */
  .row .controls .icon{min-width:44px}
  .row .controls .icon{margin-right:-16px}

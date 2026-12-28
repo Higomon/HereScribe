@@ -210,6 +210,21 @@ class Auto(unittest.TestCase):
             self.assertNotIn(name, auto.automation.settings.path.read_text())
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_picked_recordings_stay_on_the_recorder(self):
+        """前から入っていた録音は、選んで取り込んでも、レコーダーから消す対象にしない。"""
+        sound(self.recorder / "old.wav")
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, False)
+        auto.automation.switch("erase", True)
+        sound(self.recorder / "next.wav")
+        self.reconnect()
+        self.assertTrue(auto.automation.recorders.fetch())
+        auto.automation.recorders.watch()
+        self.assertEqual(self.names(), ["next.wav", "old.wav"])
+        log = auto.automation.settings["recorders"][0]["log"]
+        self.assertEqual(sorted(bool(e.get("erase")) for e in log.values()), [False, True])
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_name_disappears_with_the_note(self):
         auto.automation.recorders.watch()
         auto.automation.recorders.add(ID, False)

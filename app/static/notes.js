@@ -179,6 +179,7 @@ async function openNote(job){
   const data=await api('/jobs/'+job.id+'/note');
   if(note)return;
   note=new NoteSession(data,job);
+  hearWish='clear';
   showName();
   $('noteEnd').textContent=(job.quality&&!job.quality.model?t('AIによる校正をしていない文字起こしです。'):job.quality?.missed?job.quality.missed+t('区間は校正できず、認識結果をそのまま載せています。'):t('AIによる文字起こしです。'))+t('人名・数字・決定事項は音声でご確認ください。');
   if(/話者分離に失敗|Speaker separation failed/.test(data.footer||''))$('noteEnd').textContent=t('話者分離に失敗しました。話者を手動で設定できます。');
@@ -221,7 +222,7 @@ function doubtsOf(i,field){
     const hear=button(t('聞く'),'go','hear',async()=>{
       const a=$('reviewAudio');
       if(!a.paused)return a.pause();
-      n.flow=true;a.currentTime=Math.max(n.parts[i].start,d.time-3);
+      n.flow=true;goTo(Math.max(n.parts[i].start,d.time-3));
       try{await a.play()}catch(e){if(e.name!=='AbortError')$('audioNote').textContent=t('音声を再生できません。')}
     });
     const done=async()=>{
@@ -257,11 +258,12 @@ function countDoubts(){
   $('doubtMore').hidden=shown.length===rows.length;
   $('doubtMore').textContent=t('残り')+(rows.length-shown.length)+t('か所を表示');
 }
+let aimed=null;  // 一覧から移った先の「聞く」。スペースキーで、そのまま聞ける
 function showDoubt(d){
   const box=$('sections').querySelector('.doubt[data-id="'+d.id+'"]');
   if(!box)return;
   box.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
-  box.querySelector('.hear').focus({preventScroll:true});
+  aimed=box.querySelector('.hear');aimed.focus({preventScroll:true});
 }
 // 改行した所で区間を分け、後ろを別の話者にする。ふたりなら、もうひとりのほうになる。
 function otherSpeaker(i){
@@ -286,7 +288,9 @@ async function reshape(change,focus,caret){
     if(!n.open)return;
     n.parts=r.parts;n.doubts=r.doubts;n.lastJoin=null;
     const top=$('reader').scrollTop,ready=$('dockTotal').textContent&&!$('dock').hidden;
+    const going=n.selected>=0&&!n.flow;
     n.selected=-1;drawSections();
+    if(going)selectRow(n.parts.findLastIndex(p=>p.start<=$('reviewAudio').currentTime+.05));  // 区間だけの再生は、分けた後の区間の終わりで止める
     for(const next of n.rows)next.play.disabled=!ready;
     $('reader').scrollTop=top;
     const field=n.rows[focus].field;
@@ -693,6 +697,7 @@ function attachPlayer(file){
   for(const row of n.rows)row.play.disabled=true;
   $('relink').textContent=isVideo(n.job.name)?t('音声付きノート・元動画を選ぶ'):t('音声付きノート・元音声を選ぶ');
   if(!file&&!n.job.hasAudio){
+    $('reader').classList.add('noHear');
     $('audioNote').textContent=(n.job.imported?'':t('音声の保管期間が終了しました。'))+
       (isVideo(n.job.name)?t('音声付きノートか元動画を選ぶと、この端末で再生できます。'):n.job.audioFingerprint?t('音声付きノートか元音声を選ぶと、この端末で再生できます。'):t('元の音声を選ぶと、この端末で再生できます。'));
     $('relink').hidden=false;
@@ -730,7 +735,7 @@ function attachPlayer(file){
 // 聞く音。「声を強調」は、開いたときに裏で作る。できるまでは原音で聞ける。
 // 切り替えは、再生の帯と、聞いている区間（PC では、マウスを重ねた区間も）に出す。どこで選んでも、ノート全体に効く。
 // ノートを開くたびに「声を強調」から始める。原音は、開いているノートだけ。
-let hearWish='clear';
+let hearWish='clear',saveTurn=0;  // saveTurn は、保存の小窓を開いた回数
 function hearSwitch(){
   const box=node('span','hearPick');box.setAttribute('role','group');box.setAttribute('aria-label',t('聞く音'));
   for(const [wish,name] of [['clear',t('声を強調')],['raw',t('原音')]]){
@@ -747,6 +752,7 @@ function hearSwitch(){
 function paintHear(box,sound,clear){
   const [strong,raw]=box.children,making=typeof clear==='number';
   strong.disabled=clear!=='ready';
+  box.setAttribute('aria-label',t('聞く音'));raw.textContent=t('原音');  // 途中で言語を変えたときのため
   const dock=box.parentElement?.id==='hear',name=t('声を強調');
   strong.textContent=dock?name+(making?' '+clear+'%':''):name.split(' ')[0];  // 区間のそばは狭いので、英語では Clear だけ
   strong.setAttribute('aria-pressed',sound==='clear');raw.setAttribute('aria-pressed',sound==='audio');
@@ -761,17 +767,25 @@ function syncHear(){
   const sound=wants&&clear==='ready'?'clear':'audio';
   for(const box of $('reader').querySelectorAll('.hearPick'))paintHear(box,sound,clear);
   if(n.sound===sound)return;
-  // 途中で替わっても、同じ所から続ける。
-  const at=n.sound?n.hearAt??a.currentTime:0,going=n.sound&&(n.hearOn??!a.paused),flow=n.flow;
-  n.sound=sound;n.hearAt=at;n.hearOn=going;
+  // 途中で替わっても、同じ所から続ける。読み込む間に場所を変えたり止めたりしたら、そちらに従う（goTo と hush）。
+  if(n.sound)n.next={at:n.next?.at??a.currentTime,on:n.next?.on??!a.paused};
+  n.sound=sound;
   a.src='.'+noteUrl(n)+'/'+sound;
-  if(at||going)a.addEventListener('loadedmetadata',()=>{
-    if(n!==note||n.sound!==sound)return;
-    n.hearAt=n.hearOn=undefined;
-    a.currentTime=at;n.flow=flow;track();
-    if(going)a.play().catch(()=>{});
+  const next=n.next;
+  if(next)a.addEventListener('loadedmetadata',()=>{
+    if(n!==note||n.next!==next)return;
+    n.next=undefined;
+    a.currentTime=next.at;track();
+    if(next.on)a.play().catch(()=>{});
   },{once:true});
-  else n.hearAt=n.hearOn=undefined;
+}
+function goTo(time){
+  if(note.next)note.next.at=time;
+  $('reviewAudio').currentTime=time;
+}
+function hush(){
+  if(note?.next)note.next.on=false;
+  $('reviewAudio').pause();
 }
 // 下の帯は録音を通して再生し、いまの発言を追いかける。区間の再生ボタンは、その区間だけを再生する。
 function paintDock(){
@@ -819,6 +833,8 @@ function followRow(){
     section.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
 function setupDock(){
+  // 上の帯は、狭い画面や英語で 2 段になる。再文字起こしの帯を、その下に付ける
+  new ResizeObserver(()=>$('reader').style.setProperty('--bar',document.querySelector('.noteBar').offsetHeight+'px')).observe(document.querySelector('.noteBar'));
   new ResizeObserver(paintVoices).observe($('voices'));
   const a=$('reviewAudio');
   // 触れた所の話者と時刻を見せる。
@@ -838,9 +854,11 @@ function setupDock(){
   document.addEventListener('pointerdown',()=>{tabbed=false},true);
   document.addEventListener('keydown',e=>{
     if(e.key==='Tab')tabbed=true;
-    if(e.key!==' '||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;
+    if(e.key!==' '||e.isComposing||e.keyCode===229||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;
     if(!$('reader').open||document.querySelector('dialog[open]:not(#reader)')||!$('dock').getClientRects().length||$('dockPlay').disabled)return;
-    const at=e.target;
+    const at=e.target,first=at===aimed;
+    aimed=null;
+    if(first)return;
     // 再生の帯の中では、聞く音や速度を選んだあとでも、必ず再生と一時停止。
     if(!$('dock').contains(at)&&(at.matches('textarea,select,input:not([type=range])')||at.matches('button,a,summary')&&tabbed))return;
     e.preventDefault();
@@ -854,7 +872,7 @@ function setupDock(){
     note.flow=true;followRow();
     try{await a.play()}catch(e){if(e.name!=='AbortError')$('audioNote').textContent=t('音声を再生できません。')}
   };
-  $('dockSeek').oninput=()=>{note.flow=true;a.currentTime=Number($('dockSeek').value);track()};
+  $('dockSeek').oninput=()=>{note.flow=true;goTo(Number($('dockSeek').value));track()};
 }
 function selectRow(i){
   const prev=note.rows[note.selected];
@@ -890,8 +908,8 @@ async function playPart(i){
   n.flow=false;
   if(n.selected===i&&!a.paused){a.pause();return}
   if(n.selected!==i){
-    a.pause();selectRow(i);a.currentTime=row.part.start;
-  }else if(a.currentTime>=row.end-0.04)a.currentTime=row.part.start;
+    a.pause();selectRow(i);goTo(row.part.start);
+  }else if(a.currentTime>=row.end-0.04)goTo(row.part.start);
   try{await a.play()}catch(e){if(e.name!=='AbortError')$('audioNote').textContent=t('音声を再生できません。')}
 }
 function chooseFormat(kind){
@@ -1037,26 +1055,29 @@ function setupNotes(){
     $('saveText').disabled=note.page!=='text'&&!note.reportText;
     $('exportPage').textContent=t('表示中の「')+(say(note.job.outputs?.[note.page]?.name)||t('文字起こし'))+t('」のみ');
     $('saveError').textContent=busy?t('ノート一式は文書の作成後に保存できます。'):'';
-    $('saveBox').showModal();
+    saveTurn++;$('saveBox').showModal();
   };
   $('saveClose').onclick=()=>$('saveBox').close();
   $('saveClear').onclick=async()=>{
-    const n=note,name=bareName(n.job.name)+'_'+t('声を強調')+'.m4a';
+    const n=note,name=bareName(n.job.name).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'_'+t('声を強調')+'.m4a';
+    const turn=saveTurn,here=()=>note===n&&turn===saveTurn&&$('saveBox').open;
     $('saveError').textContent='';
-    let place;
-    if(window.showSaveFilePicker){  // 置く場所を選べるブラウザ。ほかでは「ダウンロード」に入る
-      try{place=await showSaveFilePicker({suggestedName:name,types:[{accept:{'audio/mp4':['.m4a']}}]})}
-      catch(e){if(e.name==='AbortError')return}
-    }
     n.savingClear=true;describeClear(n);
     try{
+      let place;
+      if(window.showSaveFilePicker)  // 置く場所を選べるブラウザ。ほかでは「ダウンロード」に入る
+        place=await showSaveFilePicker({suggestedName:name,types:[{accept:{'audio/mp4':['.m4a']}}]});
       const sound=await api(noteUrl(n)+'/clear');
       if(place){
         const file=await place.createWritable();
         await file.write(sound);await file.close();
       }else save(name,sound);
-      if(note===n)$('saveBox').close();
-    }catch(e){if(note===n)$('saveError').textContent=problem(e)}
+      if(here())$('saveBox').close();
+    }catch(e){
+      if(e.name==='AbortError')return;  // 場所を選ぶ画面を閉じた
+      const why=e instanceof DOMException&&e.name!=='TimeoutError'?t('音声を保存できません。保存先と空き容量を確認してください。'):problem(e);
+      if(here())$('saveError').textContent=why;else message(why);
+    }
     finally{n.savingClear=false;if(note===n)describeClear(n)}
   };
   $('exportNote').onclick=$('exportAudio').onclick=async e=>{

@@ -10,7 +10,7 @@ QZT社の[小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14
 
 | ファイル | 用途 |
 |---|---|
-| [QZT-IC-recorder-clip-holder.stl](QZT-IC-recorder-clip-holder.stl) | 形のデータ。どの3Dプリンターでも使える。GitHubの画面で、回して見られる |
+| [QZT-IC-recorder-clip-holder.stl](QZT-IC-recorder-clip-holder.stl) | 形のデータ。ほかの3Dプリンターで使うとき用。GitHubの画面で、回して見られる |
 | [QZT-IC-recorder-clip-holder_BambuLab-A1_PETG.3mf](QZT-IC-recorder-clip-holder_BambuLab-A1_PETG.3mf) | Bambu Lab A1で、PETGを使って印刷するための設定入りデータ |
 
 ## 印刷の設定

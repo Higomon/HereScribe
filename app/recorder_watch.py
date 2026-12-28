@@ -158,7 +158,8 @@ class RecorderMonitor(taking.Collector):
     def note(self, source, group, done, about):
         for mark, _, _, made in group:
             entry = dict(job=done.job, made=made, **(dict(short=True) if about.get("short") else {}))
-            self.eraser.remember(entry, mark, about.get("fingerprints", {}))
+            chosen = mark in source.get("asked", [])  # 画面で選んで取り込んだもの。前から入っていた録音なので、消さない
+            self.eraser.remember(entry, mark, about.get("fingerprints", {}), chosen)
             source.setdefault("log", {})[mark] = entry
 
     def set_clocks(self):
