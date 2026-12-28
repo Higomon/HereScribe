@@ -149,8 +149,7 @@ class Remote(unittest.TestCase):
     def test_server_itself_is_sent_to_the_app(self):
         """サーバー自身に登録を求めない。"""
         r = self.call("GET", "/", sender="100.64.0.1")
-        self.assertEqual(r.status, 403)
-        self.assertIn("アプリで使用", r.data.decode())
+        self.assertEqual((r.status, r.getheader("Location")), (302, server.ORIGIN + "/"))
         self.assertEqual(self.call("POST", "/ask", {}, sender="100.64.0.1").status, 403)
         self.assertEqual(remote.pairing.asking, {})
 

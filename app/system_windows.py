@@ -405,6 +405,15 @@ def volume(mount):
     return (name.value, serial.value) if found else ("", 0)
 
 
+def outside(path):
+    """Windows の入っていないドライブやネットワークの場所なら、その名前。つながっていなくても答える。"""
+    drive = Path(path).drive
+    if drive.upper() == Path.home().drive.upper():
+        return ""
+    name = volume(drive + "\\")[0]
+    return f"{name} ({drive})" if name else drive
+
+
 def volume_id(mount):
     serial = volume(mount)[1]
     return f"{serial:08X}" if serial else ""

@@ -210,6 +210,105 @@ class Auto(unittest.TestCase):
             self.assertNotIn(name, auto.automation.settings.path.read_text())
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_plugged_recorder_is_shown(self):
+        watcher = auto.automation.recorders
+        state = lambda: [(r["name"], r["done"], r["all"], r["made"]) for r in watcher.shown() if r["here"]]
+        watcher.watch()
+        self.assertEqual(state(), [])  # 登録していない機器は出さない
+        watcher.add(ID, False)
+        self.assertEqual(state(), [("IC RECORDER", 0, None, 0)])
+        watcher.watch()
+        self.assertEqual(state(), [("IC RECORDER", 0, 0, 0)])
+        for name in ("a.wav", "b.wav"):
+            sound(self.recorder / name)
+        seen, take = [], taking.take_group
+        with patch.object(taking, "take_group", lambda *a: (seen.append(state()[0][1:]), take(*a))[1]):
+            for path in list(watcher.mounted):
+                watcher.forget(path)
+            watcher.watch()
+        self.assertEqual(seen, [(0, 2, 0), (1, 2, 1)])
+        self.assertEqual(state(), [("IC RECORDER", 2, 2, 2)])
+        with patch.object(system, "volumes", lambda: set()):  # 外した
+            watcher.watch()
+            self.assertEqual(state(), [])
+            row = watcher.shown()[0]
+            self.assertEqual((row["name"], row["here"]), ("IC RECORDER", False))
+            self.assertTrue(row["last"])
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_two_recorders_with_the_same_name(self):
+        """見分けは識別子でする。画面では、呼び名を変えられる。"""
+        watcher = auto.automation.recorders
+        other = self.root / "volumes/IC RECORDER 1"
+        other.mkdir()
+        with patch.object(system, "volume_id", lambda p: "B" if p == other else "A"), patch.object(system, "volume_name", lambda p: "NO NAME"):
+            watcher.watch()
+            self.assertTrue(watcher.add("A", False) and watcher.add("B", False))
+            self.assertEqual([r["name"] for r in watcher.shown()], ["NO NAME", "NO NAME 2"])
+            self.assertTrue(watcher.rename("A", "  胸ポケット用 "))
+            self.assertFalse(watcher.rename("C", "x"))
+            for bad in ("", " ", "x" * 41, None):
+                self.assertRaises(ValueError, watcher.rename, "A", bad)
+            rows = watcher.shown()
+            self.assertEqual([r["name"] for r in rows], ["胸ポケット用", "NO NAME 2"])
+            self.assertIn("free", rows[0])
+            for n, folder in enumerate((self.recorder, other)):
+                sound(folder / f"REC00{n}.wav")
+            self.reconnect()
+            self.assertEqual(sorted(watcher.origins().values()), ["NO NAME 2", "胸ポケット用"])
+            self.assertEqual([r["name"] for r in watcher.listed("B")["rows"]], ["REC001.wav"])
+            self.assertEqual(watcher.listed()["total"], 2)
+            take = watcher.take_new
+
+            def broken(source, folder):
+                if source["id"] == "A":
+                    raise PermissionError
+                return take(source, folder)
+
+            with patch.object(watcher, "take_new", broken):
+                self.reconnect()
+            self.assertEqual([bool(r["problem"]) for r in watcher.shown()], [True, False])  # 1 台の不調を、ほかに出さない
+            self.assertTrue(watcher.problem)
+
+    @unittest.skipUnless(support.sync_playwright, "Playwright と Chrome が必要")
+    def test_plugged_recorder_on_the_first_screen(self):
+        base = dict(id=ID, name="IC RECORDER", here=True, done=0, all=None, made=0, problem="", last=1798400000, free=5_200_000_000, bytes=8_000_000_000)
+        rows = []
+        support.start(self, auto.automation.recorders, shown=lambda: rows)
+        auto.automation.settings.save(recorders=[dict(id=ID, name="NO NAME", seen=[])])
+        url = support.serve(self)
+        with support.sync_playwright() as w:
+            browser = w.chromium.launch(channel="chrome")
+            for language, words in (("ja", ("録音を確認中", "インポート中 2／5件", "5件をインポート済み", "新しい録音なし", "つなぎ直してください")),
+                                    ("en", ("checking", "importing 2／5", "5 imported", "no new recordings", "Reconnect"))):
+                rows[:] = [dict(base), dict(id="B", name="NO NAME 2", here=False, last=1798400000)]
+                p = browser.new_page(viewport=dict(width=1100, height=800), locale=language)
+                p.goto(url + "/#" + support.server.entry)
+                steps = ({}, dict(done=1, all=5), dict(done=5, made=5), dict(made=0, all=0, done=0), dict(problem="レコーダーを読めません。つなぎ直してください。"))
+                for k, (step, word) in enumerate(zip(steps, words)):
+                    rows[0].update(step)
+                    p.evaluate("refresh()")
+                    p.locator("#plugged button", has_text=word).wait_for()
+                    if os.environ.get("SHOTS"):
+                        p.screenshot(path=f"{os.environ['SHOTS']}/plugged-{language}-{k}.png")
+                p.click("#plugged button >> nth=0")
+                p.wait_for_selector("#recordedBox[open]")
+                p.locator("#recordedTitle", has_text="NO NAME").wait_for()
+                p.click("#recordedClose")
+                rows.clear()
+                p.evaluate("refresh()")
+                p.wait_for_selector("#plugged", state="hidden")
+            p.evaluate("$('flowOpen').click()")
+            p.click("#autoRecorders .rename")
+            p.fill("#autoRecorders input", "My pocket")
+            if os.environ.get("SHOTS"):
+                p.screenshot(path=f"{os.environ['SHOTS']}/recorder-rename.png")
+            p.keyboard.press("Enter")
+            p.locator("#autoRecorders .rename", has_text="My pocket").wait_for()
+            self.assertEqual(auto.automation.settings["recorders"][0]["name"], "My pocket")
+            browser.close()
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_picked_recordings_stay_on_the_recorder(self):
         """前から入っていた録音は、選んで取り込んでも、レコーダーから消す対象にしない。"""
         sound(self.recorder / "old.wav")

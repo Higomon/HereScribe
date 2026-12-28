@@ -291,7 +291,7 @@ async function sendBatch(files,options){
       if(!await send(id,f))failed++;
     }catch(e){failed++;message(f.name+t('：')+problem(e))}
   }
-  if(skipped)message(t('取り込み済みの録音を除外　')+skipped+t('件'));
+  if(skipped)message(t('インポート済みの録音を除外　')+skipped+t('件'));
   else if(!failed)message(files.length+t('件を受け付けました。'),true);
 }
 function send(id,f){
@@ -430,7 +430,7 @@ async function promptAction(title,subject,details,label,fn,add=false){
   refresh();
   return true;
 }
-const askSame=(same,fn)=>promptAction(t('取り込み済みの録音です'),same.name,new Date(same.created*1000).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short'}),t('取り込む'),fn,true);
+const askSame=(same,fn)=>promptAction(t('インポート済みの録音です'),same.name,new Date(same.created*1000).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short'}),t('インポート'),fn,true);
 $('cancel').onclick=()=>$('deleteBox').close();
 function save(name,data){
   const link=document.createElement('a');
@@ -484,7 +484,7 @@ function render(j,box){
   if(j.state==='uploading'&&uploads.get(j.id)?.percent) state+=' '+uploads.get(j.id).percent+'%';
   const doneTypes=j.state==='done'?[t('文字起こし'),...Object.values(j.outputs||{}).map(v=>say(v.name)||t('文書'))].join('・'):kind;
   if(j.kind==='speech'&&j.state==='running')state=speechStep(j)+(pinned||j.percent==null?'':'　'+j.percent+'%');
-  const status=node('div','status '+j.state,(j.imported?t('取込済み　'):'')+doneTypes+(j.state==='done'?'':'　'+state));
+  const status=node('div','status '+j.state,(j.imported?t('インポート済み　'):'')+doneTypes+(j.state==='done'?'':'　'+state));
   if(eta&&!pinned){
     const forecast=node('span','eta');
     forecast.append(eta);status.append(forecast);
@@ -502,7 +502,7 @@ function render(j,box){
   const expiry=[j.audioExpires?t('音声 ')+formatDate(j.audioExpires):'',j.hasText&&j.expires?t('ノート ')+formatDate(j.expires):''].filter(Boolean).join(' ／ ');
   const made=new Date(j.created*1000),days=Math.round((new Date().setHours(0,0,0,0)-new Date(made).setHours(0,0,0,0))/864e5);
   const accepted=(days===0?t('今日'):days===1?t('昨日'):made.toLocaleDateString(locale,{year:made.getFullYear()===new Date().getFullYear()?undefined:'numeric',month:'short',day:'numeric'}))+' '+clock(j.created);
-  const timing=accepted+(expiry?t('　削除予定　')+expiry:'');
+  const timing=accepted+(j.from?'　'+j.from:'')+(expiry?t('　削除予定　')+expiry:'');
   left.append(node('div','info',timing));
   async function control(action){await api(path+'/'+action,'POST');refresh()}
   if(!pinned&&['queued','running'].includes(j.state)){
@@ -595,6 +595,26 @@ function showTwice(next,items){
   if(!same)return void answer(false).catch(()=>{});
   askSame(same,()=>answer(true)).then(yes=>{if(!yes)answer(false).catch(()=>{})});
 }
+// 登録済みのレコーダー。つながっているか、取り込みの進み、空き容量。押すと、中の録音と、取り込んだかどうかを見られる。
+let pluggedFor='';
+function showPlugged(rows){
+  const now=JSON.stringify([lang,rows]),box=$('plugged');
+  if(now===pluggedFor)return;
+  pluggedFor=now;box.hidden=!rows.length;
+  box.replaceChildren(...rows.map(r=>{
+    const b=node('button','');
+    const text=r.problem?say(r.problem):!r.here?t('未接続')+(r.last?'　'+t('最後の接続 ')+new Date(r.last*1000).toLocaleDateString(locale,{month:'numeric',day:'numeric'}):''):r.all===null?t('接続中　録音を確認中'):r.done<r.all?t('接続中　インポート中 ')+(r.done+1)+'／'+r.all+t('件'):
+      r.made?t('接続中　')+r.made+t('件をインポート済み'):t('接続中　新しい録音なし');
+    b.innerHTML='<svg class="i" aria-hidden="true"><use href="#recorderIcon"/></svg>';
+    b.firstChild.dataset.tip=t('ICレコーダー');
+    const name=node('b','withPath',r.name),small=node('small',r.problem?'bad':'',text);
+    name.append(small);b.append(name);b.classList.toggle('away',!r.here);
+    if(r.bytes)b.append(node('span','room',t('空き ')+readableSize(r.free)+'／'+readableSize(r.bytes)));
+    b.insertAdjacentHTML('beforeend','<svg class="i go" aria-hidden="true"><use href="#chev"/></svg>');
+    b.setAttribute('aria-haspopup','dialog');b.onclick=()=>showRecorder(r);
+    return b;
+  }));
+}
 // AirDrop で届いた曲。タグで見分け、まとめて 1 回だけ聞く。
 function showMusic(songs){
   if(!songs?.length||document.querySelector('dialog[open]'))return;
@@ -670,6 +690,7 @@ async function refresh(){
     showAsking(latest.asking);
     showTwice(latest.twice?.[0],rows);
     showMusic(latest.music);
+    showPlugged(latest.recorders||[]);
     longest=usage.longest||Infinity;
     showSettings(next);
     $('version').textContent=latest.version||'';
@@ -717,6 +738,9 @@ async function showSpace(rows){
     if(spaceFor!==now)return;
     // ディスクの空きと合わせた全体に対する割合。上限は「自動削除」で見せる。
     const notes=Math.max(0,r.bytes-r.audioBytes),whole=r.bytes+r.free;
+    $('spaceIcon').setAttribute('href',r.disk?'#diskIcon':'#pcIcon');
+    $('spaceIcon').parentElement.dataset.tip=r.disk?t('外付けディスク'):t('内蔵ディスク');
+    $('spaceName').textContent=r.disk||(away?local(lang==='en'?'Your Mac':'Mac'):t('このMac'));
     $('spaceUsed').textContent=t('使用中 ')+readableSize(r.bytes);
     $('spaceLeft').textContent=r.free?t('空き ')+readableSize(r.free):t('保存先が未接続');
     [r.audioBytes,notes].forEach((size,k)=>{
@@ -1264,6 +1288,7 @@ function setupAudio(){
     catch(e){if(e.code!==409)message(problem(e))}
     show();
   };
+  box.addEventListener('close',()=>{spaceFor='';refresh()});  // 置く場所が変われば、空きも変わる
   $('audioOpen').onclick=()=>{box.showModal();show()};
   $('audioClose').onclick=()=>box.close();
   box.onclose=()=>{clearTimeout(timer);spaceFor=''};  // 空きは置き場所で変わる

@@ -12,7 +12,7 @@ import taking
 SETTLE = 4  # 書き込みがこの秒数止まってから取り込む
 NO_INBOX = "見張るフォルダを読めません。つなぎ直すか、選び直してください。"
 OWN_FOLDER = "HereScribeが音声を置くフォルダです。別のフォルダを選んでください。"
-WAITING = "空き容量が足りません。空きしだい、続きを取り込みます。"
+WAITING = "空き容量が足りません。空きしだい、続きをインポートします。"
 
 
 class InboxMonitor(taking.Collector):

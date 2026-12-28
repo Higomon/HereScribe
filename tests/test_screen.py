@@ -368,20 +368,32 @@ class Screen(unittest.TestCase):
             self.mock_service(route)
         p.wait_for_function("document.querySelector('#spaceUsed').textContent.includes('GB')")
         self.assertEqual(p.evaluate(top), before)  # 容量が後から届いても、一覧はずれない
-        self.assertEqual(p.locator("#space small, #space b").all_inner_texts(), ["使用中 1.2 GB", "空き 500 GB", "音声 1.2 GB", "ノート 50 MB"])
+        self.assertEqual(p.locator("#space small, #space b").all_inner_texts(), ["このMac\n使用中 1.2 GB", "使用中 1.2 GB", "空き 500 GB", "音声 1.2 GB", "ノート 50 MB"])
         # 容量は一覧の一部ではない。見出しより上に、間を空けて置く。
         gap = p.evaluate("document.querySelector('.listTitle').getBoundingClientRect().top-document.querySelector('#space').getBoundingClientRect().bottom")
         self.assertGreaterEqual(gap, 40)
         widths = p.locator("#spaceBar > *").evaluate_all("x=>x.map(e=>e.getBoundingClientRect().width)")
         self.assertTrue(widths[0] >= 4 and widths[1] >= 4)  # 少なくても見える
-        self.keep.update(bytes=90e9, audioBytes=89.4e9, free=210e9)
+        self.assertEqual(p.get_attribute("#spaceIcon", "href"), "#pcIcon")
+        self.keep.update(bytes=90e9, audioBytes=89.4e9, free=210e9, disk="SSD-1")
         self.jobs = self.jobs[:1]
         p.wait_for_function("document.querySelector('#space').textContent.includes('89.4 GB')")
+        self.assertEqual((p.inner_text("#spaceName"), p.get_attribute("#spaceIcon", "href")), ("SSD-1", "#diskIcon"))  # どこの空きかが分かる
+        for spot, words in (("#importNote", "ノートをインポート"), ("#menuOpen", "設定"), ("#space > .i", "外付けディスク")):  # 絵だけの所は、載せると名前が出る
+            p.hover(spot)
+            p.wait_for_function("words=>document.querySelector('#tip:popover-open')?.textContent===words", arg=words)
+        p.mouse.move(5, 5)
+        p.wait_for_function("!document.querySelector('#tip:popover-open')")
+        self.assertEqual(p.get_attribute("#menuOpen", "title"), "設定")
         if os.environ.get("SHOTS"):
+            p.evaluate("showPlugged([{id:'a',name:'胸ポケット用',here:true,done:5,all:5,made:5,problem:'',free:5.2e9,bytes:8e9},{id:'b',name:'NO NAME',here:false,last:1798400000}])")
+            p.evaluate("showPlugged=()=>{}")
             p.wait_for_timeout(600)
             p.screenshot(path=os.environ["SHOTS"] + "/space.png")
             p.set_viewport_size(dict(width=1200, height=812))
             p.wait_for_timeout(400)
+            p.hover("#importNote")
+            p.wait_for_timeout(300)
             p.screenshot(path=os.environ["SHOTS"] + "/space-wide.png")
         p.click("#space")
         p.wait_for_selector("#keepBox[open]")
@@ -888,7 +900,7 @@ class Screen(unittest.TestCase):
         p.route("**/recorded", lambda r: r.fulfill(json=dict(rows=rows, total=12, new=sum(x["state"] == "new" for x in rows))))
         p.click("#menuOpen")
         p.click("#flowOpen")
-        p.wait_for_function("document.querySelector('#nowRecorded').textContent==='未取り込み 2件'")
+        p.wait_for_function("document.querySelector('#nowRecorded').textContent==='未インポート 2件'")
         self.assertTrue(p.is_enabled("#documentsOpen"))
         self.shot("flow-2-ready")
         p.click("#autoErase")  # 元に戻せないので、オンにする前に確かめる

@@ -3,6 +3,7 @@
 もとの録音は変えない。消すのは recorder_erase.py、時刻を書くのは recorder_clock.py で、どちらも利用者がオンにしたときだけ。
 """
 
+import contextlib
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,7 @@ import titles
 
 RETRY = 60  # 空き不足などのときに、もう一度試すまでの秒数
 TWINS = "同じ番号の機器が2台あり、見分けられません。1台だけを接続してください。"
-WAITING = "空き容量が足りません。空きしだい、続きを取り込みます。"
+WAITING = "空き容量が足りません。空きしだい、続きをインポートします。"
 CONFIRM = 30  # 識別子を調べ直す間隔（秒）
 GLANCE = 5  # 画面に出す一覧を、読み直さずに使う秒数
 SHORT = 3  # 録音がこの秒数より短ければ、電源の入れ切りなどとみなして取り込まない
@@ -53,12 +54,13 @@ class RecorderMonitor(taking.Collector):
     def __init__(self, settings, eraser):
         super().__init__(settings)
         self.eraser = eraser
-        self.problem = ""
+        self.troubles = {}  # 識別子 → 困っていること。1 台の不調を、ほかの機器に出さない
         self.mounted = {}  # 場所 → 識別子（調べられないものは空）
         self.stamps = {}  # 場所 → 差し替えに気づくための印
         self.asked = {}  # 場所 → 識別子を最後に調べた時刻
         self.adjusted = {}  # 場所 → 次に時刻を合わせる時刻
         self.retry = {}  # 識別子 → 次に調べる時刻
+        self.steps = {}  # 識別子 → [済んだ数, 全部の数, 新しくノートにした数]。いまつないでいる間のこと
         self.glances = {}  # 場所 → (見た時刻, 中の録音)。画面に出すときだけ使う
 
     def refresh_mounts(self):
@@ -89,6 +91,7 @@ class RecorderMonitor(taking.Collector):
         return fresh
 
     def forget(self, path):
+        self.steps.pop(self.mounted.get(path), None)
         for kept in (self.mounted, self.stamps, self.asked, self.adjusted, self.glances):
             kept.pop(path, None)
 
@@ -96,6 +99,49 @@ class RecorderMonitor(taking.Collector):
         """識別子 → 場所。同じ識別子が 2 台つながっていれば、どちらか分からないので、どちらも使わない。"""
         keys = list(self.mounted.values())
         return {key: path for path, key in self.mounted.items() if key and keys.count(key) == 1}
+
+    @property
+    def problem(self):
+        """設定に出す 1 行。"""
+        known = [r["id"] for r in self.settings["recorders"]]
+        return next((self.troubles[k] for k in known if self.troubles.get(k)), "")
+
+    def origins(self):
+        """ノートの番号 → 取り込んだレコーダーの呼び名。2 台以上を登録したときだけ。"""
+        with self.settings.lock:
+            rows = self.settings["recorders"]
+            return {e["job"]: r["name"] for r in rows for e in r.get("log", {}).values() if e.get("job")} if len(rows) > 1 else {}
+
+    def shown(self):
+        """最初の画面に出す、登録済みのレコーダー。つながっていなければ here は False。
+
+        done と all は取り込みの進み。まだ中を調べていなければ all は None。made はつないでから取り込んだ数。
+        """
+        with self.settings.lock:
+            there = self.places()
+            rows = []
+            for r in self.settings["recorders"]:
+                path, (done, count, made) = there.get(r["id"]), self.steps.get(r["id"], (0, None, 0))
+                row = dict(id=r["id"], name=r["name"], here=bool(path), last=r.get("last"), problem=self.troubles.get(r["id"], ""))
+                if path:
+                    row.update(done=done, all=count, made=made, )
+                    with contextlib.suppress(OSError):
+                        size = shutil.disk_usage(path)
+                        row.update(free=size.free, bytes=size.total)
+                rows.append(row)
+            return rows
+
+    def rename(self, key, name):
+        """画面での呼び名。同じ「NO NAME」が並んでも見分けられる。機器の中の名前は変えない。見分けは識別子でする。"""
+        name = " ".join(name.split()) if isinstance(name, str) else ""
+        if not 0 < len(name) <= 40:
+            raise ValueError
+        with self.settings.lock:
+            found = [r for r in self.settings["recorders"] if r["id"] == key]
+            for r in found:
+                r["name"] = name
+            self.settings.save()
+            return bool(found)
 
     def connected(self, source, folder):
         """いまもその機器か。見回りの間に、同じ場所へ別の機器が差し替えられることがある。"""
@@ -115,8 +161,11 @@ class RecorderMonitor(taking.Collector):
             there = self.places()
             due = [(known[key], path) for key, path in there.items() if key in known and self.retry.get(key, float("inf")) <= now]
             twins = known.keys() & (set(self.mounted.values()) - there.keys())
-            if twins or self.problem == TWINS:
-                self.problem = TWINS if twins else ""
+            for key in known:
+                if key in twins:
+                    self.troubles[key] = TWINS
+                elif self.troubles.get(key) == TWINS:
+                    del self.troubles[key]
         for recorder, path in due:
             if not self.connected(recorder, path):
                 continue
@@ -129,7 +178,7 @@ class RecorderMonitor(taking.Collector):
             except OSError:  # 読んでいる途中で抜かれた
                 left, problem = path.exists(), ""
             with self.settings.lock:
-                self.problem = problem or (WAITING if left else "")
+                self.troubles[recorder["id"]] = problem or (WAITING if left else "")
                 if left:
                     self.retry[recorder["id"]] = time.monotonic() + RETRY
         self.set_clocks()
@@ -140,7 +189,10 @@ class RecorderMonitor(taking.Collector):
         with self.settings.lock:
             seen = set(source["seen"])
         rows = [row for row in taking.recordings(folder) if row[0] not in seen]
-        left = self.collect(source, folder, recorder_parts.chains(rows, folder))
+        groups = recorder_parts.chains(rows, folder)
+        with self.settings.lock:
+            self.steps[source["id"]] = [0, len(groups), self.steps.get(source["id"], [0, 0, 0])[2]]
+        left = self.collect(source, folder, groups)
         with self.settings.lock:
             if left is False and self.settings.in_use(source):
                 source.update(last=time.time(), asked=[])
@@ -161,6 +213,12 @@ class RecorderMonitor(taking.Collector):
             chosen = mark in source.get("asked", [])  # 画面で選んで取り込んだもの。前から入っていた録音なので、消さない
             self.eraser.remember(entry, mark, about.get("fingerprints", {}), chosen)
             source.setdefault("log", {})[mark] = entry
+
+    def after(self, source, group, done):
+        if step := self.steps.get(source["id"]):
+            step[0] += 1
+            step[1] = max(step[:2])  # つなげずに 1 本ずつ取り込むと、増える
+            step[2] += done.outcome == taking.CREATED
 
     def set_clocks(self):
         """つながっているレコーダーの時刻を合わせる。"""
@@ -187,7 +245,9 @@ class RecorderMonitor(taking.Collector):
                 return False
         seen = [] if old else [row[0] for row in taking.recordings(path)]
         with self.settings.lock:
-            recorder = dict(id=key, name=system.volume_name(path), seen=seen)
+            name, used = system.volume_name(path), {r["name"] for r in self.settings["recorders"]}
+            same = next(n for n in (name, *(f"{name} {k}" for k in range(2, 100)), name + " +") if n not in used or n.endswith("+"))
+            recorder = dict(id=key, name=same, seen=seen)
             self.settings.save(recorders=[*self.settings["recorders"], recorder])
             self.retry[key] = time.monotonic()
         return True
@@ -249,15 +309,15 @@ class RecorderMonitor(taking.Collector):
                 )
         return sorted(rows, key=lambda r: (-r["made"], r["name"]))
 
-    def listed(self):
-        rows = self.recorded()
+    def listed(self, only=None):
+        rows = [r for r in self.recorded() if only in (None, r["recorder"])]
         return dict(rows=rows[:MAX_ROWS], total=len(rows), new=sum(r["state"] == "new" for r in rows))
 
-    def fetch(self, mark=None):
-        """取り込んでいない録音を取り込む。印がなければ、まだのもの全部。読めなかった録音は、選んだときだけ。"""
+    def fetch(self, mark=None, only=None):
+        """取り込んでいない録音を取り込む。印がなければ、まだのもの全部（only があれば、そのレコーダーの分だけ）。読めなかった録音は、選んだときだけ。"""
         wanted = {}
         for r in self.recorded():
-            if r["here"] and (r["state"] == "new" if mark is None else r["id"] == mark and r["state"] in ("new", "failed", "short")):
+            if r["here"] and only in (None, r["recorder"]) and (r["state"] == "new" if mark is None else r["id"] == mark and r["state"] in ("new", "failed", "short")):
                 wanted.setdefault(r["recorder"], set()).add(r["id"])
         if mark is not None:  # 分かれて保存された録音は、1 つ選べば続きも一緒に取り込む
             with self.settings.lock:

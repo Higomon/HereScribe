@@ -56,8 +56,8 @@ function updateTabs(){
   const n=note,j=n.job,busy=['queued','running','restarting','stopping'].includes(j.state);
   const speakerCount=new Set(n.parts.map(p=>p.speaker).filter(s=>s&&!unknown(s)&&!s.includes('／'))).size;
   const voices=speakerCount?t('　／　話者 ')+speakerCount+t('人（推定）'):'';
-  $('noteMeta').textContent=(j.recorded?dateText(j.recorded)+t(' 録音')+(j.guess?t('（日付は推定）'):''):dateText(j.created)+(j.imported?t(' 取込'):t(' 受付')))+voices+(j.audioLost?j.audioLost==='away'?t('　／　音声の保存先が未接続'):t('　／　音声ファイルなし'):'')+(j.audioExpires||j.expires?t('　／　削除予定　')+[j.audioExpires?t('音声 ')+dateText(j.audioExpires):'',j.expires?t('ノート ')+dateText(j.expires):''].filter(Boolean).join('　'):'');
-  $('noteSource').textContent=j.original?t('元のファイル名　')+j.original+(j.parts?t('　ほか')+(j.parts-1)+t('件を結合'):''):'';
+  $('noteMeta').textContent=(j.recorded?dateText(j.recorded)+t(' 録音')+(j.guess?t('（日付は推定）'):''):dateText(j.created)+(j.imported?t(' インポート'):t(' 受付')))+voices+(j.audioLost?j.audioLost==='away'?t('　／　音声の保存先が未接続'):t('　／　音声ファイルなし'):'')+(j.audioExpires||j.expires?t('　／　削除予定　')+[j.audioExpires?t('音声 ')+dateText(j.audioExpires):'',j.expires?t('ノート ')+dateText(j.expires):''].filter(Boolean).join('　'):'');
+  $('noteSource').textContent=(j.from?j.from+(j.original?'　／　':''):'')+(j.original?t('元のファイル名　')+j.original+(j.parts?t('　ほか')+(j.parts-1)+t('件を結合'):''):'');
   $('noteETA').textContent=completion(j);
   $('noteETA').hidden=!$('noteETA').textContent;
   $('makeMinutes').disabled=busy;
@@ -612,8 +612,8 @@ function describeAudio(job){
   $('audioChoice').textContent=ready?t('ノートと')+format+t('を1ファイルに保存')+(bytes?' ・ '+size:''):
     (video?t('音声付きノート・元動画を選ぶ'):t('音声付きノート・元音声を選ぶ'));
   $('exportAudio').classList.toggle('needsAudio',!ready);
-  $('audioSaveIcon').setAttribute('href',ready?'#save':'#folder');
-  $('saveHint').textContent=ready?(wav&&job.extractedFingerprint?t('再生用に圧縮済み。元のWAVは含みません。'):t('取り込むと音声を聞きながら編集できます。')):
+  $('audioSaveIcon').setAttribute('href',ready?'#exportIcon':'#folder');
+  $('saveHint').textContent=ready?(wav&&job.extractedFingerprint?t('再生用に圧縮済み。元のWAVは含みません。'):t('インポートすると音声を聞きながら編集できます。')):
     wav&&job.extractedFingerprint?t('元のWAVで再生できます。MP3付きの再保存には、保存済みの音声付きノートが必要です。'):
     video?t('元動画があれば、この端末で照合して再生できます。'):t('手元のファイルを照合して、このノートにつなぎ直します。');
 }
@@ -999,7 +999,7 @@ async function chooseNote(file){
       $('filter').value='';
       box.close();
       refresh();
-      try{await openNote(job)}catch{message(t('取り込みました。ノート一覧から開いてください。'),true)}
+      try{await openNote(job)}catch{message(t('インポートしました。ノート一覧から開いてください。'),true)}
     }catch(e){
       box.close();
       message(e.code===400?t('このノートは読み取れません。保存したファイルを確認してください。'):problem(e));

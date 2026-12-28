@@ -290,6 +290,11 @@ def free(home):
         return 0
 
 
+def disk_name():
+    """free が、どのディスクの空きか。このパソコンの中なら空。"""
+    return system.outside(state["folder"]) if state["folder"] else ""
+
+
 def prepare(folder):
     """音声のフォルダを、文字起こし前のものと一緒に作る。"""
     made = [Path(folder), beside(folder)] if Path(folder).name in PAIRS else [Path(folder)]

@@ -63,6 +63,7 @@ PAGES = {
     "/formats.js": "formats.js",
     "/backup.js": "backup.js",
     "/sounds.js": "sounds.js",
+    "/tip.js": "tip.js",
     "/settings.js": "settings.js",
     "/automation.js": "automation.js",
     "/mail.js": "mail.js",
@@ -98,11 +99,6 @@ def sheet(ja, en):
 STRANGER = sheet(
     ("この端末からは開けません", "Tailscale に、サーバーと同じアカウントでログインしてください（タグ付きの端末は使えません）。"),
     ("This device cannot open this page", "Log in to Tailscale with the same account as the server. Tagged devices cannot be used."),
-)
-# サーバー自身で、外の端末のための URL を開いたとき。登録は要らない。
-HERE = sheet(
-    ("「HereScribe」アプリで使用", "この URL はほかの端末用"),
-    ("Open the HereScribe app", "This address is for your other devices"),
 )
 model_cache = [0.0, []]
 model_lock = threading.Lock()
@@ -171,17 +167,19 @@ class Handler(BaseHTTPRequestHandler):
         with contextlib.suppress(OSError):  # 途中で切れた接続は、記録に残さない
             super().handle()
 
-    def reply(self, status, body, mime=None, cookie=None):
+    def reply(self, status, body, mime=None, cookie=None, place=None):
         if mime is None:
             mime = "application/json; charset=utf-8"
             body = json.dumps(body, ensure_ascii=False).encode()
-        return status, body, mime, cookie
+        return status, body, mime, cookie, place
 
-    def send_reply(self, status, body, mime, cookie):
+    def send_reply(self, status, body, mime, cookie, place):
         """応答はロックの中で確定し、通信は解放してから。"""
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
+        if place:
+            self.send_header("Location", place)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -404,10 +402,10 @@ class Handler(BaseHTTPRequestHandler):
         if url == "/auto":
             # Mac につないだ機器とフォルダを扱うので、Mac の前にいる人だけができる。
             return self.reply(403, {}) if self.away() else self.auto_settings(method)
-        if url == "/recorded":
+        if found := re.fullmatch(r"/recorded(?:/([\w-]{1,64}))?", url):
             if self.away():
                 return self.reply(403, {})
-            return self.reply(200, auto.automation.recorders.listed()) if method == "GET" else self.reply(405, {})
+            return self.reply(200, auto.automation.recorders.listed(found[1])) if method == "GET" else self.reply(405, {})
         if url == "/quit":
             if self.away() or method != "POST":
                 return self.reply(403, {})
@@ -551,11 +549,14 @@ class Handler(BaseHTTPRequestHandler):
             done = auto.automation.recorders.add(data.get("id"), data.get("old") is True)
         elif action == "remove":
             done = auto.automation.recorders.remove(data.get("id"))
+        elif action == "rename":
+            done = auto.automation.recorders.rename(data.get("id"), data.get("name"))
         elif action == "fetch":
             mark = data.get("id")
-            if mark is not None and not isinstance(mark, str):
+            only = data.get("recorder")
+            if not all(x is None or isinstance(x, str) for x in (mark, only)):
                 return self.reply(400, {})
-            done = auto.automation.recorders.fetch(mark)
+            done = auto.automation.recorders.fetch(mark, only)
         elif action == "documents":
             auto.automation.documents.set(data.get("documents"))
         elif action == "inboxPath":
@@ -601,7 +602,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET":
             with jobs.lock:
                 audio = sum(size for _, size in jobs.audio_sizes())
-            return self.reply(200, dict(jobs.keeper.policy.view(), bytes=jobs.used(), audioBytes=audio, free=audio_place.free(jobs.store.root)))
+            return self.reply(200, dict(jobs.keeper.policy.view(), bytes=jobs.used(), audioBytes=audio, free=audio_place.free(jobs.store.root), disk=audio_place.disk_name()))
         if self.away():
             return self.reply(403, {})
         if method != "POST":
@@ -741,8 +742,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def listing(self):
         models = local_models()
+        origins = auto.automation.recorders.origins()
         with jobs.lock:
-            rows = [dict(jobs.info(j), **listening.view(j)) for j in jobs.store.all()]
+            rows = [dict(jobs.info(j), **listening.view(j), **({"from": origins[j["id"]]} if j["id"] in origins else {})) for j in jobs.store.all()]
             return dict(
                 items=sorted(rows, key=lambda j: -j["created"]),
                 usage=dict(
@@ -762,6 +764,7 @@ class Handler(BaseHTTPRequestHandler):
                 version=update.VERSION,
                 update=None if self.away() else update.line(),
                 twice=[] if self.away() else [dict(id=k, note=n) for k, n in auto.automation.inbox.duplicates()],
+                recorders=[] if self.away() else auto.automation.recorders.shown(),
                 music=[] if self.away() else [dict(id=k, name=n) for k, n in auto.automation.inbox.songs()],
                 asking=remote.pairing.waiting(self.sender if self.away() else ""),
             )
@@ -887,9 +890,11 @@ class AwayHandler(Handler):
     def route(self):
         if self.command == "GET" and self.path == "/":
             who = remote.inspect(self.headers.get("Host"), self.sender)
-            if who in ("here", "stranger"):
+            if who == "here":  # サーバー自身で開いた。登録は要らないので、いつもの画面へ。# の後ろ（開くノート）は、ブラウザが引き継ぐ
+                return self.reply(302, b"", "text/html; charset=utf-8", place=ORIGIN + "/")
+            if who == "stranger":
                 english = not self.headers.get("Accept-Language", "ja").startswith("ja")
-                return self.reply(403, (HERE if who == "here" else STRANGER)[english], "text/html; charset=utf-8")
+                return self.reply(403, STRANGER[english], "text/html; charset=utf-8")
         return super().route()
 
 

@@ -291,6 +291,12 @@ def place_names(path):
     return list(path.relative_to(VOLUMES).parts if path.is_relative_to(VOLUMES) else path.parts[1:]) or [str(path)]
 
 
+def outside(path):
+    """外付けのディスクやネットワークの場所なら、その名前。起動ディスクなら空。つながっていなくても答える。"""
+    path = Path(path)
+    return path.relative_to(VOLUMES).parts[0] if path.is_relative_to(VOLUMES) and path != VOLUMES else ""
+
+
 def volumes():
     return {p for p in VOLUMES.iterdir() if not p.is_symlink() and os.path.ismount(p)}
 

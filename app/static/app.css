@@ -234,10 +234,31 @@ main{flex:1;padding:4px 0 72px}
 
 /* ノート一覧 */
 .listTitle{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:44px 0 14px;padding:0 var(--end) 0 var(--pad)}
+#importNote{width:38px;min-width:38px;height:38px;min-height:38px;padding:0;display:grid;place-items:center}
+#importNote .i{width:20px;height:20px}
+#tip{position:fixed;inset:auto;margin:0;border:0;padding:6px 10px;border-radius:var(--r-s);background:var(--ink);color:var(--bg);font-size:13px;font-weight:500;line-height:1.4;white-space:nowrap;pointer-events:none}
+#saveMenu{display:inline-flex;align-items:center;gap:7px}
+#saveMenu .i{width:18px;height:18px}
 .listTitle h3{margin-right:auto;font-size:28px;letter-spacing:-.01em}
 #space{display:block;width:100%;margin:32px 0 0;padding:4px var(--end) 4px var(--pad);border-radius:0;background:none;color:var(--ink);text-align:left;font-variant-numeric:tabular-nums}
+#plugged{margin-top:24px}
+#plugged .i:not(.go){width:22px;height:22px}
+#plugged button{padding-inline:var(--pad) var(--end)}
+#plugged button::before{left:var(--pad)!important;right:var(--end)!important}
+#plugged .bad{color:var(--red)}
+#plugged .room{flex:none;font-size:13px;font-weight:400;color:var(--dim);font-variant-numeric:tabular-nums}
+#plugged .away :is(b,.i:not(.go)){color:var(--dim)}
+#autoRecorders .rename{min-height:0;padding:0;background:none;font:inherit;color:inherit;text-align:left}
+#autoRecorders .rename .i{width:.8em;height:.8em;margin-left:.4em;color:var(--dim)}
+#autoRecorders b input{width:100%;min-height:0;padding:2px 8px;margin:-2px 0 -2px -8px;font:inherit}
 #space:disabled{opacity:1;cursor:default}
-#space:not([hidden])+.listTitle{margin-top:56px}
+#plugged:not([hidden])+.listTitle,#space:not([hidden])+[hidden]+.listTitle{margin-top:56px}
+#space:not([hidden])+#plugged{margin-top:14px}
+#space:not([hidden])+#plugged button:first-child::before{content:"";position:absolute;top:0;height:1px;background:var(--line)}
+#space{position:relative;padding-left:calc(var(--pad) + 36px)}
+#space>.i{position:absolute;left:var(--pad);top:16px;width:22px;height:22px}
+#space .spaceLine b{font-size:16px;font-weight:500}
+#space .spaceLine b small{display:block;font-size:12px;line-height:1.4}
 .spaceLine{display:flex;align-items:baseline;gap:4px 16px}
 .spaceLine b{margin-right:auto;font-size:15px;font-weight:700}
 .spaceLine small{font-size:13px;font-weight:400;color:var(--dim)}
@@ -752,6 +773,9 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  .timeline{grid-area:1/1/2/-1}
  #duration::before{content:"/ "}
  .listTitle{margin-top:42px}
+ #importNote{width:46px;height:46px}
+ #importNote .i{width:20px;height:20px}
+ #plugged small{word-break:keep-all}
  .row{padding-block:17px}
  #find{order:3;width:100%}
  #filter{flex:1;width:auto}

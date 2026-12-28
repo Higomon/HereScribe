@@ -20,6 +20,7 @@ function showFlow(r){
   $('flowNext').classList.toggle('off',!ready);
   for(const x of $('flowNext').querySelectorAll('button,select,input'))x.disabled=!ready;
 }
+let showRecorder;
 function setupAuto(){
   const boxes=['flow','recorded','inbox','documents','folder'].map(k=>$(k+'Box')),languages=[...document.querySelectorAll('.autoLanguage')];
   let timer,busy=false;
@@ -35,27 +36,30 @@ function setupAuto(){
     button.setAttribute('aria-label',title+' '+label);button.onclick=run;
     text.append(b,small);li.append(text,button);return li;
   };
-  let shown='',documents='',recorded='',whole=false;
+  let shown='',documents='',recorded='',whole=false,only=null;  // only は、1 台だけの録音を見ているとき
   // レコーダーの録音と、取り込んだかどうか。初めは新しいものだけを出す。
   const FEW=8,recordedAt=s=>new Date(s*1000).toLocaleString(locale,{hourCycle:'h23',year:new Date(s*1000).getFullYear()===new Date().getFullYear()?undefined:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const showRecorded=async r=>{
-    const list=r.recorders.length?await api('/recorded'):{rows:[],total:0,new:0};
+    const list=r.recorders.length?await api('/recorded'+(only&&$('recordedBox').open?'/'+only.id:'')):{rows:[],total:0,new:0};
     const tag=JSON.stringify([list,whole]);
     if(tag===recorded)return;
     recorded=tag;
-    $('recordedOpen').hidden=!list.total;$('nowRecorded').textContent=list.new?t('未取り込み ')+list.new+t('件'):list.total+t('件');
-    $('recordedList').replaceChildren(...list.rows.slice(0,whole?undefined:FEW).map(d=>{
+    const names=r.recorders.length>1&&!only?new Map(r.recorders.map(x=>[x.id,x.name])):new Map();
+    $('recordedTitle').textContent=only?r.recorders.find(x=>x.id===only.id)?.name||only.name:t('レコーダーの録音');
+    $('recordedOpen').hidden=!list.total;$('nowRecorded').textContent=list.new?t('未インポート ')+list.new+t('件'):list.total+t('件');
+    if(!list.total)$('recordedList').replaceChildren(node('li','',t('録音なし')));
+    else $('recordedList').replaceChildren(...list.rows.slice(0,whole?undefined:FEW).map(d=>{
       const li=node('li',''),text=node('div',''),when=recordedAt(d.made);
-      text.append(node('b','',d.name||when),node('small','',[d.name?when:'',d.state==='failed'?t('読み取り不可'):d.state==='short'?t('3秒未満'):d.deleted?t('ノートは削除済み'):''].filter(Boolean).join(' ・ ')));
+      text.append(node('b','',d.name||when),node('small','',[names.get(d.recorder),d.name?when:'',d.state==='failed'?t('読み取り不可'):d.state==='short'?t('3秒未満'):d.deleted?t('ノートは削除済み'):''].filter(Boolean).join(' ・ ')));
       li.append(text);
       if(d.here&&['new','failed','short'].includes(d.state)){
-        const b=button(t('取り込む'),'','',()=>act({action:'fetch',id:d.id}));
+        const b=button(t('インポート'),'','',()=>act({action:'fetch',id:d.id}));
         b.setAttribute('aria-label',(d.name||when)+' '+b.textContent);li.append(b);
-      }else if(!['failed','short'].includes(d.state))li.append(node('span','state',d.state==='waiting'?t('取り込み待ち'):t('取り込み済み')));
+      }else if(!['failed','short'].includes(d.state))li.append(node('span','state',d.state==='waiting'?t('インポート待ち'):t('インポート済み')));
       return li;
     }));
-    $('recordedAll').hidden=list.new<2;$('recordedAll').textContent=t('未取り込みをすべて取り込む')+' '+list.new+t('件');
-    $('recordedAll').onclick=()=>promptAction(t('すべて取り込みますか？'),list.new+t('件'),t('順番に文字起こし。件数が多いと時間がかかる'),t('取り込む'),()=>act({action:'fetch'}),true);
+    $('recordedAll').hidden=list.new<2;$('recordedAll').textContent=t('残りをすべてインポート')+' '+list.new+t('件');
+    $('recordedAll').onclick=()=>promptAction(t('すべてインポートしますか？'),list.new+t('件'),t('順番に文字起こし。件数が多いと時間がかかる'),t('インポート'),()=>act({action:'fetch',recorder:only?.id}),true);
     $('recordedMore').hidden=whole||list.rows.length<=FEW;$('recordedMore').textContent=t('すべて表示')+' '+list.total+t('件');
   };
   $('recordedMore').onclick=()=>{whole=true;show()};
@@ -83,6 +87,27 @@ function setupAuto(){
   };
   // ここで作ったテンプレートは、そのまま自動作成に使う。
   const edited=(kind,fresh)=>fresh?setDocuments([...chosen,kind]):show();
+  // 呼び名を押すと、その場で変えられる。
+  const nameable=(li,d)=>{
+    const b=li.querySelector('b'),edit=node('button','rename',d.name),field=node('input','');
+    edit.insertAdjacentHTML('beforeend','<svg class="i" aria-hidden="true"><use href="#pencil"/></svg>');
+    edit.title=t('名前を変更');field.maxLength=40;field.setAttribute('aria-label',t('レコーダーの名前'));
+    b.replaceChildren(edit);
+    const end=keep=>{
+      if(!field.isConnected)return;
+      const name=field.value.trim();
+      b.replaceChildren(edit);
+      if(keep&&name&&name!==d.name)act({action:'rename',id:d.id,name});
+    };
+    edit.onclick=()=>{field.value=d.name;b.replaceChildren(field);field.focus();field.select()};
+    field.onblur=()=>end(true);
+    field.onkeydown=e=>{
+      if(e.isComposing||e.keyCode===229)return;
+      if(e.key==='Enter')end(true);
+      if(e.key==='Escape'){e.preventDefault();end(false)}
+    };
+    return li;
+  };
   $('addFormat').onclick=()=>editFormat(null,documentLanguage(),edited);
   // 同じ名前の機器が並んでも見分けられるように、大きさと最新の録音を添える。
   const aboutRecorder=d=>[
@@ -100,7 +125,7 @@ function setupAuto(){
       if(tag!==shown){
         shown=tag;
         $('autoRecorders').replaceChildren(
-          ...r.recorders.map(d=>row(d.name,d.connected?t('接続中'):t('登録済み'),t('解除'),()=>act({action:'remove',id:d.id}),true)),
+          ...r.recorders.map(d=>nameable(row(d.name,d.connected?t('接続中'):t('未接続'),t('解除'),()=>act({action:'remove',id:d.id}),true),d)),
           ...r.found.map(d=>row(d.name,aboutRecorder(d),t('登録'),()=>promptAction(t('このレコーダーを登録しますか？'),d.name+'　'+aboutRecorder(d),t('次の録音から自動で文字起こし。いま入っている録音は、登録後に選択'),t('登録'),()=>act({action:'add',id:d.id}),true))));
         if(!r.recorders.length&&!r.found.length){
           const li=node('li',''),text=node('div','');
@@ -122,13 +147,15 @@ function setupAuto(){
   for(const box of boxes){
     const name=box.id.slice(0,-3);
     $(name+'Open').onclick=async()=>{
-      shown=documents='';if(name==='flow'||name==='recorded')recorded='';
+      shown=documents='';if(name==='flow'||name==='recorded'){recorded='';only=null}
       whole=false;box.showModal();
       if(name==='documents')await loadFormats().catch(e=>message(problem(e)));
       show();
     };
     $(name+'Close').onclick=()=>box.close();
   }
+  // 最初の画面から、1 台の録音だけを開く。
+  showRecorder=r=>{$('recordedOpen').onclick();only=r;show()};
   const choose=action=>()=>{if(!busy)act({action})};
   $('autoChoose').onclick=choose('choose');$('autoInboxChoose').onclick=choose('inbox');
   // 「フォルダに入れた音声」を選ぶと、フォルダを選ぶ画面が出る。選ばなければ、前の選択に戻る。
@@ -138,7 +165,7 @@ function setupAuto(){
   $('autoErase').onchange=e=>{
     if(!e.target.checked)return act({action:'erase',on:false});
     e.target.checked=false;
-    promptAction(t('レコーダーから録音を削除しますか？'),t('これから取り込む録音が対象'),t('文字起こしと音声の保存を確かめてから削除'),t('オンにする'),()=>act({action:'erase',on:true}));
+    promptAction(t('レコーダーから録音を削除しますか？'),t('これからインポートする録音が対象'),t('文字起こしと音声の保存を確かめてから削除'),t('オンにする'),()=>act({action:'erase',on:true}));
   };
   $('autoClock').onchange=e=>act({action:'clock',on:e.target.checked});
   $('autoTitles').onchange=e=>act({action:'titles',on:e.target.checked});

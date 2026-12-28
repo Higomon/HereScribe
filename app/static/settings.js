@@ -10,7 +10,7 @@ function setupWhole(){
     flow:['flowOpen',()=>t('録音の文字起こし：設定を確かめる')],
     documents:['flowOpen',()=>t('自動で作る文書：選び直す')],
     folder:['folderOpen',()=>t('文字起こしの保存先：フォルダを選び直す')],
-    inbox:['flowOpen',()=>t('録音を取り込むフォルダ：選び直す')],
+    inbox:['flowOpen',()=>t('録音をインポートするフォルダ：選び直す')],
     audio:['audioOpen',()=>t('音声の保存先：フォルダを選び直す')],
     keep:['keepOpen',()=>t('音声・ノートの自動削除：日数を選び直す')],
     mail:['flowOpen',()=>t('メール通知：Gmailのアプリ パスワードを入力')],

@@ -119,11 +119,11 @@ class RecorderEraser:
                             path.unlink()
                         recorders.glances.pop(mount, None)
                     gone.append(mark)
-                if recorders.problem == NO_ERASE:
-                    recorders.problem = ""
+                if recorders.troubles.get(recorder["id"]) == NO_ERASE:
+                    del recorders.troubles[recorder["id"]]
             except (OSError, ValueError):
                 if mount.exists():
-                    recorders.problem = NO_ERASE
+                    recorders.troubles[recorder["id"]] = NO_ERASE
                 self.retry[recorder["id"]] = time.monotonic() + RETRY
             with self.settings.lock:
                 for mark in gone:
