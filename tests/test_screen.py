@@ -822,11 +822,11 @@ class Screen(unittest.TestCase):
         self.assertIn("音声を入れる　録音箱", p.inner_text("#inboxSteps"))
         self.assertEqual((p.inner_text("#inboxTitle"), p.text_content("#inboxName")), ("フォルダの文字起こし", "フォルダの音声"))  # 何の設定かを名前に出す
         self.shot("inbox-on")
-        state.update(airdrop=True, inbox="/Users/me/Downloads", inboxShown=["ダウンロード"], audioShown=["ダウンロード", "文字起こし済み"])
+        state.update(airdrop=True, inbox="/Users/me/Downloads", inboxShown=["ダウンロード"], audioShown=["ダウンロード", "HereScribe", "2_処理済"])
         p.wait_for_selector("#byAirdrop")
         self.assertTrue(pick("airdrop").is_checked())
         self.assertTrue(p.is_hidden("#autoInboxChoose"))  # AirDrop は、届く場所が決まっている
-        self.assertIn("「文字起こし済み」に保存", p.inner_text("#inboxSteps"))
+        self.assertIn("「2_処理済」に保存", p.inner_text("#inboxSteps"))
         self.assertEqual((p.inner_text("#inboxTitle"), p.text_content("#inboxName")), ("AirDrop・フォルダの文字起こし", "AirDrop・フォルダの音声"))
         self.shot("inbox-airdrop")
         p.click("#inboxClose")
@@ -983,7 +983,7 @@ class Screen(unittest.TestCase):
             if route.request.method == "POST":
                 asked.append(route.request.post_data_json["action"])
                 if asked[-1] == "choose":
-                    state.update(folder="/Users/x/Downloads/文字起こし済み", path="~/Downloads/文字起こし済み", shown=["ダウンロード", "文字起こし済み"])
+                    state.update(folder="/Users/x/Downloads/HereScribe/2_処理済", path="~/Downloads/HereScribe", shown=["ダウンロード", "HereScribe", "2_処理済"], made=["1_未処理", "2_処理済"])
                 if asked[-1] == "clear":
                     state.update(folder="", path=INSIDE, shown=[])
             route.fulfill(json=state)
@@ -997,8 +997,8 @@ class Screen(unittest.TestCase):
         self.assertTrue(p.is_hidden("#audioChoose"))
         self.shot("place-off")
         p.click("#audioOn")
-        p.wait_for_function("document.querySelector('#audioFolder').textContent==='ダウンロード › 文字起こし済み'")
-        self.assertIn("スマホ・PCから送信\nここに保存", p.inner_text("#audioRules"))
+        p.wait_for_function("document.querySelector('#audioFolder').textContent==='ダウンロード'")
+        self.assertIn("1_未処理\n文字起こしの前", p.inner_text("#audioRules"))
         self.shot("place-on")
         p.click("#audioShow")
         p.click("#audioOn")

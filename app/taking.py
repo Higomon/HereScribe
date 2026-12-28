@@ -43,7 +43,7 @@ def recordings(mount, kinds=SOUND):
     found = []
     for folder, names, files in os.walk(mount, onerror=stop):
         names[:] = sorted(n for n in names if not n.startswith(".") and n not in system.SKIP)
-        names[:] = [n for n in names if n not in (audio_place.NAME, audio_place.WORKING)]  # 自分で移した音声。取り込むと、終わりなく繰り返す
+        names[:] = [n for n in names if not audio_place.ours(Path(folder, n))]
         for name in sorted(files):
             path = Path(folder, name)
             if name.startswith(".") or path.suffix.lower()[1:] not in kinds or path.is_symlink():
@@ -56,7 +56,7 @@ def recordings(mount, kinds=SOUND):
     return [row[1:] for row in sorted(found)]
 
 
-def take(path, size, settings, recorded=None, guess=False, again=False):
+def take(path, size, settings, recorded=None, guess=False, again=False, inside=False):
     """1 件を受け付けに回す。中身が同じ録音のノートがあれば、again でないかぎり新しく作らない。"""
     same = None if again else jobs.same_recording(path, size)
     if same:
@@ -78,7 +78,7 @@ def take(path, size, settings, recorded=None, guess=False, again=False):
     if status != 201:
         return Taken(REFUSED)
     with path.open("rb") as f:
-        status = jobs.upload(j, f, size)
+        status = jobs.upload(j, f, size, inside)
     if status == 200:
         with jobs.lock, settings.lock:
             jobs.store.change(j, plan=settings["documents"], notify=True)  # 終わったら mail.py が知らせる

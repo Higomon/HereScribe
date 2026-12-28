@@ -342,6 +342,11 @@ def airdropped(path):
     return False
 
 
+def japanese():
+    """Windows の表示が日本語か。"""
+    return kernel.GetUserDefaultUILanguage() & 0x3FF == 0x11
+
+
 def downloads():
     return known_folder("{374DE290-123F-4565-9164-39C4925E467B}", "Downloads")
 

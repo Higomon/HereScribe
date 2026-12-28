@@ -1243,7 +1243,8 @@ function setupAudio(){
       const r=await api('/place');
       $('audioProblem').textContent=[say(r.problem),...(r.changed||[])].filter(Boolean).join(' ・ ');
       $('audioOn').checked=!!r.folder;$('audioChoose').hidden=$('audioShow').hidden=!r.folder;
-      $('audioFolder').textContent=placeName(r.shown);showPath('audioFolderPath',r.path);
+      $('audioFolder').textContent=placeName(r.shown.slice(0,-2));showPath('audioFolderPath',r.path);  // 選んだフォルダ。中に作ったものは下に出る
+      [$('audioFirst').textContent='',$('audioThen').textContent='']=r.made||[];
       $('audioRules').hidden=!r.folder;
       $('audioMoving').textContent=r.waiting?t('移動中　残り')+r.waiting+t('件'):'';
     }catch(e){$('audioProblem').textContent=problem(e)}
@@ -1447,12 +1448,14 @@ function relabel(){
   renderDictionary();rewriteMenu();
 }
 const markLanguage=()=>{for(const b of $('languages').children)b.setAttribute('aria-pressed',String(b.lang===lang))};
+// 音声のフォルダも、この言語の名前で作る。音声が入ったあとは変わらない。
+const tellLanguage=()=>{if(!away)api('/place','POST',JSON.stringify({action:'language',language:lang})).catch(()=>{})};
 for(const button of $('languages').children)button.onclick=()=>{
   if(button.lang===lang)return;
   try{localStorage.setItem(languageKey,button.lang)}catch{}
-  useLanguage(button.lang);markLanguage();relabel();refresh();
+  useLanguage(button.lang);markLanguage();relabel();refresh();tellLanguage();
 };
 markLanguage();
-refresh();
+Promise.resolve(refresh()).then(()=>{try{if(localStorage.getItem(languageKey))tellLanguage()}catch{}});
 setInterval(refresh,away?4000:1500);
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();else refresh()});

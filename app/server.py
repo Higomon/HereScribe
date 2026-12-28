@@ -637,13 +637,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, audio_place.view())
         if method != "POST":
             return self.reply(405, {})
-        action, done = self.body(256).get("action"), True
+        data, done = self.body(256), True
+        action = data.get("action")
         if action == "choose":
             done = auto.choose_folder(audio_place.choose)
         elif action == "clear":
             audio_place.choose("")
         elif action == "open":
             done = audio_place.open_folder()
+        elif action == "language":
+            audio_place.speak(data.get("language"))
         else:
             return self.reply(400, {})
         return self.reply(200 if done else 409, {})

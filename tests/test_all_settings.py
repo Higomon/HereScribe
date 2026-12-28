@@ -92,7 +92,7 @@ class AllSettings(unittest.TestCase):
         self.fill()
         data = all_settings.pack()
         data["auto"].update(folder="~/ない", inbox="C:/ない", recorders=1, erase=True)
-        data.update(audio="/Volumes/ない/文字起こし済み", devices=2)
+        data.update(audio="/Volumes/ない/HereScribe/2_処理済", devices=2)
         before = audio_place.state["folder"]
         todo = all_settings.restore(data, False)
         self.assertEqual(set(todo), {"folder", "inbox", "audio", "keep", "recorder", "erase", "devices"})
@@ -143,7 +143,7 @@ class AllSettings(unittest.TestCase):
         now = all_settings.pack()
         self.assertEqual(now["keep"], dict(audio=0, result=0, limit=0, percent=80))
         self.assertEqual((now["auto"]["airdrop"], now["auto"]["folder"], now["auto"]["documents"], now["auto"]["language"]), (True, "", [], "ja"))
-        self.assertEqual((now["audio"], now["ai"], now["update"], now["login"], now["icon"]), ("~/Downloads/文字起こし済み", "", True, False, True))
+        self.assertEqual((now["audio"], now["ai"], now["update"], now["login"], now["icon"]), ("~/Downloads/HereScribe/2_処理済", "", True, False, True))
         self.assertEqual(now["dictionary"], [["くーべ", "Kubernetes"]])
         self.assertIn(OWN, now["formats"]["custom"])
         self.assertEqual((mail.state["account"], mail.state["on"]), ("a@example.com", False))

@@ -144,7 +144,7 @@
 </div>
 <h3>保存</h3>
 <div class="group rows">
-<button id="audioOpen" aria-haspopup="dialog"><svg class="i"><use href="#folderIcon"/></svg><b class="withPath">取り込んだ音声の保存先<small id="nowAudio"></small></b><svg class="i go"><use href="#chev"/></svg></button>
+<button id="audioOpen" aria-haspopup="dialog"><svg class="i"><use href="#folderIcon"/></svg><b class="withPath">音声の保存先<small id="nowAudio"></small></b><svg class="i go"><use href="#chev"/></svg></button>
 <button id="backupOpen" aria-haspopup="dialog"><svg class="i"><use href="#archiveIcon"/></svg><b class="withPath">ノートのバックアップ<small>別のパソコンへの移行にも</small></b><svg class="i go"><use href="#chev"/></svg></button>
 </div>
 <h3>起動</h3>
@@ -284,13 +284,15 @@
 <p id="folderHint" class="foot" hidden>完成後の修正は反映なし</p>
 </dialog>
 <dialog id="audioBox" class="fileDialog panel" aria-labelledby="audioTitle">
-<div class="fileHead"><button id="audioClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="audioTitle" tabindex="-1" autofocus>取り込んだ音声の保存先</h2></div>
+<div class="fileHead"><button id="audioClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="audioTitle" tabindex="-1" autofocus>音声の保存先</h2></div>
 <p id="audioProblem" class="foot error" role="alert"></p>
 <div class="group rows"><label class="switchRow"><span>フォルダに保存</span><input type="checkbox" role="switch" id="audioOn"></label><button id="audioChoose" hidden><b>フォルダ</b><span id="audioFolder"></span><svg class="i go"><use href="#chev"/></svg></button><button id="audioShow" hidden>フォルダを開く</button></div>
 <p id="audioFolderPath" class="foot path" hidden></p>
 <p id="audioMoving" class="foot" role="status"></p>
-<div id="audioRules" hidden><h3>文字起こしが終わると</h3>
-<div class="group rows"><ul class="fates"><li><b>スマホ・PCから送信</b><span>ここに保存</span></li><li class="macOnly"><b>AirDrop</b><span>ここに移動</span></li><li><b>レコーダー</b><span>ここにコピー</span></li><li><b>この画面・フォルダ</b><span>ここにコピー</span></li></ul></div>
+<div id="audioRules" hidden><h3>自動で作るフォルダ</h3>
+<div class="group rows"><ul class="fates"><li><b id="audioFirst"></b><span>文字起こしの前</span></li><li><b id="audioThen"></b><span>文字起こしのあと</span></li></ul></div>
+<h3>元の録音</h3>
+<div class="group rows"><ul class="fates"><li class="macOnly"><b>AirDrop</b><span>ここに移動</span></li><li><b>レコーダー</b><span>そのまま</span></li><li><b>この画面・フォルダ</b><span>そのまま</span></li></ul></div>
 <p class="foot">ファイル名の例　2026-12-26_1600_定例会議.m4a</p></div>
 </dialog>
 <dialog id="backupBox" class="fileDialog panel" aria-labelledby="backupTitle">
@@ -358,7 +360,7 @@
 <div class="group" id="keepUse"><div class="taskLine"><span id="keepAudioUsed"></span><b id="keepPercentUsed"></b></div>
 <div id="keepMeter" role="img"><i></i><u></u></div>
 <small id="keepFree"></small></div>
-<div class="group rows"><button id="soundsOpen" aria-haspopup="dialog"><b class="withPath">音声を選んで削除<small>文字起こしは残る</small></b><svg class="i go"><use href="#chev"/></svg></button><button id="keepPlace" aria-haspopup="dialog"><b class="withPath">取り込んだ音声の保存先<small id="keepPlaceNow"></small></b><svg class="i go"><use href="#chev"/></svg></button></div>
+<div class="group rows"><button id="soundsOpen" aria-haspopup="dialog"><b class="withPath">音声を選んで削除<small>文字起こしは残る</small></b><svg class="i go"><use href="#chev"/></svg></button><button id="keepPlace" aria-haspopup="dialog"><b class="withPath">音声の保存先<small id="keepPlaceNow"></small></b><svg class="i go"><use href="#chev"/></svg></button></div>
 <h3>音声の自動削除</h3>
 <div class="group picks"><label class="pickRow"><span>日数</span><select id="keepAudio"></select></label>
 <label class="pickRow"><span>容量の上限</span><select id="keepLimit"></select></label>

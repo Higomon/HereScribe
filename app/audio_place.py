@@ -1,6 +1,6 @@
 """音声の置き場所。
 
-受け取った音声は、まずこの Mac の保存先に置く。文字起こしが終わったら、読める名前で置き場所に移す。
+文字起こしの前は waiting_place.py が決めた場所に置く。文字起こしが終わったら、読める名前で置き場所に移す。
 初めの置き場所は「ダウンロード」の中で、画面で変えたり、移さないようにしたりできる。文字起こしと文書は動かさないので、外付けのディスクを外しても読める。
 """
 
@@ -23,18 +23,22 @@ import system
 import titles
 
 STORE = config.HOME / "audio.json"
-NAME = "文字起こし済み"  # 選んだフォルダの中に作る。自動の取り込みは、この名前のフォルダを見ない
-WORKING = "文字起こし中"  # AirDrop で届いた音声を、終わるまで置いておく。届いたフォルダの中に作り、空になれば消す
-OLD_NAME = "音声ノート"  # 前の版の名前。取り込みフォルダと同じ場所になり、移した音声をまた取り込んでいた
+ROOT = "HereScribe"  # 選んだフォルダの中に作り、さらに下の 2 つを作る
+# 済みのフォルダ → 文字起こし前のフォルダ（waiting_place.py が使う）。画面の言語に合わせて作り、音声が入ったあとは変えない。
+PAIRS = {"2_処理済": "1_未処理", "2_Processed": "1_Unprocessed"}
+MADE = {*PAIRS, *PAIRS.values()}
+WORKING = "文字起こし中"  # 前の版が、AirDrop で届いた音声を置いたフォルダ。空になれば消す
+OLD_NAMES = ("音声ノート", "文字起こし済み")  # 前の版の名前。見つけたら、新しい名前のフォルダに移す
 POLL = 3
-NO_FOLDER = "取り込んだ音声の保存先が見つかりません。つなぎ直すか、選び直してください。"
-NO_WRITE = "取り込んだ音声の保存先に書き込めません。空き容量と許可を確かめてください。"
+NO_FOLDER = "音声の保存先が見つかりません。つなぎ直すか、選び直してください。"
+NO_WRITE = "音声の保存先に書き込めません。空き容量と許可を確かめてください。"
 CHANGED = "照合できず削除保留"
-CLOUD = "クラウドと同期するフォルダは、取り込んだ音声の保存先に選べません。"
+CLOUD = "クラウドと同期するフォルダは、音声の保存先に選べません。"
 lock = threading.RLock()
 # disk は、folder があるディスクの識別子。同じ名前や文字で、別のディスクがつながることがある。
 # leftover は、ディスクが外れていて、まだ消せていない音声。
-state = dict(folder="", disk=None, leftover=[])
+# old は、前の置き場所。空になったら消す。language は、画面で選んだ言語。選ぶ前は空で、OS の言語に合わせる。
+state = dict(folder="", disk=None, leftover=[], old="", language="")
 apart = False  # 保存先の場所に、別のディスクがつながっている
 compared = {}  # ノート → 中身を比べて、違うと分かったファイル
 checked = {}  # ノート → (移した音声の印, 時刻)。照合して違ったもの。しばらくは読み直さない
@@ -54,8 +58,73 @@ def load():
         left = [r for r in state["leftover"] if isinstance(r, dict)]
         if left != state["leftover"]:
             save(leftover=left)
-        if state["folder"] and Path(state["folder"]).name == OLD_NAME:
-            save(folder=str(Path(state["folder"]).with_name(NAME)))
+        if state["folder"] and Path(state["folder"]).name in OLD_NAMES:
+            save(folder=str(own(state["folder"])), old=state["folder"])
+
+
+def ours(folder):
+    """このソフトが音声を置くフォルダか。自動で取り込むと、終わりなく繰り返す。"""
+    path = Path(folder)
+    return path.name in (*OLD_NAMES[1:], WORKING) or path.name in MADE and path.parent.name == ROOT
+
+
+def chosen(folder):
+    """利用者が選んだフォルダ。その中に作ったものを渡されても、元に戻す。"""
+    path = Path(folder)
+    if path.name in MADE and path.parent.name == ROOT:
+        return path.parent.parent
+    return path.parent if path.name in (ROOT, *OLD_NAMES) else path
+
+
+def own(folder):
+    """選んだフォルダの中の、文字起こしが済んだ音声を入れるフォルダ。"""
+    root = chosen(folder) / ROOT
+    return next((root / name for name in PAIRS if (root / name).is_dir()), root / spoken())
+
+
+def spoken():
+    """画面の言語での、済みのフォルダの名前。"""
+    ja, en = PAIRS
+    return ja if (state["language"] == "ja" if state["language"] else system.japanese()) else en
+
+
+def speak(language):
+    """画面の言語が選ばれた。まだ音声が入っていなければ、フォルダをその言語の名前で作り直す。"""
+    if language not in ("ja", "en"):
+        raise ValueError
+    with lock:
+        if language != state["language"]:
+            save(language=language)
+        if not state["folder"]:
+            return
+        old = Path(state["folder"])
+        new = old.with_name(spoken())
+        if old.name not in PAIRS or old == new or apart:
+            return
+        with contextlib.suppress(OSError):
+            if not right_disk(state["disk"], old) or any(p.name != ".DS_Store" for f in (old, beside(old)) if f.is_dir() for p in f.iterdir()):
+                return
+            prepare(new)
+            save(folder=str(new), old="")
+            for folder in (old, beside(old)):
+                (folder / ".DS_Store").unlink(missing_ok=True)
+                with contextlib.suppress(FileNotFoundError):
+                    folder.rmdir()
+
+
+def beside(folder):
+    """済みのフォルダの隣にある、文字起こし前のフォルダ。"""
+    path = Path(folder)
+    return path.with_name(PAIRS.get(path.name, "1_未処理"))
+
+
+def standing(folder):
+    """folder か、それを作る元になる、いまあるフォルダ。なければ OSError。"""
+    path = Path(folder)
+    for place in (path, path.parent, path.parent.parent):
+        if place.is_dir():
+            return place
+    raise OSError("フォルダがない")
 
 
 def save(**changes):
@@ -74,6 +143,11 @@ def at_home(j, folder):
 def find(j, folder):
     """いまの音声の場所。"""
     return Path(j["audioAt"]) if j.get("audioAt") else at_home(j, folder)
+
+
+def early(path):
+    """文字起こし前の置き場所にあるか。"""
+    return Path(path).parent.name in PAIRS.values() and Path(path).parent.parent.name == ROOT
 
 
 def inside(path):
@@ -129,6 +203,8 @@ def lost(j):
         info = path.stat()
         if stat.S_ISREG(info.st_mode) and not away and same(j, info):
             return ""
+    if early(path):
+        return "gone" if not away and path.parent.is_dir() else "away"
     return "gone" if not away and state["folder"] and Path(state["folder"]).is_dir() else "away"
 
 
@@ -215,9 +291,13 @@ def free(home):
 
 
 def prepare(folder):
-    Path(folder).mkdir(mode=system.PRIVATE, exist_ok=True)
+    """音声のフォルダを、文字起こし前のものと一緒に作る。"""
+    made = [Path(folder), beside(folder)] if Path(folder).name in PAIRS else [Path(folder)]
+    for path in (Path(folder).parent, *made):
+        path.mkdir(mode=system.PRIVATE, exist_ok=True)
     # 消した音声が、バックアップの側に残らないように。macOS の返事に 10 秒ほどかかるので、待たない。
-    threading.Thread(target=system.exclude_from_backup, args=(folder,), daemon=True).start()
+    for path in made:
+        threading.Thread(target=system.exclude_from_backup, args=(str(path),), daemon=True).start()
 
 
 def choose(folder):
@@ -225,7 +305,7 @@ def choose(folder):
     global problem, apart
     if folder:
         path = Path(folder)
-        folder = str(path if path.name == NAME else path / NAME)
+        folder = str(own(path))
         if config.in_cloud(path) or config.in_cloud(folder):  # 中の同じ名前が、同期するフォルダを指していることがある
             problem = CLOUD
             return
@@ -237,7 +317,7 @@ def choose(folder):
             problem = NO_WRITE
             return
     with lock:
-        save(folder=folder, disk=disk if folder else "")
+        save(folder=folder, disk=disk if folder else "", old="" if folder == state["folder"] else state["folder"])
         problem, apart = "", False
 
 
@@ -265,7 +345,7 @@ def misplaced(j, folder):
     if not heard(j) or j.get("audioDeleted"):
         return False
     now = j.get("audioAt")
-    return bool(now) if not folder else not now or not Path(now).is_relative_to(folder) or renamed(j)
+    return bool(now) if not folder else not now or early(now) or not Path(now).is_relative_to(folder) or renamed(j)
 
 
 def renamed(j):
@@ -414,7 +494,7 @@ def move(j, jobs, folder):
     old, home = find(j, jobs.directory(j)), jobs.directory(j)
     if lost(j) or not old.is_file():
         return
-    if folder and old.is_relative_to(folder):  # 名前だけを変える
+    if folder and old.is_relative_to(folder) and not early(old):  # 名前だけを変える
         return rename(j, jobs, folder)
     if not writable(folder):
         raise OSError("保存先が変わった")
@@ -489,14 +569,12 @@ def ready(jobs, folder):
     global problem, apart
     place = Path(folder)
     there = place.is_dir()
-    base = place if there else place.parent
-    apart = False
+    apart, base = False, None
     if config.in_cloud(folder):
         problem = CLOUD
         return False
     try:
-        if not base.is_dir():
-            raise OSError
+        base = standing(place)
         system.look_again()
         disk = system.disk_id(base)
         if state["disk"] is None and belongs(jobs, folder, disk):
@@ -509,7 +587,7 @@ def ready(jobs, folder):
         if not there:
             prepare(folder)  # 入れ物だけが消されたとき
     except OSError:
-        apart = apart or base.is_dir()
+        apart = apart or bool(base)
         problem = NO_FOLDER
         return False
     return True
@@ -541,23 +619,43 @@ def step(jobs):
         waiting -= 1
     if rows or problem in (NO_FOLDER, NO_WRITE, CLOUD):
         problem = trouble
+    if state.get("old") and not rows:
+        clear_old(jobs)
+
+
+def clear_old(jobs):
+    """前の置き場所を、空になっていれば消す。利用者が入れたものがあれば、そのまま残す。"""
+    old = Path(state["old"])
+    places = [beside(old), old, old.parent] if old.parent.name == ROOT else [old]
+    with jobs.lock:
+        left = [j["audioAt"] for j in jobs.store.all() if j.get("audioAt")]
+    if any(Path(p).is_relative_to(places[-1]) for p in [*left, *(r["path"] for r in state["leftover"])]):
+        return
+    for place in places:
+        with contextlib.suppress(OSError):
+            if [p.name for p in place.iterdir()] == [".DS_Store"]:
+                (place / ".DS_Store").unlink()
+            place.rmdir()
+    with lock:
+        save(old="")
 
 
 def clear_parts():
     """前に止まったときの書きかけを消す。録音の一部なので、残さない。"""
     if state["folder"] and right_disk(state["disk"], state["folder"]):
-        with contextlib.suppress(OSError):
-            for path in Path(state["folder"]).iterdir():
-                if PART.fullmatch(path.name) and path.is_file():
-                    path.unlink()
+        for folder in (Path(state["folder"]), beside(state["folder"])):
+            with contextlib.suppress(OSError):
+                for path in folder.iterdir():
+                    if PART.fullmatch(path.name) and path.is_file():
+                        path.unlink()
 
 
 def first():
     """初めの置き場所は「ダウンロード」の中。使えなければ空で、この Mac の保存先になる。"""
     folder = system.downloads()
-    if not folder.is_dir() or system.on_network(folder) or config.in_cloud(folder / NAME) or config.in_cloud(folder):
+    if not folder.is_dir() or system.on_network(folder) or config.in_cloud(own(folder)) or config.in_cloud(folder):
         return ""
-    return str(folder / NAME)
+    return str(own(folder))
 
 
 def begin():
@@ -588,13 +686,14 @@ def run(jobs):
 def open_folder():
     if not state["folder"] or apart or not Path(state["folder"]).is_dir():
         return False
-    system.show(state["folder"])
+    system.show(str(Path(state["folder"]).parent))
     return True
 
 
 def where():
     """いま音声を置いている場所。画面に出すので、Mac では Finder で使える短い形にする。"""
     path = Path(state["folder"] or config.DATA)
+    path = path.parent if path.parent.name == ROOT else path
     if not system.WINDOWS and path.is_relative_to(Path.home()):
         return str(Path("~") / path.relative_to(Path.home()))
     return str(path)
@@ -605,5 +704,6 @@ def view():
         folder = state["folder"]
         shown = system.place_names(folder) if folder else []
         changed = [Path(r["path"]).name for r in state["leftover"] if isinstance(r, dict) and r.get("changed")]
-        return dict(folder=folder, path=where(), shown=shown, problem=problem or (CHANGED if changed else ""),
+        made = [beside(folder).name, Path(folder).name] if folder else []
+        return dict(folder=folder, path=where(), shown=shown, made=made, problem=problem or (CHANGED if changed else ""),
                     changed=changed, waiting=waiting)

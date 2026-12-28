@@ -1,6 +1,6 @@
 """AirDrop で届いた音声の片づけ。
 
-取り込んだら「文字起こし中」に移し、保存先に同じものができたら消す。ノートが先に消されたら、届いた場所に戻す。
+取り込んだら、文字起こし前の置き場所に移し、保存先に同じものができたら消す。ノートが先に消されたら、届いた場所に戻す。
 """
 
 import contextlib
@@ -10,9 +10,10 @@ import shutil
 
 import audio_files
 import audio_place
-import config
 import jobs
+import system
 import taking
+import waiting_place
 
 
 def free_name(folder, name):
@@ -31,15 +32,17 @@ class AirDropOriginals:
         self.settings = settings
 
     def put_aside(self, path, mark, job):
-        """取り込んだ AirDrop の音声を「文字起こし中」に移す。移せなければ、届いた場所のまま続ける。"""
-        row, folder = dict(job=job, path=str(path), home=str(path), mark=mark), path.parent / audio_place.WORKING
-        with contextlib.suppress(OSError):
-            if config.in_cloud(folder):
-                raise OSError("同期するフォルダには移さない")
-            audio_place.prepare(folder)
+        """取り込んだ AirDrop の音声を、文字起こし前の置き場所に移す。移せなければ、届いた場所のまま続ける。"""
+        row = dict(job=job, path=str(path), home=str(path), mark=mark)
+        with contextlib.suppress(OSError), waiting_place.offer(path) as place:
+            if not place:
+                raise OSError("置けない")
+            folder, ready = place
             new = free_name(folder, path.name)
-            path.rename(new)
+            system.publish(ready, new)
             row["path"] = str(new)
+            if ready != path:
+                path.unlink()
             with self.settings.lock:  # 同じ名前と日時で送り直されたときに、気づけるように
                 if self.settings["inbox"] and mark in self.settings["inbox"]["seen"]:
                     self.settings["inbox"]["seen"].remove(mark)
@@ -58,7 +61,7 @@ class AirDropOriginals:
             if self.settings["inbox"] and new.is_relative_to(self.settings["inbox"]["path"]):
                 self.settings["inbox"]["seen"].append(taking.mark_of(new, self.settings["inbox"]["path"], info))
                 self.settings.save()
-            path.rename(new)
+            shutil.move(path, new)
 
     def erase_original(self, path, kept, j, seen):
         """比べたときのままなら、届いた音声を消す。比べている間に、差し替わったり、ノートや写しが消えたりすることがある。"""

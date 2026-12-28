@@ -135,7 +135,7 @@ class Dictionary(unittest.TestCase):
         source.write_bytes(b"x")
         self.addCleanup(source.unlink, missing_ok=True)
         support.start(self, taking.ollama, default=lambda *a: None)
-        support.start(self, jobs, upload=lambda j, f, size: 200)
+        support.start(self, jobs, upload=lambda j, f, size, inside=False: 200)
         self.assertTrue(taking.take(source, 1, auto.automation.settings).job)
         j = next(iter(jobs.store.items.values()))
         self.assertEqual((jobs.directory(j) / "terms").read_text(), "議事六 → 議事録")

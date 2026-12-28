@@ -27,7 +27,7 @@ The descriptions of other apps come from their own documentation as of December 
 
 ### How recordings and text are handled
 
-- **Where audio goes:** after transcription, audio moves to a folder named 文字起こし済み inside **Downloads**, named by date, time and title. Change or turn this off under **Settings** → **Imported audio**
+- **Where audio goes:** audio waits in `Downloads/HereScribe/1_Unprocessed` and moves to `2_Processed` when it is done. Both folders are made for you, and files are named by date, time and title. To keep audio somewhere else, such as an external drive, choose a folder under **Settings** → **Audio folder**. If the display language is Japanese, the folders are named `1_未処理` and `2_処理済`. Changing the language renames them only while they are empty
 - **Encryption:** audio and text are stored unencrypted. The Mac’s own FileVault can protect them
 - **Deletion:** by default, notes stay until you delete them. You can have them deleted automatically, for example after 30 days, in the app's settings
 - **Where you save:** if you save or automatically export files to a Dropbox or iCloud folder, their contents go to the cloud
@@ -190,7 +190,7 @@ Open **Settings** → **Save or reset settings**.
 - **Auto-delete:** if bringing it over would delete notes or audio right away, you see how many and decide
 - **Inside the file:** it is not encrypted. Glossary words and your email address can be read
 
-**Reset settings** puts only the settings back to how they started. Notes, recordings, the glossary, templates, registered devices and your Gmail account stay. Imported audio moves to the original folder.
+**Reset settings** puts only the settings back to how they started. Notes, recordings, the glossary, templates, registered devices and your Gmail account stay. Transcribed audio moves to the original folder.
 
 ### Backing up notes and moving to another computer
 

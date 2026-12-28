@@ -15,6 +15,7 @@ import unicodedata
 
 import audio_files
 import audio_place
+import waiting_place
 import config
 from gate import Gate
 from job_store import JobStore
@@ -183,6 +184,9 @@ def finish(j):
                 version=j.get("minutesVersion", "0"),
                 finished=finished,
             )
+    before = dict(j)
+    if "playbackBytes" in changes and j.get("audioAt"):  # 元の WAV は、MP3 に替わったので消す
+        changes.update(audioAt=None, audioSeen=None, audioDisk=None)
     update(
         j,
         state="done",
@@ -196,6 +200,7 @@ def finish(j):
             (folder / "voices").unlink(missing_ok=True)
     if "playbackBytes" in changes:
         remove_unused_audio(j)
+        audio_place.discard(before)
 
 
 def init():
@@ -824,7 +829,20 @@ def register(name, size, terms=None, *, max_speakers=8, corrector=None, language
     return 201, {"id": j["id"]}
 
 
-def extract_video(j, stop):
+def line_up(j, sound, inside, stop, **facts):
+    """受け取った音声を置き場所に置き、順番待ちにする。inside は、この Mac の保存先に置くか。戻り値は、続けられたか。"""
+    with contextlib.nullcontext() if inside else waiting_place.offer(sound, stop) as place:
+        with lock:
+            if j["state"] != "uploading" or stop.is_set():
+                return False
+            update(j, **facts)
+            if not waiting_place.put(j, place, sound, sys.modules[__name__]) and sound.name != "source":
+                system.swap(sound, directory(j) / "source")
+            update(j, state="queued", order=time.time(), extracting=False)
+            return True
+
+
+def extract_video(j, stop, inside=False):
     """最初の音声だけを取り出し、受け取った動画は消す。"""
     folder = directory(j)
     incoming, audio = folder / "incoming", folder / "extract.mp3"
@@ -851,18 +869,7 @@ def extract_video(j, stop):
         incoming.unlink()
         seconds = seconds or audio_files.duration(audio)
         fingerprint = audio_files.fingerprint(audio, stop)
-        with lock:
-            if j["state"] != "uploading" or stop.is_set():
-                return
-            system.swap(audio, folder / "source")
-            update(
-                j,
-                state="queued",
-                order=time.time(),
-                extracting=False,
-                duration=seconds,
-                extractedFingerprint=fingerprint,
-            )
+        line_up(j, audio, inside, stop, duration=seconds, extractedFingerprint=fingerprint)
     except audio_files.TooLong:
         error = audio_files.TOO_LONG
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -888,7 +895,8 @@ def extract_video(j, stop):
                 j.update(state="deleting", extracting=False)
 
 
-def upload(j, stream, length):
+def upload(j, stream, length, inside=False):
+    """inside は、元の音声が見える所にあり、写しを文字起こし前の置き場所に出さなくてよいか。"""
     with lock:
         if gate.closed or not store.holds(j) or j["state"] != "ready" or not 0 < length <= j["size"]:
             return 409
@@ -913,16 +921,15 @@ def upload(j, stream, length):
                 return 413
             except (OSError, ValueError, subprocess.SubprocessError):
                 return 422
+        identity = dict(size=length, audioFingerprint=fingerprint)
+        if not video:
+            return 200 if line_up(j, target, inside, stop, duration=seconds, **identity) else 410
         with lock:
             if j["state"] != "uploading":
                 return 410
-            identity = dict(size=length, audioFingerprint=fingerprint)
-            if video:
-                update(j, extracting=True, **identity)
-                threading.Thread(target=extract_video, args=(j, stop), daemon=True).start()
-                extracting = True
-            else:
-                update(j, state="queued", order=time.time(), duration=seconds, **identity)
+            update(j, extracting=True, **identity)
+            threading.Thread(target=extract_video, args=(j, stop, inside), daemon=True).start()
+            extracting = True
         return 200
     finally:
         if not extracting:

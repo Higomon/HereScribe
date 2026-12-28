@@ -10,7 +10,7 @@ import taking
 
 SETTLE = 4  # 書き込みがこの秒数止まってから取り込む
 NO_INBOX = "見張るフォルダを読めません。つなぎ直すか、選び直してください。"
-OWN_FOLDER = "文字起こし済みの音声の保存先です。別のフォルダを選んでください。"
+OWN_FOLDER = "HereScribeが音声を置くフォルダです。別のフォルダを選んでください。"
 WAITING = "空き容量が足りません。空きしだい、続きを取り込みます。"
 
 
@@ -27,7 +27,7 @@ class InboxMonitor(taking.Collector):
         with self.settings.lock:
             inbox = self.settings["inbox"]
         problem = ""
-        if inbox and {audio_place.NAME, audio_place.WORKING} & set(Path(inbox["path"]).parts):
+        if inbox and any(map(audio_place.ours, [inbox["path"], *Path(inbox["path"]).parents])):
             problem = OWN_FOLDER
         elif inbox:
             try:
@@ -51,7 +51,7 @@ class InboxMonitor(taking.Collector):
 
     def accept(self, source, group):
         mark, path, size, _ = group[0]
-        return taking.take(path, size, self.settings, again=mark in self.anyway), {}
+        return taking.take(path, size, self.settings, again=mark in self.anyway, inside=bool(source.get("airdrop"))), {}
 
     def note(self, source, group, done, about):
         self.arrived.pop(group[0][0], None)

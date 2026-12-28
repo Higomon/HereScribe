@@ -38,9 +38,8 @@ def portable(folder):
 def here(folder):
     """このパソコンで使える場所。なければ空。"""
     path = Path.home() / folder[2:] if folder.startswith("~/") else Path(folder)
-    parent = path.parent if path.name == audio_place.NAME else path
     try:
-        fine = folder and path.is_absolute() and parent.is_dir() and not config.in_cloud(path)
+        fine = folder and path.is_absolute() and audio_place.chosen(path).is_dir() and not config.in_cloud(path)
     except OSError:
         fine = False
     return str(path) if fine else ""

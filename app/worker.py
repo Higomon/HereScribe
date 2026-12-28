@@ -77,11 +77,12 @@ def speech():
             percent = 1
         report(stage, percent)
 
+    source = Path(os.environ.get("HERESCRIBE_AUDIO", folder / "source"))
     # 空きがあれば、話者の判定を裏で先に進める。結果は work/voices に入る。
     early = detect_early(meta.get("maxSpeakers", 8)) if resources.overlap(model) else None
     ollama.release(model)
     try:
-        result = asr.recognize(folder / "source", work, engines, progress, language)
+        result = asr.recognize(source, work, engines, progress, language)
         result = asr.correct(result, model, progress, glossary)
     except BaseException:
         if early:
@@ -101,7 +102,7 @@ def speech():
                                     unheard=len(result.get("unheard", ())), speakers=not warning, failed=result["failed_engines"])))
     if Path(meta["name"]).suffix.lower() == ".wav":
         report("再生用MP3を作成中", 99)
-        audio_files.prepare_playback(folder / "source", work)
+        audio_files.prepare_playback(source, work)
     if meta.get("titled"):
         report("ノートの名前を作成中", 99)
         save("title", make_title(meta, model, "\n".join(c["text"] for c in result["chunks"]), language))

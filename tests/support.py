@@ -54,8 +54,9 @@ def isolate(case):
     settings = tempfile.TemporaryDirectory()
     case.addCleanup(settings.cleanup)
     start(case, jobs.keeper, path=Path(settings.name) / "keep.json", policy=retention.Policy(3, 14), looked=0.0)
-    start(case, audio_place, STORE=Path(settings.name) / "audio.json", state=dict(folder="", disk=None, leftover=[]), problem="", waiting=0, apart=False, compared={}, checked={}, searched=(None, 0.0))
+    start(case, audio_place, STORE=Path(settings.name) / "audio.json", state=dict(folder="", disk=None, leftover=[], old="", language=""), problem="", waiting=0, apart=False, compared={}, checked={}, searched=(None, 0.0))
     start(case, auto, automation=auto.Automation(Path(settings.name) / "auto.json"))
+    start(case, system, japanese=lambda: True)
     secrets = {}
     start(case, mail, STORE=Path(settings.name) / "mail.json", state=dict(mail.state, on=False, account="", to=""), problem="", again=0.0)
     start(case, system, keep_secret=lambda s, a, x: secrets.update({a: x}), read_secret=lambda s, a: secrets.get(a, ""), drop_secret=lambda s, a: secrets.pop(a, None))

@@ -222,6 +222,16 @@ def desktop():
     return Path.home() / "Desktop"
 
 
+@functools.cache
+def japanese():
+    """この Mac の表示が日本語か。読めないときは、英語として扱う。"""
+    try:
+        done = subprocess.run(["/usr/bin/defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.stdout.strip("( \n\"").startswith("ja")
+
+
 def downloads():
     return Path.home() / "Downloads"
 

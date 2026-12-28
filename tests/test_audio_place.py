@@ -32,7 +32,8 @@ class Base(unittest.TestCase):
         return j
 
     def files(self):
-        return sorted(p.name for p in (self.disk / audio_place.NAME).iterdir())
+        folder = audio_place.own(self.disk)
+        return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
 
 
 class AudioPlace(Base):
@@ -98,7 +99,7 @@ class AudioPlace(Base):
         self.assertEqual(audio_place.view()["problem"], audio_place.NO_FOLDER)
         # 外している間に消した音声は、元のディスクが戻るまで覚えておく。
         jobs.delete_sounds([moved["id"]])
-        (self.disk / audio_place.NAME).mkdir()
+        audio_place.own(self.disk).mkdir(parents=True)
         audio_place.step(jobs)
         shutil.rmtree(self.disk)
         away.rename(self.disk)
@@ -163,8 +164,8 @@ class AudioPlace(Base):
         there = lambda p: "" if Path(p) == audio_place.config.HOME else "A" if away.exists() is False else "B"
         with patch.object(audio_place.system, "disk_id", side_effect=there):
             self.disk.rename(away)
-            for made in (self.disk, self.disk / audio_place.NAME):
-                made.mkdir()
+            for made in (self.disk, audio_place.own(self.disk)):
+                made.mkdir(parents=True, exist_ok=True)
                 audio_place.step(jobs)
                 self.assertEqual((list(self.disk.rglob("*.*")), audio_place.state["disk"]), ([], None))
                 self.assertEqual(audio_place.view()["problem"], audio_place.NO_FOLDER)
@@ -329,7 +330,7 @@ class AudioPlace(Base):
         place = self.disk / "local"
         place.mkdir()
         try:
-            (place / audio_place.NAME).symlink_to(cloud, target_is_directory=True)
+            (place / audio_place.ROOT).symlink_to(cloud, target_is_directory=True)
         except OSError:
             self.skipTest("リンクを作れない")
         audio_place.choose(str(place))
@@ -479,7 +480,7 @@ class Names(Base):
                 audio_place.begin()
                 self.assertEqual(audio_place.state["folder"], "")  # クラウドと同期していれば、使わない
             audio_place.begin()
-            self.assertEqual(audio_place.state["folder"], str(self.disk / audio_place.NAME))
+            self.assertEqual(audio_place.state["folder"], str(audio_place.own(self.disk)))
             audio_place.choose("")  # 移さないと選んだら、次に開いても戻さない
             audio_place.begin()
             self.assertEqual(audio_place.state["folder"], "")
@@ -505,7 +506,7 @@ class Names(Base):
         self.assertIn("新しい名前", self.files()[0])
 
     def test_file_renamed_or_sorted_by_the_user_is_found(self):
-        j, folder = self.placed(), self.disk / audio_place.NAME
+        j, folder = self.placed(), audio_place.own(self.disk)
         other = self.note("別.mp3")
         audio_place.step(jobs)
         (folder / "2026").mkdir()
@@ -540,7 +541,63 @@ class Names(Base):
         self.assertTrue(old.exists())
         audio_place.step(jobs)
         self.assertFalse(old.exists())
-        self.assertEqual(Path(j["audioAt"]).parent.name, audio_place.NAME)
+        self.assertEqual(Path(j["audioAt"]).parent.name, "2_処理済")
+
+    def test_old_folder_goes_only_when_it_is_empty(self):
+        for mine in (None, "自分のメモ.txt"):
+            with self.subTest(mine=mine):
+                before = self.disk / "文字起こし済み"
+                before.mkdir()
+                audio_place.STORE.write_text(json.dumps(dict(folder=str(before), disk=audio_place.system.disk_id(self.disk), leftover=[])), encoding="utf-8")
+                j = self.note()
+                old = before / "2026-12-25_0900_会議.mp3"
+                old.write_bytes(b"abc")
+                (before / ".DS_Store").write_bytes(b"x")
+                if mine:
+                    (before / mine).write_text("x")
+                (jobs.directory(j) / "source").unlink()
+                jobs.update(j, audioAt=str(old))
+                audio_place.load()
+                for _ in range(3):
+                    audio_place.step(jobs)
+                self.assertEqual(Path(j["audioAt"]).read_bytes(), b"abc")
+                self.assertEqual(Path(j["audioAt"]).parent, audio_place.own(self.disk))
+                self.assertFalse(old.exists())
+                self.assertEqual(before.exists(), bool(mine))
+                self.assertEqual(audio_place.state["old"], "")
+
+    def test_names_follow_the_language_of_the_computer(self):
+        with patch.object(audio_place.system, "japanese", lambda: False):
+            made = audio_place.own(self.disk)
+            self.assertEqual((made.name, audio_place.beside(made).name), ("2_Processed", "1_Unprocessed"))
+            audio_place.choose(str(self.disk))
+        self.assertEqual(audio_place.view()["made"], ["1_Unprocessed", "2_Processed"])
+        self.assertEqual(audio_place.own(self.disk), made)  # 言語を変えても、同じフォルダを使い続ける
+        self.assertEqual(audio_place.own(self.disk / "HereScribe/2_処理済"), made)  # 日本語のパソコンの設定を移したとき
+        self.assertTrue(audio_place.ours(made) and audio_place.ours(audio_place.beside(made)))
+
+    def test_empty_folders_follow_the_language_of_the_screen(self):
+        names = lambda: sorted(p.name for p in (self.disk / "HereScribe").iterdir())
+        audio_place.choose(str(self.disk))
+        for language, made, first in (("en", "2_Processed", "1_Unprocessed"), ("ja", "2_処理済", "1_未処理"), ("en", "2_Processed", "1_Unprocessed")):
+            (audio_place.own(self.disk) / ".DS_Store").write_bytes(b"x")
+            audio_place.speak(language)
+            self.assertEqual((names(), Path(audio_place.state["folder"]).name), ([first, made], made))
+        j = self.note()
+        audio_place.step(jobs)
+        audio_place.speak("ja")  # 音声が入ったあとは、そのまま
+        self.assertEqual((names(), Path(j["audioAt"]).parent.name), (["1_Unprocessed", "2_Processed"], "2_Processed"))
+        audio_place.speak("ja")
+        other = self.disk / "別"
+        other.mkdir()
+        self.assertEqual(audio_place.own(other).name, "2_処理済")  # 新しい場所では、選んだ言語で作る
+        with self.assertRaises(ValueError):
+            audio_place.speak("fr")
+
+    def test_choosing_the_old_folder_does_not_nest(self):
+        for name in ("文字起こし済み", "音声ノート", audio_place.ROOT, "HereScribe/1_未処理", "HereScribe/2_処理済"):
+            self.assertEqual(audio_place.own(self.disk / name), audio_place.own(self.disk))
+        self.assertEqual(audio_place.own(self.disk), audio_place.own(self.disk))
 
 
 if __name__ == "__main__":

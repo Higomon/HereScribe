@@ -12,6 +12,7 @@ import wave
 
 from . import support
 import airdrop
+import audio_place
 import auto
 import exporting
 import formats
@@ -139,7 +140,7 @@ class Auto(unittest.TestCase):
             def finish(name, **changes):
                 j = next(j for j in jobs.store.items.values() if j["name"] == name)
                 (jobs.directory(j) / "result").write_text("本文")
-                shutil.copyfile(jobs.directory(j) / "source", kept / name)
+                shutil.copyfile(voice / name, kept / name)
                 jobs.update(j, **dict(dict(state="done", duration=1.0, **at(kept / name)), **changes))
                 return j
 
@@ -293,7 +294,7 @@ class Auto(unittest.TestCase):
         for _ in range(3):
             auto.automation.inbox.watch()
         self.assertEqual(len(jobs.store.items), 1)
-        auto.automation.inbox.set(str(inbox / place.NAME))
+        auto.automation.inbox.set(str(place.own(inbox)))
         auto.automation.inbox.watch()
         self.assertEqual(auto.automation.view()["problem"], inbox_module.OWN_FOLDER)
         self.assertEqual(len(jobs.store.items), 1)
@@ -577,12 +578,13 @@ class Auto(unittest.TestCase):
 
     def test_airdropped_audio_goes_through_its_folders(self):
         inbox = self.root / "inbox"
-        work, kept = inbox / "文字起こし中", self.root / "文字起こし済み"
-        kept.mkdir()
+        kept = audio_place.own(self.root)
+        work = audio_place.beside(kept)
+        kept.mkdir(parents=True)
         names = lambda folder: sorted(p.name for p in folder.iterdir() if p.is_file())
         with patch.object(auto.system, "downloads", lambda: inbox), patch.object(auto.system, "AIRDROP", True), patch.object(
             auto.system, "airdropped", lambda p: True
-        ), patch.object(inbox_module, "SETTLE", 0), patch.dict(auto.audio_place.state, folder=str(kept)):
+        ), patch.object(inbox_module, "SETTLE", 0), patch.dict(auto.audio_place.state, folder=str(kept)), patch.object(auto.system, "exclude_from_backup", lambda f: None):
             auto.automation.inbox.set_airdrop(True)
             for name in ("a.wav", "b.wav", "c.wav"):
                 sound(inbox / name)
@@ -610,7 +612,7 @@ class Auto(unittest.TestCase):
             self.assertEqual((names(work), names(kept)), (["c.wav"], ["b.wav", "日時_a.wav", "日時_b.mp3"]))
             jobs.update(jobs_by["c.wav"], state="deleting")
             auto.automation.airdrop.tidy()  # ノートを消したら、元の場所に戻す
-            self.assertEqual((names(inbox), work.exists(), auto.automation.settings.values["came"]), (["c.wav"], False, []))
+            self.assertEqual((names(inbox), names(work), auto.automation.settings.values["came"]), (["c.wav"], [], []))
             auto.automation.inbox.watch()
             self.assertEqual((names(inbox), len(jobs.store.items)), (["c.wav"], 3))
             (inbox / "a.wav").write_bytes(again)  # 同じ名前と日時で、もう一度送られた
