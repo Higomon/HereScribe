@@ -15,6 +15,7 @@
 | 音声の聞き取り 2 | Qwen3-ASR 1.7B | 固定 |
 | 音声の聞き取り 3（日本語のみ） | Parakeet TDT-CTC 0.6B ja | 固定 |
 | 誰がいつ話したかの判定 | pyannote segmentation 3.0 ＋ 3D-Speaker CAM++ | 固定 |
+| 聞くための「声を強調」した音 | DPDFNet-8 | 固定 |
 
 - **校正あり**の場合は、最大3種類の聞き取り結果をAIが照らし合わせて校正
 - **校正なし**の場合は、Whisper large-v3だけで文字起こし

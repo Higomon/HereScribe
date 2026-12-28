@@ -37,6 +37,7 @@ import config
 import dictionary
 import formats
 import jobs
+import listening
 import llm
 import login_start
 import mail
@@ -247,50 +248,53 @@ class Handler(BaseHTTPRequestHandler):
         with f:
             if audio_place.lost(j) or not audio_place.same(j, os.fstat(f.fileno())):
                 return self.reply(404, {})
-            size = os.fstat(f.fileno()).st_size
-            lo, hi = 0, size - 1
-            value = self.headers.get("Range")
-            if value:
-                m = re.fullmatch(r"bytes=(\d{0,15})-(\d{0,15})", value)
-                if not m or not any(m.groups()):
-                    return self.reply(416, {})
-                a, b = m.groups()
-                if a:
-                    lo = int(a)
-                    if b:
-                        hi = min(int(b), hi)
-                else:
-                    lo = max(0, size - int(b))
-                if lo > hi:
-                    return self.reply(416, {})
             ext = ".mp3" if j.get("extractedFingerprint") else Path(j["name"]).suffix.lower()
-            mime = {
-                ".m4a": "audio/mp4",
-                ".mp4": "audio/mp4",
-                ".aac": "audio/aac",
-                ".webm": "audio/webm",
-                ".wav": "audio/wav",
-            }.get(ext) or mimetypes.guess_type("a" + ext)[0]
-            if not mime or not mime.startswith("audio/"):
-                mime = "application/octet-stream"
-            self.send_response(206 if value else 200)
-            self.send_header("Content-Type", mime)
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Cache-Control", "private, no-store")
-            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Length", str(hi - lo + 1))
-            if value:
-                self.send_header("Content-Range", f"bytes {lo}-{hi}/{size}")
-            self.end_headers()
-            f.seek(lo)
-            left = hi + 1 - lo
-            while left and j["state"] != "deleting":
-                chunk = f.read(min(262144, left))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                left -= len(chunk)
+            return self.send_sound(j, f, ext)
+
+    def send_sound(self, j, f, ext):
+        size = os.fstat(f.fileno()).st_size
+        lo, hi = 0, size - 1
+        value = self.headers.get("Range")
+        if value:
+            m = re.fullmatch(r"bytes=(\d{0,15})-(\d{0,15})", value)
+            if not m or not any(m.groups()):
+                return self.reply(416, {})
+            a, b = m.groups()
+            if a:
+                lo = int(a)
+                if b:
+                    hi = min(int(b), hi)
+            else:
+                lo = max(0, size - int(b))
+            if lo > hi:
+                return self.reply(416, {})
+        mime = {
+            ".m4a": "audio/mp4",
+            ".mp4": "audio/mp4",
+            ".aac": "audio/aac",
+            ".webm": "audio/webm",
+            ".wav": "audio/wav",
+        }.get(ext) or mimetypes.guess_type("a" + ext)[0]
+        if not mime or not mime.startswith("audio/"):
+            mime = "application/octet-stream"
+        self.send_response(206 if value else 200)
+        self.send_header("Content-Type", mime)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(hi - lo + 1))
+        if value:
+            self.send_header("Content-Range", f"bytes {lo}-{hi}/{size}")
+        self.end_headers()
+        f.seek(lo)
+        left = hi + 1 - lo
+        while left and j["state"] != "deleting":
+            chunk = f.read(min(262144, left))
+            if not chunk:
+                break
+            self.wfile.write(chunk)
+            left -= len(chunk)
 
     def handle_request(self):
         self.server.silent.pop(id(self.connection), None)
@@ -345,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = data.replace(b"<html ", b'<html data-machine="windows" ', 1)
             return self.reply(200, data, mime)
         # <audio> は専用ヘッダーを付けられない。Host・Sec-Fetch-Site・cookie の検査は同じ。
-        audio_get = method == "GET" and re.fullmatch("/jobs/[a-f0-9]{32}/audio", url)
+        audio_get = method == "GET" and re.fullmatch("/jobs/[a-f0-9]{32}/(audio|clear)", url)
         if (self.headers.get("X-Voice") != "1" and not audio_get) or (
             method != "GET" and self.headers.get("Origin") != self.origin
         ):
@@ -738,7 +742,7 @@ class Handler(BaseHTTPRequestHandler):
     def listing(self):
         models = local_models()
         with jobs.lock:
-            rows = [jobs.info(j) for j in jobs.store.all()]
+            rows = [dict(jobs.info(j), **listening.view(j)) for j in jobs.store.all()]
             return dict(
                 items=sorted(rows, key=lambda j: -j["created"]),
                 usage=dict(
@@ -792,6 +796,18 @@ class Handler(BaseHTTPRequestHandler):
             if not j.get("finished") or not jobs.has_audio(j):
                 return self.reply(404, {})
             return self.audio(j)
+        elif op == "clear" and method in ("GET", "POST"):
+            if method == "POST":
+                listening.ask(j)
+                return self.reply(200, {})
+            try:
+                sound = jobs.has_audio(j) and listening.path(j).open("rb")
+            except OSError:
+                sound = None
+            if not sound:
+                return self.reply(404, {})
+            with sound:
+                return self.send_sound(j, sound, ".m4a")
         else:
             return self.reply(404 if method == "GET" else 405, {})
         with jobs.lock:
@@ -966,6 +982,7 @@ def main():
     threading.Thread(target=jobs.exclude_from_backup, daemon=True).start()
     auto.automation.run()
     audio_place.run(jobs)
+    listening.run()
     mail.run()
     threading.Thread(target=setup_ollama.wake, daemon=True).start()
     threading.Thread(target=llm.resume, daemon=True).start()
@@ -985,7 +1002,7 @@ def main():
         pass
     finally:
         # 1 つでつまずいても、残りの後始末は必ずする。
-        for end in (forget_opener, bytecode.close, remote.close, backup.close, jobs.stop_all, server.server_close):
+        for end in (forget_opener, bytecode.close, remote.close, backup.close, listening.close, jobs.stop_all, server.server_close):
             try:
                 end()
             except Exception as exc:

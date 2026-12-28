@@ -126,6 +126,11 @@ def free_cores():
     return os.cpu_count() - os.getloadavg()[0]
 
 
+def step_back():
+    """このプロセスと、ここから動かすものを、ほかの処理より後回しにする。"""
+    os.nice(10)
+
+
 def free_memory():
     """すぐに使えるメモリ（バイト）。分からなければ 0。"""
     try:

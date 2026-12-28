@@ -1,0 +1,167 @@
+"""聞くための音（声を強調）。背景を抑えるモデルは呼ばず、代わりのもので確かめる。"""
+
+import io
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from . import support
+from . import test_redo
+import clear_voice
+import config
+import jobs
+import listening
+
+SHOTS = os.environ.get("SHOTS")
+
+
+class Same:
+    """何も変えない、代わりのモデル。"""
+
+    def run(self, samples, rate):
+        return type("Out", (), dict(samples=samples.tolist(), sample_rate=rate))
+
+
+class Pieces(unittest.TestCase):
+    def test_length_and_order_are_kept(self):
+        samples = np.arange(clear_voice.RATE * 7 + 123, dtype="<f4")
+        with patch.object(clear_voice, "denoiser", Same), patch.object(clear_voice, "PIECE", clear_voice.RATE * 2):
+            out = np.concatenate(list(clear_voice.cleaned(io.BytesIO(samples.tobytes()), 3)))
+        np.testing.assert_array_equal(out, samples)
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_small_voice_becomes_louder(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source, target = folder / "in.wav", folder / "out.m4a"
+        tone = ["-f", "lavfi", "-i", "sine=f=300:d=6:r=16000", "-af", "volume=-30dB"]
+        subprocess.run([config.FFMPEG, "-v", "error", *tone, str(source)], check=True)
+        told = []
+        with patch.object(clear_voice, "denoiser", Same):
+            clear_voice.make(source, target, 6, told.append)
+
+        def heard(path):
+            raw = subprocess.run([config.FFMPEG, "-v", "error", "-i", str(path), "-f", "f32le", "-"], capture_output=True, check=True)
+            return np.frombuffer(raw.stdout, "<f4")
+
+        before, after = heard(source), heard(target)
+        self.assertEqual(told, [99])
+        self.assertLess(abs(len(after) - len(before)), 1100)  # 時刻がずれない
+        self.assertGreater(np.std(after), np.std(before) * 5)
+        self.assertLess(np.abs(after).max(), 1)
+
+
+class Making(test_redo.Redo):
+    for name in [n for n in dir(test_redo.Redo) if n.startswith("test_")]:
+        locals()[name] = None
+    del name
+
+    def setUp(self):
+        super().setUp()
+        for holder in (listening.waiting, listening.failed):
+            holder.clear()
+        self.enterContext(patch.object(config, "MODELS", self.folder))
+        (self.folder / listening.MODEL).touch()
+        jobs.shutdown.clear()
+
+    def script(self, text):
+        path = self.folder / "clear_voice.py"
+        path.write_text("import sys,time\nfrom pathlib import Path\n" + text)
+        self.enterContext(patch.object(listening, "__file__", str(self.folder / "listening.py")))
+
+    def test_made_once_and_removed_with_the_audio(self):
+        self.script("print(40, flush=True)\nPath(sys.argv[2]).write_bytes(b'x' * 100)")
+        self.assertEqual(listening.view(self.job), {})
+        listening.ask(self.job)
+        listening.ask(self.job)
+        self.assertEqual(listening.waiting, [self.job["id"]])
+        self.assertEqual(listening.view(self.job), dict(clear=0))
+        listening.waiting.clear()
+        self.assertTrue(listening.make(self.job))
+        self.assertEqual(listening.view(self.job), dict(clear="ready"))
+        self.assertFalse((self.folder / listening.PART).exists())
+        self.assertEqual(jobs.audio_sizes()[0][1] - jobs.audio_sizes([self.job])[0][1], 100)
+        jobs.drop_audio(self.job)
+        self.assertFalse(listening.path(self.job).exists())
+        self.assertEqual(listening.view(self.job), dict(clear="none"))
+
+    def test_stops_when_the_audio_is_deleted(self):
+        self.script("print(1, flush=True)\ntime.sleep(60)")
+        jobs.drop_audio(self.job)
+        began = time.monotonic()
+        with patch.object(listening.audio_place, "find", return_value=Path("a")):
+            self.assertTrue(listening.make(self.job))
+        self.assertLess(time.monotonic() - began, 20)
+        self.assertFalse(listening.path(self.job).exists())
+
+    def test_failure_leaves_the_original(self):
+        self.script("raise SystemExit(1)")
+        self.assertFalse(listening.make(self.job))
+        listening.failed.add(self.job["id"])
+        self.assertEqual(listening.view(self.job), dict(clear="none"))
+        self.assertTrue(jobs.has_audio(self.job))
+
+
+@unittest.skipUnless(support.sync_playwright and support.HAS_FFMPEG, "Playwright と Chrome と ffmpeg が必要")
+class HearScreen(test_redo.RedoScreen):
+    for name in [n for n in dir(test_redo.RedoScreen) if n.startswith("test_")]:
+        locals()[name] = None
+    del name
+
+    def setUp(self):
+        super().setUp()
+        listening.waiting.clear()
+        listening.failed.clear()
+        self.enterContext(patch.object(config, "MODELS", self.folder))
+        (self.folder / listening.MODEL).touch()
+
+    def ready(self):
+        silent = ["-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "30", "-c:a", "aac", "-f", "mp4"]
+        subprocess.run([config.FFMPEG, "-v", "error", "-y", *silent, str(listening.path(self.job))], check=True)
+        listening.waiting.clear()
+
+    def until(self, p, what):
+        for _ in range(100):  # 画面の決まりで、wait_for_function は使えない
+            if p.evaluate(what):
+                return
+            p.wait_for_timeout(50)
+        self.fail(what)
+
+    def test_original_first_then_clear_from_the_same_place(self):
+        p = self.open()
+        p.wait_for_selector("#dockPlay", state="visible")
+        self.until(p, "document.querySelector('#hear').selectedOptions[0].textContent==='声を強調 0%'")
+        self.assertEqual(listening.waiting, [self.job["id"]])
+        src = "document.querySelector('#reviewAudio').src.split('/').at(-1)"
+        self.assertEqual(p.evaluate(src), "audio")
+        self.shot(p, "hear-wait")
+        p.click("#dockPlay")
+        p.evaluate("document.querySelector('#reviewAudio').currentTime=9")
+        self.ready()
+        p.evaluate("refresh()")
+        self.until(p, src + "==='clear'")
+        self.until(p, "(a=>a.currentTime>=9&&a.currentTime<14&&!a.paused)(document.querySelector('#reviewAudio'))")
+        self.assertEqual(p.locator("#hear option").all_inner_texts(), ["声を強調", "原音"])
+        self.shot(p, "hear-ready")
+        p.keyboard.press("Space")
+        p.select_option("#hear", "raw")
+        self.until(p, src + "==='audio'")
+        self.until(p, "(a=>a.currentTime>=9&&a.paused)(document.querySelector('#reviewAudio'))")
+        self.assertFalse(self.errors)
+
+    def test_phone_and_no_model(self):
+        self.ready()
+        p = self.open(width=390, height=844)
+        p.wait_for_selector("#hear", state="visible")
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
+        self.shot(p, "hear-phone")
+        (self.folder / listening.MODEL).unlink()  # モデルがまだ届いていない
+        p.evaluate("refresh()")
+        p.wait_for_selector("#hear", state="hidden")
+        self.assertTrue(p.evaluate("document.querySelector('#reviewAudio').src.endsWith('/audio')"))

@@ -163,6 +163,11 @@ def free_memory():
     return memory_status().free
 
 
+def step_back():
+    """このプロセスと、ここから動かすものを、ほかの処理より後回しにする。"""
+    kernel.SetPriorityClass(kernel.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
+
+
 def free_cores():
     """0.2 秒だけ見て、空いているコアの数を返す。"""
 

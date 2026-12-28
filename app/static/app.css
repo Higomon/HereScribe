@@ -452,7 +452,8 @@ html:has(#reader[open]){overflow:hidden}
 #dockSeek::-webkit-slider-thumb{appearance:none;width:4px;height:28px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px var(--face)}
 #dockSeek::-moz-range-thumb{width:4px;height:28px;border:0;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px var(--face)}
 #dockTip{position:absolute;bottom:calc(100% + 40px);translate:-50% 0;max-width:260px;padding:6px 11px;border-radius:var(--r-s);background:var(--fill);color:var(--on);white-space:nowrap;pointer-events:none}
-#speed{width:auto;min-height:36px;padding:4px 28px 4px 12px;font-size:13px;background-position:right 10px center}
+#dockPicks{display:flex;gap:8px}
+:is(#hear,#speed){width:auto;min-height:36px;padding:4px 28px 4px 12px;font-size:13px;background-position:right 10px center}
 #audioNote{margin:0 0 12px;font-size:13px}
 #audioNote:empty{display:none}
 #audioNote.error{color:var(--red)}
@@ -762,7 +763,10 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  .readerResults{margin-left:auto}
  .noteBar button{min-height:40px}
  #reader article{padding-top:12px}
- #dock{gap:12px;padding:12px}
+ #dock{flex-wrap:wrap;gap:10px 12px;padding:12px}
+ #dock .voice{flex-basis:calc(100% - 60px)}
+ #dockPicks{flex:1 0 100%}
+ #dockPicks select{flex:1}
  .section{grid-template-columns:1fr;gap:4px;padding-block:14px}
  /* 本文の下に並べ、話者の名前に重ねない */
  .edit{display:flex;flex-direction:column}
@@ -775,7 +779,7 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  .edit{margin-left:var(--pad)}
 }
 @media(pointer:coarse){
- button,#filter,#previewSpeed,#speed,#useSaved,.row .controls button{min-height:44px}
+ button,#filter,#previewSpeed,#hear,#speed,#useSaved,.row .controls button{min-height:44px}
  #mute{display:none}/* 音量は本体のボタンで変える */
  .row .controls .icon{min-width:44px}
  .row .controls .icon{margin-right:-16px}

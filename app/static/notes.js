@@ -64,6 +64,7 @@ function updateTabs(){
   $('voicesOpen').hidden=n.page!=='text'||!j.hasAudio||!!j.imported;$('voicesOpen').disabled=busy;
   $('makeMinutes').textContent=busy&&!redoing(j)?(say(j.reportTitle)||t('文書'))+(j.state==='queued'?t(' 順番待ち'):t('を作成中 ')+(j.percent||0)+'%'):t('文書を作る');
   syncRedo();
+  if(n.sound!==undefined)syncHear();
   // 読む文書 → 仕分けた発言の順。仕分けの一覧は、発言の画面の中で開く。
   // 仕分けたら、発言がなくても 3 つとも出す。録音ごとにタブの数が変わると、何が起きたか分からない。
   const made=j.outputs||{},split=made.split;
@@ -689,6 +690,7 @@ function attachPlayer(file){
   }
   n.selected=-1;
   a.onerror=()=>{
+    if(note===n&&n.sound==='clear'){n.unclear=true;syncHear();return}  // 強調した音が開けなければ、原音に戻す
     if(note===n)selectRow(-1);
     $('dock').hidden=true;
     $('audioNote').textContent=t('音声を再生できません。元ファイルを選び直してください。');
@@ -711,7 +713,33 @@ function attachPlayer(file){
   a.onpause=a.onplay=()=>{paintPlayer();paintDock()};
   a.onended=()=>{n.flow=false;selectRow(-1);paintDock()};
   a.ontimeupdate=track;
-  a.src=file?URL.createObjectURL(file):'.'+noteUrl(n)+'/audio';
+  n.file=!!file;n.sound='';
+  if(file)a.src=URL.createObjectURL(file);
+  syncHear();
+}
+// 聞く音。「声を強調」は、開いたときに裏で作る。できるまでは原音で聞ける。
+const hearKey='herescribe-hear';
+function syncHear(){
+  const n=note,a=$('reviewAudio'),pick=$('hear'),clear=n.unclear?'none':n.job.clear,none=clear==='none';
+  pick.hidden=n.file||!n.job.hasAudio||none;
+  if(n.file||!n.job.hasAudio)return;
+  const option=pick.firstElementChild;
+  option.textContent=t('声を強調')+(typeof clear==='number'?' '+clear+'%':'');
+  const wants=!none&&pick.value==='clear';
+  if(wants&&clear===undefined&&!n.asked){n.asked=true;api(noteUrl(n)+'/clear','POST').then(refresh,()=>{n.asked=false})}
+  const sound=wants&&clear==='ready'?'clear':'audio';
+  if(n.sound===sound)return;
+  // 途中で替わっても、同じ所から続ける。
+  const at=n.sound?n.hearAt??a.currentTime:0,going=n.sound&&(n.hearOn??!a.paused),flow=n.flow;
+  n.sound=sound;n.hearAt=at;n.hearOn=going;
+  a.src='.'+noteUrl(n)+'/'+sound;
+  if(at||going)a.addEventListener('loadedmetadata',()=>{
+    if(n!==note||n.sound!==sound)return;
+    n.hearAt=n.hearOn=undefined;
+    a.currentTime=at;n.flow=flow;track();
+    if(going)a.play().catch(()=>{});
+  },{once:true});
+  else n.hearAt=n.hearOn=undefined;
 }
 // 下の帯は録音を通して再生し、いまの発言を追いかける。区間の再生ボタンは、その区間だけを再生する。
 function paintDock(){
@@ -786,6 +814,8 @@ function setupDock(){
     if(at.matches('button'))at.blur();  // 押したばかりのボタンが、もう一度押されないように
     if(!e.repeat)$('dockPlay').click();
   });
+  // マウスで選んだあとは、またスペースキーで再生できるようにする。
+  for(const id of ['hear','speed'])$(id).addEventListener('change',()=>{if(!tabbed)$(id).blur()});
   $('dockPlay').onclick=async()=>{
     if(!a.paused)return a.pause();
     note.flow=true;followRow();
@@ -1075,6 +1105,11 @@ function setupNotes(){
     finally{$('voicesRun').disabled=false}
   };
   $('speed').onchange=()=>{$('reviewAudio').playbackRate=Number($('speed').value)};
+  try{if(localStorage.getItem(hearKey)==='raw')$('hear').value='raw'}catch{}
+  $('hear').onchange=()=>{
+    try{localStorage.setItem(hearKey,$('hear').value)}catch{}
+    syncHear();
+  };
   let timer;
   $('reviewAudio').addEventListener('play',()=>{clearInterval(timer);timer=setInterval(track,40)});
   $('reviewAudio').addEventListener('pause',()=>clearInterval(timer));

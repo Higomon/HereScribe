@@ -66,6 +66,18 @@ If you close the browser page, open 「HereScribe」 again. Typing the URL direc
 
 Press Space to play or pause. While you are typing in the text, Space works as usual. Press Esc to stop typing, and Space plays again.
 
+Choose what you hear in the player bar.
+
+| Sound | What it is |
+|---|---|
+| Clear voice (default) | Background noise such as traffic and chatter is reduced, and quiet voices are made louder |
+| Original | The recording as it was made |
+
+- Clear voice is made on your computer when you open a note. A one-hour recording takes about 2 minutes on an M5 Max. You hear the original until it is ready, then playback switches over at the same place
+- The recording itself is never changed, and transcription does not use this version
+- Very quiet voices, or voices that overlap with others, may lose some words. Check important parts in the original as well
+- It uses about 20 MB per hour of audio and is deleted together with the recording
+
 ### When several speakers are shown as one, or there are too many
 
 - **Fix one place:** put the cursor where the speaker changes and press **Split here** (or Enter). The text splits there and the rest goes to another speaker. Click the name to choose someone else. Use Shift+Enter for a line break without splitting

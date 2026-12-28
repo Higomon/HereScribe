@@ -189,7 +189,7 @@ const EN={
   ' 取込':' imported',
   ' 受付':' received',
   'Ollamaのモデルがありません。Macの「設定」の「校正・文書のAI」で入れると、文書を作れます。':'No Ollama model is installed. On the Mac, add one under Settings, then AI for text, to create documents.',
-  '（スペースキー）':' (Space)','ここで分割':'Split here','残り':'','か所を表示':' more','上と結合':'Join above','下と結合':'Join below','長すぎるため結合できません。':'Too long to join.',
+  '声を強調':'Clear voice','原音':'Original','聞く音':'Sound','（スペースキー）':' (Space)','ここで分割':'Split here','残り':'','か所を表示':' more','上と結合':'Join above','下と結合':'Join below','長すぎるため結合できません。':'Too long to join.',
   'Tailscaleを開く':'Open Tailscale','準備しています。':'Getting ready.','管理画面を開く':'Open admin console',
   '端末を追加':'Add device','登録した端末':'Registered devices',
   'コピー済み':'Copied',

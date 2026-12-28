@@ -15,6 +15,7 @@ You can change the AI that corrects transcripts and writes documents. The models
 | Speech recognition 2 | Qwen3-ASR 1.7B | No |
 | Speech recognition 3 (Japanese only) | Parakeet TDT-CTC 0.6B ja | No |
 | Identifying when each person speaks | pyannote segmentation 3.0 and 3D-Speaker CAM++ | No |
+| Making the “Clear voice” sound for listening | DPDFNet-8 | No |
 
 With correction enabled, the AI compares transcripts from up to three speech recognition models. If you turn correction off, HereScribe uses Whisper large-v3 alone.
 

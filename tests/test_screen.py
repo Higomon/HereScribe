@@ -361,6 +361,7 @@ class Screen(unittest.TestCase):
                           outputs=dict(result=dict(finished=1.79e9))) for c in "ab"]
         p.wait_for_selector("#space:not([hidden])")
         top = "document.querySelector('.listTitle').getBoundingClientRect().top"
+        p.evaluate("Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})))")  # 動きが終わってから測る
         before = p.evaluate(top)
         p.unroute("**/keep")
         for route in held:

@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config
+from clear_voice import MODEL as CLEAR
 from diarize import EMBEDDING, SEGMENTATION
 from download import fetch
 import system
@@ -95,6 +96,8 @@ SEGMENTATION_FROM = "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/94
 SEGMENTATION_SHA = "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
 EMBEDDING_FROM = f"csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/{EMBEDDING}"
 EMBEDDING_SHA = "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
+CLEAR_FROM = f"Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/{CLEAR}"
+CLEAR_SHA = "899d4f23f3ff86edbffa8c537e4bcbdc49da1b4e84e0ef390611e0604a3b26cb"
 SITE = "https://huggingface.co/"
 
 
@@ -126,6 +129,8 @@ def main():
     (config.MODELS / SEGMENTATION).parent.mkdir(exist_ok=True)
     fetch(SITE + SEGMENTATION_FROM, config.MODELS / SEGMENTATION, SEGMENTATION_SHA)
     fetch(SITE + EMBEDDING_FROM, config.MODELS / EMBEDDING, EMBEDDING_SHA)
+    print("聞くための音を作るモデル", flush=True)
+    fetch(SITE + CLEAR_FROM, config.MODELS / CLEAR, CLEAR_SHA)
     (config.MODELS / "download.tar.bz2").unlink(missing_ok=True)  # 前の版が残したもの
     ready.touch()
 

@@ -44,6 +44,7 @@ receiving = Receiving(lock)
 gate = Gate(lock)
 keeper = retention.Keeper(config.HOME / "keep.json", retention.Policy(config.values["audio_days"], config.values["result_days"]))
 cleanup = set()
+CLEAR = "clear.m4a"  # 「声を強調」した音。listening.py が作る
 NO_SOUND = "録音が見つかりません。保存先をつないで、もう一度お試しください。"
 active = None
 began = {}  # 処理を始めたときの system.uptime()。眠っていた時間を、処理時間に数えない
@@ -229,7 +230,7 @@ def init():
         (folder / "sound.part").unlink(missing_ok=True)
         if j.get("imported") and j.get("audioDeleted"):
             # 受信の確定前に止まった分。以前の版が残した音声も含む。
-            for name in ("source", "playback.mp3"):
+            for name in ("source", "playback.mp3", CLEAR):
                 (folder / name).unlink(missing_ok=True)
         if Path(j["name"]).suffix.lower() == ".wav":
             remove_unused_audio(j)
@@ -298,13 +299,17 @@ def has_audio(j):
 
 
 def audio_sizes(notes=None):
-    """文字起こしが済んだノートの音声と、その大きさ。古い順。外れたディスクの分は数えない。"""
+    """文字起こしが済んだノートの音声と、その大きさ。古い順。外れたディスクの分は数えない。
+
+    notes を渡したときは、元の音声だけ。渡さなければ、一緒に消える「声を強調」した音も足す。
+    """
     rows = []
     for j in sorted(store.all() if notes is None else notes, key=lambda j: j["created"]):
         if j.get("audioDeleted") or audio_place.lost(j):
             continue
         with contextlib.suppress(OSError):
-            rows.append((j, os.stat(audio_place.find(j, directory(j))).st_size))
+            size, clear = os.stat(audio_place.find(j, directory(j))).st_size, directory(j) / CLEAR
+            rows.append((j, size + (clear.stat().st_size if notes is None and clear.is_file() else 0)))
     return rows
 
 
@@ -312,6 +317,7 @@ def drop_audio(j):
     with contextlib.suppress(OSError):
         (directory(j) / "source").unlink(missing_ok=True)
         (directory(j) / "playback.mp3").unlink(missing_ok=True)
+        (directory(j) / CLEAR).unlink(missing_ok=True)
         audio_place.discard(j)
         update(j, audioDeleted=True, audioAt=None)
 
