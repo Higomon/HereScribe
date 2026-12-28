@@ -87,6 +87,10 @@
 ## 実際の画面
 
 <p>
+<img src="docs/images/ja-home.png" width="828" alt="最初の画面。録音を入れる黄色い枠、パソコンとレコーダーの空き容量、ノート一覧">
+</p>
+
+<p>
 <img src="docs/images/ja-step1.png" width="408" alt="1. 録音を入れる。「文字起こしを開始」を押す画面"> &nbsp;
 <img src="docs/images/ja-step2.png" width="408" alt="2. 待つ。進み具合と終了予定の時刻が出る画面">
 </p>

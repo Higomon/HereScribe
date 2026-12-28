@@ -87,6 +87,10 @@ The recording goes to your computer, not to a company's server. Only your phone 
 ## See it in action
 
 <p>
+<img src="docs/images/en-home.png" width="828" alt="The first screen: a yellow area to drop recordings, free space on your computer and recorder, and your notes">
+</p>
+
+<p>
 <img src="docs/images/en-step1.png" width="408" alt="1. Add a recording and start the transcription"> &nbsp;
 <img src="docs/images/en-step2.png" width="408" alt="2. Wait. Progress and the estimated finish time are shown">
 </p>
