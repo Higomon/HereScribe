@@ -595,6 +595,13 @@ function showTwice(next,items){
   if(!same)return void answer(false).catch(()=>{});
   askSame(same,()=>answer(true)).then(yes=>{if(!yes)answer(false).catch(()=>{})});
 }
+// カードのいちばん大きな字。空き容量か、つながっていないこと。
+function showRoom(box,free,all,none){
+  box.classList.toggle('none',!free);
+  if(!free)return box.replaceChildren(none);
+  box.replaceChildren(node('small','',t('空き ')),free);
+  if(all)box.append(node('small','',(lang==='en'?' / ':'／')+all));
+}
 // 登録済みのレコーダー。つながっているか、取り込みの進み、空き容量。押すと、中の録音と、取り込んだかどうかを見られる。
 let pluggedFor='';
 function showPlugged(rows){
@@ -603,14 +610,15 @@ function showPlugged(rows){
   pluggedFor=now;box.hidden=!rows.length;
   box.replaceChildren(...rows.map(r=>{
     const b=node('button','');
-    const text=r.problem?say(r.problem):!r.here?t('未接続')+(r.last?'　'+t('最後の接続 ')+new Date(r.last*1000).toLocaleDateString(locale,{month:'numeric',day:'numeric'}):''):r.all===null?t('接続中　録音を確認中'):r.done<r.all?t('接続中　インポート中 ')+(r.done+1)+'／'+r.all+t('件'):
-      r.made?t('接続中　')+r.made+t('件をインポート済み'):t('接続中　新しい録音なし');
-    b.innerHTML='<svg class="i" aria-hidden="true"><use href="#recorderIcon"/></svg>';
-    b.firstChild.dataset.tip=t('ICレコーダー');
-    const name=node('b','withPath',r.name),small=node('small',r.problem?'bad':'',text);
-    name.append(small);b.append(name);b.classList.toggle('away',!r.here);
-    if(r.bytes)b.append(node('span','room',t('空き ')+readableSize(r.free)+'／'+readableSize(r.bytes)));
-    b.insertAdjacentHTML('beforeend','<svg class="i go" aria-hidden="true"><use href="#chev"/></svg>');
+    const text=r.problem?say(r.problem):!r.here?(r.last?t('最後の接続 ')+new Date(r.last*1000).toLocaleDateString(locale,{month:'numeric',day:'numeric'}):''):
+      r.all===null?t('録音を確認中'):r.done<r.all?t('インポート中 ')+(r.done+1)+(lang==='en'?' / ':'／')+r.all+t('件'):r.made?r.made+t('件をインポート済み'):t('新しい録音なし');
+    b.className='device'+(r.here?'':' away');
+    b.innerHTML='<span class="deviceName"><svg class="i" aria-hidden="true"><use href="#recorderIcon"/></svg><b></b><svg class="i go" aria-hidden="true"><use href="#chev"/></svg></span><span class="deviceLeft"></span><span class="deviceBar" aria-hidden="true"><i></i></span><span class="deviceNote"><small></small></span>';
+    b.querySelector('.i').dataset.tip=t('ICレコーダー');b.querySelector('b').textContent=r.name;
+    showRoom(b.querySelector('.deviceLeft'),r.here&&r.bytes&&readableSize(r.free),r.bytes&&readableSize(r.bytes),r.here?t('接続中'):t('未接続'));
+    b.querySelector('.deviceBar i').style.width=r.here&&r.bytes?(1-r.free/r.bytes)*100+'%':0;
+    b.querySelector('.deviceBar').classList.toggle('none',!r.here||!r.bytes);
+    b.querySelector('small:not(.deviceLeft small)').textContent=text;b.querySelector('.deviceNote').classList.toggle('bad',!!r.problem);
     b.setAttribute('aria-haspopup','dialog');b.onclick=()=>showRecorder(r);
     return b;
   }));
@@ -741,8 +749,7 @@ async function showSpace(rows){
     $('spaceIcon').setAttribute('href',r.disk?'#diskIcon':'#pcIcon');
     $('spaceIcon').parentElement.dataset.tip=r.disk?t('外付けディスク'):t('内蔵ディスク');
     $('spaceName').textContent=r.disk||(away?local(lang==='en'?'Your Mac':'Mac'):t('このMac'));
-    $('spaceUsed').textContent=t('使用中 ')+readableSize(r.bytes);
-    $('spaceLeft').textContent=r.free?t('空き ')+readableSize(r.free):t('保存先が未接続');
+    showRoom($('spaceLeft'),r.free&&readableSize(r.free),'',t('保存先が未接続'));
     [r.audioBytes,notes].forEach((size,k)=>{
       const part=$('spaceBar').children[k];
       part.className=size?'':'none';part.style.width=(whole?size/whole*100:0)+'%';

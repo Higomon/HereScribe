@@ -280,7 +280,7 @@ class Auto(unittest.TestCase):
         with support.sync_playwright() as w:
             browser = w.chromium.launch(channel="chrome")
             for language, words in (("ja", ("録音を確認中", "インポート中 2／5件", "5件をインポート済み", "新しい録音なし", "つなぎ直してください")),
-                                    ("en", ("checking", "importing 2／5", "5 imported", "no new recordings", "Reconnect"))):
+                                    ("en", ("checking", "importing 2 / 5", "5 imported", "no new recordings", "Reconnect"))):
                 rows[:] = [dict(base), dict(id="B", name="NO NAME 2", here=False, last=1798400000)]
                 p = browser.new_page(viewport=dict(width=1100, height=800), locale=language)
                 p.goto(url + "/#" + support.server.entry)

@@ -366,9 +366,11 @@ class Screen(unittest.TestCase):
         p.unroute("**/keep")
         for route in held:
             self.mock_service(route)
-        p.wait_for_function("document.querySelector('#spaceUsed').textContent.includes('GB')")
+        p.wait_for_function("document.querySelector('#spaceLeft').textContent.includes('GB')")
         self.assertEqual(p.evaluate(top), before)  # 容量が後から届いても、一覧はずれない
-        self.assertEqual(p.locator("#space small, #space b").all_inner_texts(), ["このMac\n使用中 1.2 GB", "使用中 1.2 GB", "空き 500 GB", "音声 1.2 GB", "ノート 50 MB"])
+        self.assertEqual([p.inner_text(x) for x in ("#spaceName", "#spaceLeft", "#spaceAudio", "#spaceNotes")], ["このMac", "空き 500 GB", "音声 1.2 GB", "ノート 50 MB"])
+        # 録音を入れる所と、地続きに見えない。
+        self.assertGreaterEqual(p.evaluate("document.querySelector('#devices').getBoundingClientRect().top-document.querySelector('#devices').previousElementSibling.getBoundingClientRect().bottom"), 28)
         # 容量は一覧の一部ではない。見出しより上に、間を空けて置く。
         gap = p.evaluate("document.querySelector('.listTitle').getBoundingClientRect().top-document.querySelector('#space').getBoundingClientRect().bottom")
         self.assertGreaterEqual(gap, 40)
@@ -379,7 +381,7 @@ class Screen(unittest.TestCase):
         self.jobs = self.jobs[:1]
         p.wait_for_function("document.querySelector('#space').textContent.includes('89.4 GB')")
         self.assertEqual((p.inner_text("#spaceName"), p.get_attribute("#spaceIcon", "href")), ("SSD-1", "#diskIcon"))  # どこの空きかが分かる
-        for spot, words in (("#importNote", "ノートをインポート"), ("#menuOpen", "設定"), ("#space > .i", "外付けディスク")):  # 絵だけの所は、載せると名前が出る
+        for spot, words in (("#importNote", "ノートをインポート"), ("#menuOpen", "設定"), ("#space .i", "外付けディスク")):  # 絵だけの所は、載せると名前が出る
             p.hover(spot)
             p.wait_for_function("words=>document.querySelector('#tip:popover-open')?.textContent===words", arg=words)
         p.mouse.move(5, 5)

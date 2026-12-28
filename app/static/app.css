@@ -240,34 +240,36 @@ main{flex:1;padding:4px 0 72px}
 #saveMenu{display:inline-flex;align-items:center;gap:7px}
 #saveMenu .i{width:18px;height:18px}
 .listTitle h3{margin-right:auto;font-size:28px;letter-spacing:-.01em}
-#space{display:block;width:100%;margin:32px 0 0;padding:4px var(--end) 4px var(--pad);border-radius:0;background:none;color:var(--ink);text-align:left;font-variant-numeric:tabular-nums}
-#plugged{margin-top:24px}
-#plugged .i:not(.go){width:22px;height:22px}
-#plugged button{padding-inline:var(--pad) var(--end)}
-#plugged button::before{left:var(--pad)!important;right:var(--end)!important}
-#plugged .bad{color:var(--red)}
-#plugged .room{flex:none;font-size:13px;font-weight:400;color:var(--dim);font-variant-numeric:tabular-nums}
-#plugged .away :is(b,.i:not(.go)){color:var(--dim)}
+/* 機器。1 台を 1 枚にして、上の「録音を入れる所」とも、下の一覧とも離す */
+#devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-top:40px}
+#devices:not(:has(>button:not([hidden]),#plugged:not([hidden]))){display:none}
+#devices+.listTitle{margin-top:64px}
+#plugged{display:contents}
+.device{display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:18px 20px;border-radius:var(--r-l);background:var(--soft);color:var(--ink);font-weight:400;text-align:left;font-variant-numeric:tabular-nums}
+.device:disabled{opacity:1;cursor:default}
+.deviceName{display:flex;align-items:center;gap:10px;min-width:0}
+.deviceName .i{flex:none;width:22px;height:22px}
+.deviceName .go{width:14px;height:14px;margin-left:auto;color:var(--dim)}
+.deviceName b{overflow:hidden;font-size:15px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.device:disabled .go{display:none}
+.deviceLeft{margin-top:18px;font-size:30px;font-weight:700;line-height:1.2;letter-spacing:-.02em;white-space:nowrap}
+.deviceLeft small{font-size:13px;font-weight:400;letter-spacing:0;color:var(--dim)}
+.deviceLeft.none{font-size:22px;line-height:36px}
+.away :is(b,.deviceLeft,.i){color:var(--dim)}
+.deviceBar{display:flex;gap:2px;height:6px;margin:12px 0 10px;border-radius:99px;background:color-mix(in srgb,var(--ink) 12%,transparent);overflow:hidden}
+.deviceBar.none{visibility:hidden}
+.deviceBar :is(i,u){min-width:4px;background:var(--ink)}
+.deviceBar u{background:color-mix(in srgb,var(--ink) 40%,var(--bg))}
+#spaceBar .none,#spaceBar :not([style]){display:none}
+.deviceNote{display:flex;flex-wrap:wrap;gap:0 14px;min-height:20px}
+.deviceNote small{font-size:13px;line-height:20px;color:var(--dim)}
+.deviceNote small::first-letter{text-transform:uppercase}
+.deviceNote.bad small{color:var(--red)}
+#spaceAudio::before,#spaceNotes::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--ink)}
+#spaceNotes::before{background:color-mix(in srgb,var(--ink) 40%,var(--bg))}
 #autoRecorders .rename{min-height:0;padding:0;background:none;font:inherit;color:inherit;text-align:left}
 #autoRecorders .rename .i{width:.8em;height:.8em;margin-left:.4em;color:var(--dim)}
 #autoRecorders b input{width:100%;min-height:0;padding:2px 8px;margin:-2px 0 -2px -8px;font:inherit}
-#space:disabled{opacity:1;cursor:default}
-#plugged:not([hidden])+.listTitle,#space:not([hidden])+[hidden]+.listTitle{margin-top:56px}
-#space:not([hidden])+#plugged{margin-top:14px}
-#space:not([hidden])+#plugged button:first-child::before{content:"";position:absolute;top:0;height:1px;background:var(--line)}
-#space{position:relative;padding-left:calc(var(--pad) + 36px)}
-#space>.i{position:absolute;left:var(--pad);top:16px;width:22px;height:22px}
-#space .spaceLine b{font-size:16px;font-weight:500}
-#space .spaceLine b small{display:block;font-size:12px;line-height:1.4}
-.spaceLine{display:flex;align-items:baseline;gap:4px 16px}
-.spaceLine b{margin-right:auto;font-size:15px;font-weight:700}
-.spaceLine small{font-size:13px;font-weight:400;color:var(--dim)}
-#spaceBar{display:flex;gap:2px;height:6px;margin:10px 0;border-radius:99px;background:var(--press);overflow:hidden}
-#spaceBar i,#spaceBar u{min-width:4px;background:var(--ink)}
-#spaceBar u{background:color-mix(in srgb,var(--ink) 40%,var(--bg))}
-#spaceBar .none,#spaceBar :not([style]){display:none}
-#spaceAudio::before,#spaceNotes::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--ink)}
-#spaceNotes::before{background:color-mix(in srgb,var(--ink) 40%,var(--bg))}
 #total{margin-left:4px;font-size:16px;font-weight:500;color:var(--dim)}
 #find{display:flex;align-items:center;gap:2px;padding-left:13px;border-radius:var(--r-s);background:var(--soft);color:var(--dim)}
 #find:focus-within{outline:2px solid var(--ink)}
@@ -773,9 +775,11 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  .timeline{grid-area:1/1/2/-1}
  #duration::before{content:"/ "}
  .listTitle{margin-top:42px}
+ #devices{margin-top:28px}
+ .deviceBar.none{display:none}
+ .deviceLeft{margin-top:12px}
  #importNote{width:46px;height:46px}
  #importNote .i{width:20px;height:20px}
- #plugged small{word-break:keep-all}
  .row{padding-block:17px}
  #find{order:3;width:100%}
  #filter{flex:1;width:auto}

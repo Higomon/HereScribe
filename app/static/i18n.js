@@ -99,7 +99,7 @@ const EN={
   // 端末
   '録音・動画を送る':'Send a recording or video','Macの中だけで処理':'Processed only on your Mac',
   '通信は暗号化':'Encrypted in transit',
-  '名前のない端末':'Unnamed device','接続中':'Connected','未接続':'Not connected','録音なし':'No recordings','外付けディスク':'External disk','内蔵ディスク':'Built-in disk','ICレコーダー':'Voice recorder','最後の接続 ':'last connected ','レコーダーの名前':'Recorder name','接続中　録音を確認中':'Connected – checking recordings','接続中　インポート中 ':'Connected – importing ','接続中　':'Connected – ','件をインポート済み':' imported','接続中　新しい録音なし':'Connected – no new recordings','最後に使用 ':'Last used ','　登録 ':' · Added ','解除':'Remove','を解除':' – remove',
+  '名前のない端末':'Unnamed device','接続中':'Connected','未接続':'Not connected','録音なし':'No recordings','外付けディスク':'External disk','内蔵ディスク':'Built-in disk','ICレコーダー':'Voice recorder','最後の接続 ':'last connected ','レコーダーの名前':'Recorder name','録音を確認中':'Checking recordings','インポート中 ':'Importing ','件をインポート済み':' imported','新しい録音なし':'No new recordings','最後に使用 ':'Last used ','　登録 ':' · Added ','解除':'Remove','を解除':' – remove',
   'この端末を解除しますか？':'Remove this device?',
   'Tailscaleをオン（Macと同じアカウント）':'Turn on Tailscale on the device (same account as this Mac)',
   'スマホ：カメラで読み取り':'Phone: scan with the camera',

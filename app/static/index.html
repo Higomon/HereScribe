@@ -117,8 +117,10 @@
 <input type="file" id="pick" multiple hidden accept="audio/*,video/mp4,video/quicktime,video/x-matroska,video/webm,video/3gpp,.mp4,.mov,.mkv,.webm,.3gp,.wma,.caf,.txt">
 <input type="file" id="dictFile" hidden accept=".txt">
 <div id="notice" role="status" aria-live="polite" popover="manual"></div>
-<button id="space" aria-haspopup="dialog" hidden><svg class="i" aria-hidden="true"><use id="spaceIcon" href="#pcIcon"/></svg><span class="spaceLine"><b><span id="spaceName">&nbsp;</span><small id="spaceUsed">&nbsp;</small></b><small id="spaceLeft"></small></span><span id="spaceBar" aria-hidden="true"><i></i><u></u></span><span class="spaceLine"><small id="spaceAudio">&nbsp;</small><small id="spaceNotes"></small></span></button>
-<div id="plugged" class="group rows" role="status" hidden></div>
+<div id="devices">
+<button id="space" class="device" aria-haspopup="dialog" hidden><span class="deviceName"><svg class="i" aria-hidden="true"><use id="spaceIcon" href="#pcIcon"/></svg><b id="spaceName">&nbsp;</b><svg class="i go" aria-hidden="true"><use href="#chev"/></svg></span><span class="deviceLeft" id="spaceLeft">&nbsp;</span><span class="deviceBar" id="spaceBar" aria-hidden="true"><i></i><u></u></span><span class="deviceNote"><small id="spaceAudio">&nbsp;</small><small id="spaceNotes"></small></span></button>
+<div id="plugged" role="status" hidden></div>
+</div>
 <div class="listTitle"><h3>ノート一覧 <b id="total">0</b></h3>
 <label id="find" hidden><svg class="i"><use href="#search"/></svg><input type="search" id="filter" placeholder="ファイル名で検索" aria-label="ファイル名で検索"></label>
 <button id="importNote" aria-label="ノートをインポート"><svg class="i" aria-hidden="true"><use href="#importIcon"/></svg></button>
