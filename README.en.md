@@ -49,19 +49,19 @@ If something goes wrong: [Mac](docs/guide.md#うまくいかないとき) · [Wi
 
 ## How it works
 
-### Plug in a voice recorder
+Record with A or B. You can also use both.
 
-![A voice recorder is plugged into a computer, the recording is transcribed automatically, and an email arrives when it is done](docs/images/en-flow-voice-recorder.png)
+<img src="docs/images/en-way-voice-recorder.png" width="838" alt="A. Voice recorder. Plug it in and it turns into text. 1 Record, 2 Plug it in, 3 Auto-transcribed, 4 Email when done">
 
-### Or send from your phone to your own computer
+[Register your recorder](docs/details.en.md#import-recordings-automatically) (once)
 
-The recording goes to your computer, not to a company's server. [Tailscale](https://tailscale.com/) encrypts it on the way, and only your phone and your computer can read it.
+<img src="docs/images/en-way-phone.png" width="838" alt="B. Phone. Send it to your own computer from anywhere. 1 Record, 2 Send securely, 3 Arrives at home, 4 Get the text">
 
-**What you need:** the Tailscale app on both your phone and your computer
+[Connect your phone to your computer](docs/phone.en.md) (once, with the [Tailscale](https://tailscale.com/) app on both)
 
-**Setup:** [Connect your phone to your computer](docs/phone.en.md)
+The recording goes to your computer, not to a company's server. Only your phone and your computer can read it.
 
-![A recording travels from a phone over an encrypted connection to a computer at home, where it is transcribed](docs/images/en-flow-phone.png)
+<br>
 
 ## Why HereScribe
 
