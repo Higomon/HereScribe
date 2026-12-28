@@ -113,9 +113,9 @@ What differs is where the agent that takes your instructions runs.
 
 | How you use it | What leaves your computer when you ask | Confidential recordings |
 |---|---|---|
-| The HereScribe app | Nothing | **Suitable** |
-| An agent running on a local LLM | Nothing, unless you connect it to outside services such as web search | **Suitable** |
-| Claude Code, Codex and other cloud AI | What you type, HereScribe’s replies (counts, save locations and so on), and the contents of any file the agent opens | Not suitable |
+| The HereScribe app | Nothing | ✓ |
+| An agent running on a local LLM | Nothing, unless you connect it to outside services such as web search | ✓ |
+| Claude Code, Codex and other cloud AI | What you type, HereScribe’s replies (counts, save locations and so on), and the contents of any file the agent opens | ✗ |
 
 - **HereScribe does not return transcripts or documents.** The agent gets progress, counts and the folder where files were saved, but not the audio, transcripts, documents, note titles or recording file names. HereScribe cannot stop an agent from opening files by itself.
 - **Destinations you set up yourself still apply.** Completion emails and files saved to a Dropbox or similar folder leave your computer as you configured them, however you use the app.
