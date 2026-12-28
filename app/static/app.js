@@ -594,6 +594,13 @@ function showTwice(next,items){
   if(!same)return void answer(false).catch(()=>{});
   askSame(same,()=>answer(true)).then(yes=>{if(!yes)answer(false).catch(()=>{})});
 }
+// AirDrop で届いた曲。タグで見分け、まとめて 1 回だけ聞く。
+function showMusic(songs){
+  if(!songs?.length||document.querySelector('dialog[open]'))return;
+  const answer=on=>api('/auto','POST',JSON.stringify({action:'music',ids:songs.map(s=>s.id),on}));
+  const name=songs[0].name+(songs.length>1?t('　ほか')+(songs.length-1)+t('曲'):'');
+  promptAction(t('音楽を文字起こししますか？'),name,t('キャンセルすると、「ダウンロード」にそのまま残る'),t('文字起こしする'),()=>answer(true),true).then(yes=>{if(!yes)answer(false).catch(()=>{})});
+}
 async function answerAsking(allow){
   const id=askingNow;
   if(!id)return;
@@ -661,6 +668,7 @@ async function refresh(){
     $('connection').textContent='';
     showAsking(latest.asking);
     showTwice(latest.twice?.[0],rows);
+    showMusic(latest.music);
     longest=usage.longest||Infinity;
     showSettings(next);
     $('version').textContent=latest.version||'';

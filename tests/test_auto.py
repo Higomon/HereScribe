@@ -12,6 +12,7 @@ import wave
 
 from . import support
 import airdrop
+import audio_files
 import audio_place
 import auto
 import exporting
@@ -679,6 +680,40 @@ class Auto(unittest.TestCase):
                 auto.automation.inbox.watch()
             self.assertEqual(list(auto.automation.inbox.twice.values()), [first])
             self.assertTrue((inbox / "b.wav").is_file())
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_airdropped_music_is_asked(self):
+        inbox, plain = self.root / "inbox", self.root / "plain.wav"
+        sound(plain)
+
+        def tagged(name, *tags):
+            more = [x for tag in tags for x in ("-metadata", tag)]
+            subprocess.run([audio_files.config.FFMPEG, "-y", "-loglevel", "error", "-i", plain, *more, inbox / name], check=True)
+
+        with patch.object(auto.system, "downloads", lambda: inbox), patch.object(auto.system, "AIRDROP", True), patch.object(
+            auto.system, "airdropped", lambda p: True
+        ), patch.object(inbox_module, "SETTLE", 0):
+            inbox.mkdir(exist_ok=True)
+            auto.automation.inbox.set_airdrop(True)
+            tagged("曲1.mp3", "artist=A", "album=B")
+            tagged("曲2.flac", "ARTIST=A", "ALBUM=B")
+            tagged("録音.m4a", "title=会議", "artist=A")  # 片方だけなら、録音とみなす
+            for _ in range(2):
+                auto.automation.inbox.watch()
+            songs = auto.automation.inbox.songs()
+            self.assertEqual(sorted(n for _, n in songs), ["曲1.mp3", "曲2.flac"])
+            self.assertEqual([j["name"] for j in jobs.store.items.values()], ["録音.m4a"])
+            mark = {n: k for k, n in songs}
+            self.assertTrue(auto.automation.inbox.answer_music([mark["曲2.flac"]], False))
+            self.assertTrue(auto.automation.inbox.answer_music([mark["曲1.mp3"]], True))
+            for _ in range(2):
+                auto.automation.inbox.watch()
+            self.assertEqual(sorted(j["name"] for j in jobs.store.items.values()), ["曲1.mp3", "録音.m4a"])
+            self.assertTrue((inbox / "曲2.flac").is_file())
+            self.assertEqual((auto.automation.inbox.songs(), auto.automation.inbox.wanted), ([], set()))
+            self.assertFalse(auto.automation.inbox.answer_music([mark["曲1.mp3"]], True))
+            with self.assertRaises(ValueError):
+                auto.automation.inbox.answer_music("x", True)
 
     def test_airdropped_twice_is_asked(self):
         inbox = self.root / "inbox"

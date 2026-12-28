@@ -537,6 +537,8 @@ class Handler(BaseHTTPRequestHandler):
             auto.automation.inbox.set_airdrop(data.get("on"))
         elif action == "twice":
             done = auto.automation.inbox.answer(data.get("id"), data.get("on") is True)
+        elif action == "music":
+            done = auto.automation.inbox.answer_music(data.get("ids"), data.get("on") is True)
         elif action == "clearInbox":
             auto.automation.inbox.set("")
         elif action == "clear":
@@ -756,6 +758,7 @@ class Handler(BaseHTTPRequestHandler):
                 version=update.VERSION,
                 update=None if self.away() else update.line(),
                 twice=[] if self.away() else [dict(id=k, note=n) for k, n in auto.automation.inbox.duplicates()],
+                music=[] if self.away() else [dict(id=k, name=n) for k, n in auto.automation.inbox.songs()],
                 asking=remote.pairing.waiting(self.sender if self.away() else ""),
             )
 

@@ -166,16 +166,29 @@ def adpcm_seconds(src):
     return None
 
 
-def duration(src):
-    """長さ（秒）。ファイルに書かれていないときは None。"""
-    # 出力先を指定しないので終了コードは必ず失敗になる。音声の有無と長さだけを読む。
-    shown = subprocess.run(
+def described(src):
+    """ffmpeg が読んだ、ファイルの説明。出力先を指定しないので、終了コードは必ず失敗になる。"""
+    return subprocess.run(
         [config.FFMPEG, "-nostdin", "-hide_banner", *config.SAFE_INPUT, "-i", str(src)],
         timeout=30,
         stdin=subprocess.DEVNULL,
         **system.APART,
         capture_output=True,
     ).stderr.decode("utf-8", "replace")
+
+
+def is_music(src):
+    """曲のファイルか。アーティスト名とアルバム名の、両方のタグがあるもの。読めなければ、曲とはみなさない。"""
+    try:
+        shown = described(src)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return all(re.search(rf"^\s+{tag}\s*: *\S", shown, re.M | re.I) for tag in ("artist", "album"))
+
+
+def duration(src):
+    """長さ（秒）。ファイルに書かれていないときは None。"""
+    shown = described(src)
     if not re.search(r"^\s+Stream #0:\d+.*: Audio: ", shown, re.M):
         raise ValueError("no audio")
     found = re.search(r"^\s+Duration: (\d+):(\d\d):(\d\d\.\d+),", shown, re.M)

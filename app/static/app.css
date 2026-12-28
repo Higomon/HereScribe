@@ -378,8 +378,13 @@ html:has(#reader[open]){overflow:hidden}
 #noteActs{display:flex;gap:8px;margin-bottom:18px}
 #noteActs button{min-height:44px;padding-inline:16px;font-size:15px}
 .picking #noteActs{display:none}
-#noteTools{margin:0 0 10px;font-size:13px}
-#doubtNext{min-height:32px;padding:4px 12px;margin-bottom:8px;font-size:13px}
+#doubtList{margin-bottom:22px;padding:12px 14px 6px;border-radius:var(--r-s);background:var(--soft)}
+#doubtList b{font-size:13px;color:var(--warn)}
+#doubtRows button{display:flex;gap:12px;width:100%;min-height:40px;padding:0;align-items:center;justify-content:flex-start;background:none;font-size:15px;font-weight:400;text-align:left}
+#doubtRows time{flex:none;min-width:3em;font-variant-numeric:tabular-nums;color:var(--dim)}
+#doubtRows .i{flex:none;width:12px;height:12px;margin-left:auto;color:var(--dim)}
+#doubtRows span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#doubtMore{min-height:36px;padding:0;background:none;font-size:13px}
 .doubt{margin-top:10px;padding:10px 14px;border-radius:var(--r-s);background:var(--soft);font-size:14px;line-height:1.7}
 .doubt b{font-size:12px;color:var(--warn)}
 #sections .doubt p{margin:2px 0 0;font-size:15px;color:var(--ink);overflow-wrap:anywhere}
@@ -393,11 +398,11 @@ html:has(#reader[open]){overflow:hidden}
 #dock{position:fixed;z-index:3;left:50%;bottom:max(20px,env(safe-area-inset-bottom));translate:-50% 0;width:min(840px,100% - 2*var(--side));
  display:flex;align-items:center;gap:18px;padding:14px var(--end) 14px var(--pad);border-radius:var(--r-l);font-size:13px;font-variant-numeric:tabular-nums;
  background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:var(--float)}
-/* 再文字起こし。再生の帯と同じ場所に、選んだ数と実行を出す */
-#redoBar{position:fixed;z-index:3;left:50%;bottom:max(20px,env(safe-area-inset-bottom));translate:-50% 0;width:min(840px,100% - 2*var(--side));
+/* 再文字起こし。押したボタンがあった所に出し、下へ送っても上に残す */
+#redoBar{position:sticky;z-index:2;top:72px;margin:0 calc(-1*var(--end)) 24px calc(-1*var(--pad));
  display:flex;align-items:center;gap:8px;padding:14px var(--end) 14px var(--pad);border-radius:var(--r-l);
  background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:var(--float)}
-#redoBar[hidden],.picking :is(#dock,#noteTools,#doubtNext,.doubt,#makeMinutes){display:none}
+#redoBar[hidden],.picking :is(#dock,#doubtList,.doubt,#makeMinutes){display:none}
 #redoBar{flex-wrap:wrap}
 #redoDict{display:flex;align-items:center;gap:10px;flex:0 0 100%;min-width:0;padding-bottom:10px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:15px}
 #redoDict span{white-space:nowrap}
@@ -411,7 +416,7 @@ html:has(#reader[open]){overflow:hidden}
 #redoList .redoText{cursor:pointer;transition:opacity .18s}
 #redoList li:has(input:not(:checked)) .redoText{opacity:.45}
 #redoCount{margin-right:auto;font-variant-numeric:tabular-nums}
-#redoStop,.redoing :is(#dock,#redoCancel,#redoRun){display:none}
+#redoStop,.redoing :is(#redoCancel,#redoRun){display:none}
 .redoing #redoStop{display:inline-flex}
 .picking .transport{grid-template-rows:28px}
 .pick{justify-self:center;width:20px;height:20px}
@@ -463,8 +468,9 @@ html:has(#reader[open]){overflow:hidden}
 .edit{position:relative;min-width:0;max-width:42em}
 .joins{display:none;position:absolute;top:-7px;right:0;gap:6px}
 .edit:has(textarea:focus) .joins,.joins:focus-within{display:flex}
-.edit:has(textarea:focus) .speaker{max-width:calc(100% - 290px)}
+.edit:has(textarea:focus) .speaker{max-width:calc(100% - 400px)}
 .joins button{min-height:36px;padding:4px 12px;font-size:14px}
+@media(hover:hover){.edit .grow:hover:not(:focus-within){background:var(--soft);border-radius:6px}}  /* 押すと直せることを示す */
 #reader:not(.canRedo) .again{display:none}
 #readTitle,.fileHead h2{outline:none}
 .speaker{min-height:26px;padding:2px 6px;margin-left:-6px;background:none;border-radius:var(--r-s);gap:7px;font-size:13px;color:var(--dim);text-align:left;max-width:100%;overflow-wrap:anywhere}
@@ -749,6 +755,11 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  .dictTop,.dictContent,.dictBottom{padding-inline:20px}
  #dictError{padding-inline:20px}
  .noteBar .wrap{padding-block:6px}
+ #redoBar{top:60px}
+ .picking #redoCount{flex:0 0 100%;padding-block:4px}
+ .picking :is(#redoCancel,#redoRun){flex:1}
+ #saved:not(.error){display:none}  /* ボタンと 1 段に収める。失敗したときだけ出す */
+ .readerResults{margin-left:auto}
  .noteBar button{min-height:40px}
  #reader article{padding-top:12px}
  #dock{gap:12px;padding:12px}
@@ -757,14 +768,13 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  .edit{display:flex;flex-direction:column}
  .edit>*{align-self:flex-start}
  .edit>:is(.grow,.doubt){align-self:stretch}
- .joins{order:1;position:static;margin-top:8px}
+ .joins{order:1;position:static;margin-top:8px;flex-wrap:wrap}
  .edit:has(textarea:focus) .speaker{max-width:100%}
  #noteActs button{flex:1;padding-inline:4px;gap:6px;white-space:nowrap}
- .transport time,#noteMeta,#noteSource,#noteEnd,#noteETA,#noteTools,#saved{font-size:14px}
+ .transport time,#noteMeta,#noteSource,#noteEnd,#noteETA,#saved{font-size:14px}
  .edit{margin-left:var(--pad)}
 }
 @media(pointer:coarse){
- #noteTools{display:none}/* キーボードの説明 */
  button,#filter,#previewSpeed,#speed,#useSaved,.row .controls button{min-height:44px}
  #mute{display:none}/* 音量は本体のボタンで変える */
  .row .controls .icon{min-width:44px}

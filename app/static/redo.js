@@ -13,6 +13,7 @@ function pickSections(on,first=-1){
   for(const box of $('sections').querySelectorAll('.pick'))box.remove();
   if(!on)return;
   $('reviewAudio').pause();
+  if(n.rows.length===1)first=0;  // 1 つしかなければ、選ぶまでもない
   redoWords=null;$('redoTerms').value='saved';paintRedoTerms();
   let last=first;
   n.rows.forEach((row,i)=>{
@@ -26,6 +27,7 @@ function pickSections(on,first=-1){
     };
   });
   countPicked();
+  (first<0?$('redoBar'):n.rows[first].section).scrollIntoView({block:'nearest'});
 }
 // 使う辞書。何を変えて聞き直すのかが分かるよう、区間を選ぶ所で見せる。
 let redoWords=null;  // ファイルから選んだもの
@@ -140,6 +142,14 @@ function setupRedo(){
   };
   $('redoEdit').onclick=()=>openDictionary(suggest(note.parts.map(p=>p.text).join('\n'),note.job.language==='en'));
   $('redoCancel').onclick=()=>pickSections(false);
+  // Esc は、いまの操作だけをやめる。ノートは閉じない。押したボタンが消えると、どこも選ばれていないので、画面全体で受ける。
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.isComposing||!$('reader').open||document.querySelector('dialog[open]:not(#reader)'))return;
+    const picking=$('reader').classList.contains('picking'),field=e.target.closest('#sections textarea');
+    if(!picking&&!field)return;
+    e.preventDefault();
+    if(picking){pickSections(false);$('redoOpen').focus({preventScroll:true})}else field.blur();
+  });
   $('redoRun').onclick=runRedo;
   $('redoStop').onclick=()=>{$('redoStop').disabled=true;api(noteUrl(note)+'/stop','POST').then(refresh,e=>message(problem(e)))};
   const a=$('reviewAudio');

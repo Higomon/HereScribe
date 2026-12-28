@@ -88,21 +88,41 @@ class DroppedScreen(test_redo.RedoScreen):
 
     def test_add_or_ignore(self):
         p = self.open()
-        self.assertEqual(p.inner_text("#doubtNext"), "抜けの可能性 2か所")
+        self.assertEqual(p.inner_text("#doubtTitle"), "抜けの可能性 2か所")
+        self.assertEqual(p.locator("#doubtRows button").all_inner_texts(), ["0:04\n録音を始めました。", "0:29\n以上で終わります。"])
         self.shot(p, "doubt")
         p.locator("#sections textarea").nth(0).fill("ええ、始めます。レセプ氏です。")
         p.locator(".doubt").nth(0).locator("text=本文に追加").click()
-        p.wait_for_selector("#doubtNext:has-text('1か所')")
+        p.wait_for_selector("#doubtTitle:has-text('1か所')")
         text = "ええ、始めます。録音を始めました。レセプ氏です。"
         self.assertEqual(note_store.read(self.folder)["parts"][0]["text"], text)
         p.locator("#sections textarea").nth(0).click()
         p.locator("#sections textarea").nth(0).evaluate("e=>e.setSelectionRange(8,8)")
         p.keyboard.press("Enter")  # 分けても、残りの印は正しい区間に付く
         p.wait_for_selector(".section:nth-child(4) .doubt")
-        p.click("#doubtNext")
+        p.click("#doubtRows button")
+        self.assertTrue(p.locator(".doubt .hear").evaluate("e=>e===document.activeElement"))
         p.locator(".doubt >> text=無視").click()
-        p.wait_for_selector("#doubtNext", state="hidden")
+        p.wait_for_selector("#doubtList", state="hidden")
         self.assertEqual(json.loads((self.folder / "doubts").read_text()), [])
+        self.assertFalse(self.errors)
+
+    def test_many_are_folded_and_split_has_a_button(self):
+        rows = [dict(id=i, place=5, time=4 + i, text=f"{i}番目の文です。") for i in range(6)]
+        (self.folder / "doubts").write_text(json.dumps(rows))
+        p = self.open()
+        self.assertEqual((p.locator("#doubtRows button").count(), p.inner_text("#doubtMore")), (3, "残り3か所を表示"))
+        p.click("#doubtMore")
+        self.assertEqual((p.locator("#doubtRows button").count(), p.is_visible("#doubtMore")), (6, False))
+        field, before = p.locator("#sections textarea").nth(0), p.locator(".section").count()
+        field.click()
+        field.evaluate("e=>e.setSelectionRange(0,0)")
+        p.wait_for_selector(".joins .split:visible:disabled")
+        field.evaluate("e=>e.setSelectionRange(5,5)")
+        p.wait_for_selector(".joins .split:visible:enabled")
+        self.shot(p, "split")
+        p.click(".joins .split:visible")
+        p.wait_for_function("n=>document.querySelectorAll('.section').length===n", arg=before + 1)
         self.assertFalse(self.errors)
 
     def test_phone_and_playback(self):

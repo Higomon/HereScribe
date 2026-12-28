@@ -200,7 +200,8 @@ class RedoScreen(Redo):
         self.shot(p, "redo-pick")
         p.click("#redoRun")
         p.wait_for_selector("#redoStop")  # 押した場所に、進み具合と停止を出す
-        self.assertFalse(p.is_visible("#redoRun") or p.is_visible("#dock"))
+        self.assertFalse(p.is_visible("#redoRun"))
+        self.assertTrue(p.is_visible("#dock"))  # 待つ間も聞ける
         self.assertEqual((self.job["kind"], self.job["state"]), ("redo", "queued"))
         s.update(self.job, state="running", started=time.time(), percent=40)
         p.wait_for_selector("#redoCount:has-text('再文字起こし中')")
@@ -327,6 +328,17 @@ class RedoScreen(Redo):
         self.assertEqual(p.inner_text("#redoCount"), "1区間・8秒")
         self.assertFalse(p.is_visible("#noteActs"))
         p.click("#redoCancel")
+        for _ in range(2):  # Esc は、選ぶのをやめるだけ。ノートは開いたまま
+            p.click("#redoOpen")
+            bar, first = p.locator("#redoBar").bounding_box(), p.locator(".section").first.bounding_box()
+            self.assertLess(bar["y"] + bar["height"], first["y"])
+            self.shot(p, "redo-pick-phone")
+            p.keyboard.press("Escape")
+            p.wait_for_selector("#redoBar", state="hidden")
+            self.assertTrue(p.is_visible("#noteActs"))
+        p.locator("#sections textarea").nth(1).click()
+        p.keyboard.press("Escape")
+        self.assertTrue(p.evaluate("document.querySelector('#reader').open&&!document.activeElement.matches('textarea')"))
         p.click("#saveMenu")
         self.shot(p, "note-phone-save")
         self.assertFalse(self.errors)

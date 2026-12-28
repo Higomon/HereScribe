@@ -64,7 +64,7 @@ If you close the browser page, open 「HereScribe」 again. Typing the URL direc
 
 ### When several speakers are shown as one, or there are too many
 
-- **Fix one place:** put the cursor where the speaker changes and press Enter. The text splits there and the rest goes to another speaker. Click the name to choose someone else. Use Shift+Enter for a line break without splitting
+- **Fix one place:** put the cursor where the speaker changes and press **Split here** (or Enter). The text splits there and the rest goes to another speaker. Click the name to choose someone else. Use Shift+Enter for a line break without splitting
 - **Remove a break:** click the text and use **Join above** or **Join below**, or press Backspace at the very start. The joined text takes the speaker above
 - **Redo the whole note:** choose **Speakers** and pick the number of people. **If you know the number, choosing it is more accurate** (in 8 recordings of 2–5 people made from public read speech, the time given to the right speaker rose from 94% to 99% on average). Automatic detection sometimes counts too many people. The transcription is not redone, and your text edits and speaker names are kept. This needs the audio to be still stored. People with similar voices may not be separated correctly even when you give the number
 
@@ -146,7 +146,7 @@ The URL is `http://<your Mac's Tailscale name>/`. The browser may say "Not Secur
 Set this up in **Settings → Automation → Transcribe recordings**, in order: source, transcription, documents, notification (**Save transcripts as files** has its own row in Settings). Later steps stay disabled until a source is chosen. It works only while HereScribe is running.
 
 - **Voice recorder**: connect it by USB and register it once. After that, connecting it is enough to transcribe new recordings. Settings → Automation → Transcribe recordings → On the recorder shows which recordings were imported, and you can choose existing ones there. Nothing on the recorder is changed. The recorder must appear as a disk
-- **New audio in a folder**: on a Mac, recordings that arrive in Downloads by AirDrop are transcribed (on by default). Other audio, such as music saved from a browser, is left alone. Choose **All audio in the folder** to transcribe everything in a folder you pick. On Windows this is off until you choose a folder
+- **New audio in a folder**: on a Mac, recordings that arrive in Downloads by AirDrop are transcribed (on by default). Other audio, such as music saved from a browser, is left alone. If you AirDrop a song (a file with artist and album tags), HereScribe asks first; if you say no, it stays in Downloads. Choose **All audio in the folder** to transcribe everything in a folder you pick. On Windows this is off until you choose a folder
 - **Document templates**: summary, minutes, meeting notes, report, next actions, business digest, private digest and your own templates. The two digests sort the recording first, then use only that side to write an overview, review, to-do list, next actions and notes. One is made per recording, without the parts the AI was unsure about. **Add a template** takes a name and a description. Templates are stored on this Mac, so documents you create by hand and connected phones use the same ones
 - **Notification**: when automatically imported recordings are finished, an email is sent through Gmail. It needs a Google app password. Choose a template and edit the subject and body; fields such as `{count}`, `{date}` and `{files}` are inserted with buttons. Audio and transcripts are never sent. Off by default
 - **Save transcripts as files**: finished transcripts and documents are saved to a folder as text
@@ -200,7 +200,7 @@ Open **Settings** → **Save or reset settings**.
 - **Restoring:** brings back your corrections, speaker names, documents, dates and audio. Notes you already have are never overwritten, and audio is checked against the original before it is restored
 - **Not included:** notes still being processed, the glossary and your settings (use **Save or reset settings** above). Restored notes cannot use **Redo** or speaker splitting
 - **Auto-delete:** days are counted from the day you import
-- **A single note:** use **Save** in the note to get a `.herescribe` file, and **Import note** in the list to bring it back. Older `.voicenote` files still work
+- **A single note:** use **Save as file** in the note to get a `.herescribe` file, and **Import note** in the list to bring it back. Older `.voicenote` files still work
 
 ## Settings, troubleshooting and development
 

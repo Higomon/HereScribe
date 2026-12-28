@@ -50,6 +50,7 @@ class Screen(unittest.TestCase):
                     items=self.jobs,
                     settings=self.settings,
                     twice=getattr(self, "twice", []),
+                    music=getattr(self, "music", []),
                     version="1.0.0",
                     update=getattr(self, "update", None),
                     usage=dict(
@@ -788,6 +789,27 @@ class Screen(unittest.TestCase):
             p.click(button)
             p.wait_for_timeout(300)
             self.assertEqual(asked, [dict(action="twice", id="m", on=on)])
+            asked.clear()
+
+    def test_airdropped_music_is_asked_once(self):
+        p, asked = self.page, []
+
+        def auto(route):
+            if route.request.method == "POST":
+                asked.append(route.request.post_data_json)
+                self.music = []
+            route.fulfill(json={})
+
+        p.route("**/auto", auto)
+        for button, on in (("#cancel", False), ("#yes", True)):
+            self.music = [dict(id="a", name="夏の歌.mp3"), dict(id="b", name="冬の歌.mp3")]
+            p.evaluate("refresh()")
+            p.wait_for_selector("#deleteBox[open]")
+            self.assertEqual(p.inner_text("#target"), "夏の歌.mp3　ほか1曲")
+            self.shot("music")
+            p.click(button)
+            p.wait_for_timeout(300)
+            self.assertEqual(asked, [dict(action="music", ids=["a", "b"], on=on)])
             asked.clear()
 
     def test_folder_is_turned_on_and_off_with_a_switch(self):

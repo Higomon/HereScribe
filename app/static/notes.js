@@ -215,7 +215,8 @@ function drawSections(){
 function doubtsOf(i,field){
   const n=note,first=field.value;  // 返事を待つ間に、ノートが閉じたり替わったりする
   return (n.doubts||[]).filter(d=>d.index===i).map(d=>{
-    const box=node('div','doubt'),line=node('p','',d.text),acts=node('div','doubtActs');
+    const box=node('div','doubt');box.dataset.id=d.id;
+    const line=node('p','',d.text),acts=node('div','doubtActs');
     const hear=button(t('聞く'),'go','hear',async()=>{
       const a=$('reviewAudio');
       if(!a.paused)return a.pause();
@@ -240,15 +241,26 @@ function doubtsOf(i,field){
     return box;
   });
 }
+// 抜けていそうな文を、時刻と一緒に並べる。押すと、その場所へ移る。多いときは、始めの 3 つだけ。
 function countDoubts(){
-  const count=(note.doubts||[]).length;
-  $('doubtNext').hidden=!count;
-  $('doubtNext').textContent=t('抜けの可能性 ')+count+t('か所');
+  const rows=[...(note.doubts||[])].sort((a,b)=>a.time-b.time),shown=note.allDoubts||rows.length<=4?rows:rows.slice(0,3);
+  $('doubtList').hidden=!rows.length;
+  $('doubtTitle').textContent=t('抜けの可能性 ')+rows.length+t('か所');
+  $('doubtRows').replaceChildren(...shown.map(d=>{
+    const row=node('button','');
+    row.innerHTML='<svg class="i" aria-hidden="true"><use href="#chev"/></svg>';
+    row.prepend(node('time','',timestamp(d.time)),node('span','',d.text));
+    row.onclick=()=>showDoubt(d);
+    return row;
+  }));
+  $('doubtMore').hidden=shown.length===rows.length;
+  $('doubtMore').textContent=t('残り')+(rows.length-shown.length)+t('か所を表示');
 }
-function nextDoubt(){
-  const all=[...$('sections').querySelectorAll('.doubt')],last=all.indexOf(note.doubtSeen);
-  note.doubtSeen=all[(last+1)%all.length];
-  note.doubtSeen?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+function showDoubt(d){
+  const box=$('sections').querySelector('.doubt[data-id="'+d.id+'"]');
+  if(!box)return;
+  box.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+  box.querySelector('.hear').focus({preventScroll:true});
 }
 // 改行した所で区間を分け、後ろを別の話者にする。ふたりなら、もうひとりのほうになる。
 function otherSpeaker(i){
@@ -310,12 +322,18 @@ function editBreaks(field,i){
   field.addEventListener('beforeinput',e=>{
     if(plain||e.isComposing||!['insertLineBreak','insertParagraph'].includes(e.inputType))return;
     e.preventDefault();
-    const head=field.value.slice(0,field.selectionStart);
-    if(!head.trim()||!field.value.slice(head.length).trim())return;
-    const at=Array.from(head).length,last=note.lastJoin;
-    // 結合した所でそのまま分けると、元の話者に戻る。
-    reshape({split:{index:i,at,speaker:last?.index===i&&last.at===at?last.speaker:otherSpeaker(i)}},i+1,0);
+    if(canSplit(field))splitHere(field,i);
   });
+}
+// カーソルの前と後ろの、両方に文があるか。
+function canSplit(field){
+  const at=field.selectionStart;
+  return !!(field.value.slice(0,at).trim()&&field.value.slice(at).trim());
+}
+function splitHere(field,i){
+  const at=Array.from(field.value.slice(0,field.selectionStart)).length,last=note.lastJoin;
+  // 結合した所でそのまま分けると、元の話者に戻る。
+  return reshape({split:{index:i,at,speaker:last?.index===i&&last.at===at?last.speaker:otherSpeaker(i)}},i+1,0);
 }
 function markChanged(i,value){
   note.edit(i,value);
@@ -472,7 +490,12 @@ function makeSection(part,i){
   play.setAttribute('aria-label',timestamp(part.start)+t(' から再生'));
   updateTime(row);
   // 本文を選んでいる間だけ出す。押しても、本文の選択は外さない。
-  const joins=node('div','joins');
+  const joins=node('div','joins'),split=node('button','split',t('ここで分割'));
+  // 文の途中にカーソルがあるときだけ押せる。
+  const ready=()=>{split.disabled=!canSplit(field)};
+  split.onclick=()=>splitHere(field,i);
+  for(const kind of ['focus','keyup','pointerup','input','select','selectionchange'])field.addEventListener(kind,()=>setTimeout(ready));
+  joins.append(split);
   if(i)joins.append(button(t('上と結合'),'','',()=>joinUp(i)));
   if(i<note.parts.length-1)joins.append(button(t('下と結合'),'','',()=>joinUp(i+1)));
   joins.append(button(t('再文字起こし'),'','again',()=>{document.activeElement.blur();pickSections(true,i)}));
@@ -925,10 +948,6 @@ async function useResult(button,copy){
 function setupNotes(){
   $('resultCopy').onclick=()=>useResult($('resultCopy'),true);
   $('resultTxt').onclick=()=>useResult($('resultTxt'),false);
-  // 編集のしかたは、一度直したら出さない。
-  const knows='local-transcribe-knows-edit';
-  try{$('noteTools').hidden=!!localStorage.getItem(knows)}catch{}
-  $('sections').addEventListener('input',()=>{try{localStorage.setItem(knows,'1')}catch{}},{once:true});
   $('importNote').onclick=()=>$('noteFile').click();
   $('noteFile').onchange=e=>{const file=e.target.files[0];e.target.value='';chooseNote(file)};
   $('importCancel').onclick=()=>$('importBox').close();
@@ -1021,7 +1040,7 @@ function setupNotes(){
   $('original').onchange=e=>relinkAudio(e.target.files[0]);
   $('relink').onclick=()=>$('original').click();
   setupDock();setupRedo();
-  $('doubtNext').onclick=nextDoubt;
+  $('doubtMore').onclick=()=>{note.allDoubts=true;countDoubts()};
   let count=2;
   const counts=[2,3,4,5,6,7,8].map(k=>{
     const b=node('button','',k+t('人'));

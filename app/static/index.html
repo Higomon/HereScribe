@@ -416,7 +416,7 @@
 <div class="noteBar"><div class="wrap"><button id="back"><svg class="i"><use href="#backArrow"/></svg>ノート一覧</button>
 <div id="saved" role="status"></div><button id="retry" hidden>再試行</button>
 <div class="readerResults"><button id="copyText">コピー</button>
-<button id="saveMenu" aria-haspopup="dialog">保存</button></div>
+<button id="saveMenu" aria-haspopup="dialog">ファイルに保存</button></div>
 </div><p id="copyError" role="alert"></p></div>
 <article class="wrap">
 <h2 id="readTitle" tabindex="-1" autofocus><button id="renameNote" title="名前を変更"><span></span><svg class="i" aria-hidden="true"><use href="#pencil"/></svg></button><input id="noteName" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="ノートの名前" hidden></h2>
@@ -434,18 +434,17 @@
 <button id="extract" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#bookIcon"/></svg>用語辞書</button>
 </div>
 <div id="listen">
-<audio id="reviewAudio" preload="metadata" hidden></audio>
-<p id="noteTools" hidden>クリックで編集／Enterで話者を分割／先頭でBackspaceなら上と結合</p>
-<button id="doubtNext" hidden></button>
-<p id="audioNote" role="status"></p>
-<button id="relink" hidden>手元の音声を選ぶ</button><input type="file" id="original" hidden>
-<div id="sections"></div>
-<p id="noteEnd"></p>
 <div id="redoBar" role="group" aria-label="再文字起こし" hidden>
 <div id="redoDict"><span>用語辞書</span>
 <select id="redoTerms" aria-label="再文字起こしに使う用語辞書"><option value="saved"></option><option value="none">使わない</option><option value="file">ファイルを選ぶ</option></select>
 <button id="redoEdit">編集</button><button id="redoPick" hidden>選ぶ</button><input type="file" id="redoFile" hidden accept=".txt"></div>
 <b id="redoCount" role="status"></b><button id="redoStop">停止</button><button id="redoCancel">キャンセル</button><button id="redoRun" class="primary">再文字起こし</button></div>
+<audio id="reviewAudio" preload="metadata" hidden></audio>
+<div id="doubtList" role="group" aria-labelledby="doubtTitle" hidden><b id="doubtTitle"></b><div id="doubtRows"></div><button id="doubtMore" hidden></button></div>
+<p id="audioNote" role="status"></p>
+<button id="relink" hidden>手元の音声を選ぶ</button><input type="file" id="original" hidden>
+<div id="sections"></div>
+<p id="noteEnd"></p>
 <div id="dock" role="group" aria-label="再生" hidden><button id="dockPlay" aria-label="再生"><svg class="i"><use href="#go"/></svg></button><div class="voice"><div class="voiceLine"><span id="dockWho" class="who"><b></b></span><span><time id="dockNow">0:00</time><time id="dockTotal"></time></span></div>
 <div class="track"><div class="strip"><canvas id="voices" aria-hidden="true"></canvas><div id="dockRest"></div></div><input id="dockSeek" type="range" min="0" step="0.1" value="0" aria-label="音声の再生位置"><div id="dockTip" class="who" aria-hidden="true" hidden><b></b><time></time></div></div></div><select id="speed" aria-label="再生速度"><option value=".75">0.75×</option><option selected value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div></div>
 <div id="minutesPane" hidden><div id="minutesActions"><p id="minutesState"></p></div><details id="splitList" hidden><summary>仕分け一覧</summary><div id="splitText"></div></details><div id="minutesText"></div></div>

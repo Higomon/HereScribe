@@ -26,7 +26,7 @@ class Taken(NamedTuple):
     job: str = ""
 
 
-CREATED, SAME, REFUSED, LATER, APART = "created", "same", "refused", "later", "apart"
+CREATED, SAME, MUSIC, REFUSED, LATER, APART = "created", "same", "music", "refused", "later", "apart"
 
 
 def mark_of(path, mount, info):
