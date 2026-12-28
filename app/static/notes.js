@@ -809,7 +809,8 @@ function setupDock(){
     if(e.key!==' '||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;
     if(!$('reader').open||document.querySelector('dialog[open]:not(#reader)')||!$('dock').getClientRects().length||$('dockPlay').disabled)return;
     const at=e.target;
-    if(at.matches('textarea,select,input:not([type=range])')||at.matches('button,a,summary')&&at!==$('dockPlay')&&tabbed)return;
+    // 再生の帯の中では、聞く音や速度を選んだあとでも、必ず再生と一時停止。
+    if(!$('dock').contains(at)&&(at.matches('textarea,select,input:not([type=range])')||at.matches('button,a,summary')&&tabbed))return;
     e.preventDefault();
     if(at.matches('button'))at.blur();  // 押したばかりのボタンが、もう一度押されないように
     if(!e.repeat)$('dockPlay').click();

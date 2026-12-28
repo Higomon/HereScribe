@@ -169,6 +169,23 @@ class HearScreen(test_redo.RedoScreen):
         self.until(p, "(a=>a.currentTime>=9&&a.paused)(document.querySelector('#reviewAudio'))")
         self.assertFalse(self.errors)
 
+    def test_space_plays_after_choosing_a_sound(self):
+        self.ready()
+        p = self.open()
+        p.wait_for_selector("#hear", state="visible")
+        playing = "!document.querySelector('#reviewAudio').paused"
+        for name in ("#hear", "#speed"):
+            for tab in (False, True):  # 同じものを選び直すと change は起きず、選択欄が選ばれたまま残る
+                if tab:
+                    p.keyboard.press("Tab")
+                p.focus(name)
+                p.keyboard.press("Space")
+                self.until(p, playing)
+                p.focus(name)
+                p.keyboard.press("Space")
+                self.until(p, "!(" + playing + ")")
+        self.assertFalse(self.errors)
+
     def test_phone_and_no_model(self):
         self.ready()
         p = self.open(width=390, height=844)
