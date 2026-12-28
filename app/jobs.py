@@ -1,6 +1,7 @@
 """受け付けた録音の保管と処理の順番。処理は 1 件ずつ、別プロセスの worker.py で行う。"""
 
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ import waiting_place
 import config
 from gate import Gate
 from job_store import JobStore
+import formats
 import note_archive
 import note_store
 import ollama
@@ -28,13 +30,10 @@ import reports
 import retention
 import system
 import titles
+from audio_files import FORMATS, VIDEO_FORMATS, expected_sound, is_video  # VIDEO_FORMATS は taking.py も使う
 from system import terminate
 
 FREE_FLOOR = config.values["min_free_gb"] * 10**9
-FORMATS = set(
-    "mp3 m4a wav aac flac ogg opus wma mp4 mov aiff aif caf webm mkv amr 3gp".split()
-)
-VIDEO_FORMATS = {".mp4", ".mov", ".mkv", ".webm", ".3gp"}
 BUSY = ("queued", "running", "stopping", "restarting")
 KEY = re.compile("[a-f0-9]{32}")
 extraction_slots = threading.BoundedSemaphore(2)
@@ -158,6 +157,7 @@ def finish(j):
     changes = {}
     records = dict(j.get("records", {}))
     if j["kind"] == "speech":
+        changes["transcribed"] = finished
         with contextlib.suppress(OSError, ValueError):
             quality = json.loads((folder / "quality").read_text())
             if isinstance(quality, list):  # 以前の版
@@ -172,18 +172,24 @@ def finish(j):
         changes["version"] = note_store.relabel(folder, json.loads((folder / "voices").read_text()), j.get("started"))
     else:
         opt = j["report"]
+        wanted = asked = j.get("requested", j.get("order", finished))  # 頼まれた時刻。保存先を決める前に頼まれた文書は、書き出さない
         kinds = [opt["kind"]]
-        if reports.multiple(opt["kind"]) and (opt["kind"] == reports.SPLIT or fresh(j, reports.SPLIT)):
+        if (reports.multiple(opt["kind"]) or opt.get("source")) and (opt["kind"] == reports.SPLIT or fresh(j, reports.SPLIT)):
             kinds = [*dict.fromkeys([reports.SPLIT, *kinds])]
+            if opt["kind"] != reports.SPLIT:  # まとめを作るための仕分け。前に仕分けを頼まれていれば、その時刻を継ぐ
+                before = records.get(reports.SPLIT, {})
+                asked = before.get("asked", before.get("finished"))
             for kind in reports.PARTS:
                 records.pop(kind, None)
             kinds += [kind for kind in reports.PARTS if (folder / kind).is_file()]
         for kind in kinds:
             records[kind] = dict(
-                name=opt.get("name", reports.title(kind)),
+                name=opt.get("name", reports.title(kind)) if kind == opt["kind"] else reports.title(kind),
                 model=opt["model"],
+                source=opt.get("source") if kind == opt["kind"] else None,  # 片方の発言だけから作ったか
                 version=j.get("minutesVersion", "0"),
                 finished=finished,
+                asked=wanted if kind == opt["kind"] else asked,  # None は、頼まれていない
             )
     before = dict(j)
     if "playbackBytes" in changes and j.get("audioAt"):  # 元の WAV は、MP3 に替わったので消す
@@ -350,16 +356,87 @@ def delete_sounds(ids):
 
 def trim(now):
     if keeper.time_to_trim(now):
-        for j in keeper.policy.excess([r for r in audio_sizes(store.all()) if audio_place.sure(r[0])], busy):
+        for j in keeper.policy.excess([r for r in audio_sizes(store.all()) if audio_place.sure(r[0])], busy, now):
             drop_audio(j)
 
 
-def set_keep(audio, result, trial=False, limit=None, percent=None):
-    """自動削除の決まりを変える。戻り値は、変えるとすぐに消えるノートと音声の数。trial なら数えるだけ。"""
+def transcribed(j):
+    """文字起こしができた時刻。finished は、文書を作るたびに進むので使わない。
+
+    進むと、保存先を決める前からある録音の全文が、あとで文書を 1 つ作っただけで書き出される。
+    """
+    return j.get("transcribed") or (j["finished"] if j["kind"] == "speech" else j["created"])
+
+
+def name_of(kind, record):
+    """文書の名前。0.1.24 までは、ついでにできた仕分けにも、頼まれた文書の名前を付けていた。"""
+    return reports.title(kind) if kind == reports.SPLIT or kind in reports.PARTS else record["name"]
+
+
+def source_of(j, kind, name=None):
+    """この文書を、業務の分だけから作ったか。作り直すときも同じにして、私用の発言を混ぜない。"""
+    record = j.get("records", {}).get(kind)
+    if not record:  # まだできていない。前に頼まれて止めたものや、これから自動で作るものに合わせる
+        for wanted in (j.get("sources", {}).get(kind), j.get("report"), *j.get("plan", [])):
+            if wanted and wanted.get("kind") == kind:
+                return reports.planned_source(wanted)
+        # 書式を消して作り直すと、同じ名前でも種類の番号が変わる
+        rows = (*j.get("sources", {}).values(), *j.get("records", {}).values())
+        return "business" if name and any(r.get("name") == name and r.get("source") == "business" for r in rows) else None
+    if "source" not in record:  # 0.1.24 まで。自動で取り込んで仕分けた録音は、ほかの文書を業務の分だけから作っていた
+        own = kind == reports.SPLIT or kind in reports.PARTS or reports.needs_split(kind)
+        return "business" if ("plan" in j or j.get("imported")) and reports.SPLIT in j["records"] and not own else None
+    return record["source"]
+
+
+def outdated(j, kind, record):
+    """作ったあとで、本文か、もとにした仕分けが変わったか。"""
+    if record["version"] != j.get("version", "0"):
+        return True
+    split = j["records"].get(reports.SPLIT)
+    return bool(split and (reports.needs_split(kind) or source_of(j, kind)) and split["finished"] > record["finished"])
+
+
+def waiting_redo(j):
+    """まだ選んでいない、再文字起こしの案があるか。使い終えて、片付けだけ失敗したものは数えない。"""
+    try:
+        return (directory(j) / "redo").stat().st_mtime_ns != j.get("redoUsed")
+    except OSError:
+        return False
+
+
+def catch_up(j):
+    """本文を書いたあと、記録に失敗していたら、記録を本文に合わせる。"""
+    if has_text(j) and not busy(j):
+        version = note_store.read(directory(j))["version"]
+        if version != j.get("version", "0"):
+            update(j, version=version)
+
+
+def state_mark(j):
+    """ノートの中身の印。消すと決めたあとで、本文や文書が増えたり変わったりしたことに気づくため。"""
+    files = []
+    for name in ("changes", "redo"):  # 手直しと、再文字起こしの案。記録より先に書かれるので、ファイルそのものも見る
+        with contextlib.suppress(OSError):
+            now = (directory(j) / name).stat()
+            files.append([name, now.st_mtime_ns, now.st_size])
+    seen = [j.get("version"), j.get("transcribed"), j.get("name"), j.get("records"), has_text(j), has_audio(j), j.get("order"), files]
+    return hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def set_keep(audio, result, trial=False, limit=None, percent=None, agreed=None):
+    """自動削除の決まりを変える。戻り値は、変えるとすぐに消えるノートと音声の数。trial なら数えるだけ。
+
+    agreed は、利用者に見せて了解を得た、前の戻り値。mark には、消えるものと決まりが入る。どれかが変わっていれば、変えずに None を返す。
+    """
     with lock:
         now = keeper.policy
         policy = retention.Policy(audio, result, now.limit if limit is None else limit, now.percent if percent is None else percent)
-        gone = policy.preview(store.all(), lambda: audio_sizes(store.all()), time.time(), busy)
+        ids = policy.preview(store.living(), lambda: audio_sizes(store.living()), time.time(), busy)
+        mark = json.dumps([{k: sorted([i, state_mark(store.get(i)) if k == "notes" else ""] for i in v) for k, v in ids.items()}, now.view(), policy.view()], sort_keys=True)
+        gone = dict({k: len(v) for k, v in ids.items()}, mark=hashlib.sha256(mark.encode()).hexdigest()[:16])
+        if agreed is not None and agreed != gone:
+            return None
         if not trial:
             keeper.save(policy)
     return gone
@@ -500,6 +577,7 @@ def info(j):
     keys = ("id", "name", "size", "created", "state", "kind", "started", "duration")
     view = {k: j.get(k) for k in keys}
     for k in (
+        "version",
         "recorded",
         "guess",
         "original",
@@ -525,19 +603,35 @@ def info(j):
     if busy(j) and j["kind"] == "speech":
         view["asked"] = [j.get("maxSpeakers"), bool(j.get("corrector"))]  # 同じ頼み直しかを見分ける（mcp.py）
     view["hasText"] = has_text(j)
-    if j["state"] == "done" and (folder / "redo").is_file():
+    view["mark"] = state_mark(j)
+    if not busy(j) and (j["kind"] != "redo" or j["state"] == "done") and waiting_redo(j):
         view["redo"] = True  # まだ選んでいない、やり直しの案がある
     if j["kind"] == "minutes":
         view["reportKind"] = output_name(j)
         view["reportTitle"] = j["report"].get("name", reports.title(output_name(j)))
+    if j.get("plan") and j["state"] != "stopped" and (j["kind"] != "speech" or j["state"] != "failed"):
+        view["documentsLeft"] = len(j["plan"])  # 自動で作る文書の残り。文字起こしが済んでも、まだ続きがある
+    elif j.get("plan"):
+        view["documentsPaused"] = len(j["plan"])  # 止めたあと、次に文書を作ると続きから作る
+    # 業務の発言だけから作る文書。止めて、まだできていないものも含む
+    kinds = {*j.get("records", {}), *j.get("sources", {}), *(p["kind"] for p in j.get("plan", []))}
+    coming = {p["kind"]: formats.find(p["kind"], language(j)) or {} for p in j.get("plan", []) if reports.CUSTOM.fullmatch(p["kind"])}
+    names = {**coming, **j.get("records", {}), **j.get("sources", {})}
+    view["businessOnly"] = {  # 種類 → 自分で付けた名前
+        k: names.get(k, {}).get("name") if reports.CUSTOM.fullmatch(k) else None
+        for k in sorted(kinds)
+        if source_of(j, k) == "business" and not reports.needs_split(k)
+    }
     view["outputs"] = {}
     for kind, record in j.get("records", {}).items():
         if (folder / kind).is_file():
             view["outputs"][kind] = dict(
-                name=record["name"],
+                name=name_of(kind, record),
                 model=record["model"],
-                stale=record["version"] != j.get("version", "0"),
+                stale=outdated(j, kind, record),
                 finished=record["finished"],
+                asked=record.get("asked", record["finished"]),
+                source=source_of(j, kind),
             )
     if j["state"] == "running":
         with contextlib.suppress(ValueError, OSError):
@@ -571,27 +665,35 @@ def language(j):
     return j.get("language", "ja")
 
 
-def operate(j, op, options=None):
-    """画面からの操作。戻り値は HTTP の状態コード。"""
+def operate(j, op, options=None, resort=True):
+    """画面からの操作。戻り値は HTTP の状態コード。resort は、今ある仕分けを作り直してよいか（minutes だけ）。"""
     if gate.closed or not store.holds(j):
         return 409
     state = j["state"]
     if op == "delete":
+        if options and options.get("mark") != state_mark(j):
+            return 409  # 消すと決めたあとで変わった
         update(j, state="deleting")
     elif j.get("videoError"):
         return 409
     elif op == "minutes" and (
         state == "done" or (j["kind"] != "speech" and state in ("failed", "stopped"))
     ):
+        report = reports.settings({**options, "source": options.get("source") or source_of(j, options.get("kind"), options.get("name"))})
         update(
             j,
             kind="minutes",
-            report=reports.settings(options),
+            report=report,
+            sources={**j.get("sources", {}), report["kind"]: dict(kind=report["kind"], source=report.get("source"), name=report.get("name"))},
+            # 同じ文書を、あとから自動で作り直して上書きしない
+            **(dict(plan=[p for p in j["plan"] if p["kind"] != report["kind"]]) if j.get("plan") else {}),
             state="queued",
             order=time.time(),
+            requested=time.time(),  # order は、やり直すと変わる
             started=None,
             error=None,
             minutesVersion=j.get("version", "0"),
+            resort=resort,
         )
     elif op == "voices" and has_audio(j) and not j.get("imported") and (
         state == "done" or (j["kind"] != "speech" and state in ("failed", "stopped"))
@@ -609,6 +711,8 @@ def operate(j, op, options=None):
         state == "done" or (j["kind"] != "speech" and state in ("failed", "stopped"))
     ):
         folder = directory(j)
+        if info(j).get("redo"):  # まだ選んでいない案を、消さない
+            return 409
         ask = redo.request(folder, options["ask"])
         if ask is None:
             return 409
@@ -629,10 +733,6 @@ def operate(j, op, options=None):
     else:
         return 409
     return 202
-
-
-def is_video(name):
-    return Path(name).suffix.lower() in VIDEO_FORMATS
 
 
 def available():
@@ -696,10 +796,6 @@ def rename(j, title):
     name = title + old.suffix
     validate_name(name)
     update(j, name=name, titled=False, original=j.get("original", j["name"]), **(dict(audioNamed=j.get("audioNamed", old.stem)) if j.get("audioAt") else {}))
-
-
-def expected_sound(job):
-    return job.get("extractedFingerprint") or (None if is_video(job["name"]) else job.get("audioFingerprint"))
 
 
 def keep_sound(job, folder, stream, length, tell=lambda n: None):
@@ -781,7 +877,10 @@ def import_note(data, facts=None, sound=None, audio_size=0):
             version, records = note_archive.restore(folder, data)
             with lock:
                 exported = {k: r["finished"] for k, r in records.items()}
-                update(job, version=version, records=records, exported=exported)
+                sources = {k: dict(kind=k, source="business", name=name) for k, name in data["businessOnly"].items()}
+                for kind in {reports.SPLIT, *reports.PARTS} & set(records):  # この環境では、まだ仕分けを頼まれていない
+                    records[kind]["asked"] = None
+                update(job, version=version, records=records, exported=exported, sources=sources)
                 store.add(job)
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)

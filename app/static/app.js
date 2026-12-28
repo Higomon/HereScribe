@@ -456,8 +456,11 @@ function completion(j){
   return completionParts(j).join(' ・ ');
 }
 function removeNote(j){
+  // 確認を出したときの中身の印。そのあとで変わっていれば、消さない
+  const seen=api('/jobs').then(r=>r.items.find(x=>x.id===j.id)?.mark,()=>j.mark);
   promptAction(t('ノートを削除しますか？'),j.name,t('音声・文字起こし・文書を削除。元のファイルは対象外'),t('削除'),async()=>{
-    await api('/jobs/'+j.id,'DELETE');
+    const mark=await seen;
+    await api('/jobs/'+j.id,'DELETE',mark&&JSON.stringify({mark}));
     const xhr=uploads.get(j.id);if(xhr){xhr.canceled=true;xhr.abort()}
     selectedJob=j.id;
   });
@@ -518,10 +521,10 @@ function render(j,box){
     buttons.append(remove);
   }
   const prior=box.querySelector('.controls');
-  if(prior && prior.textContent===buttons.textContent && prior.dataset.state===j.state&&prior.dataset.audio===String(j.hasAudio)&&prior.dataset.outputs===JSON.stringify(j.outputs||{})){
+  if(prior && prior.textContent===buttons.textContent && prior.dataset.state===j.state&&prior.dataset.audio===String(j.hasAudio)&&prior.dataset.mark===j.mark&&prior.dataset.outputs===JSON.stringify(j.outputs||{})){
     box.replaceChild(left,box.firstChild);
   }else{
-    buttons.dataset.state=j.state;buttons.dataset.outputs=JSON.stringify(j.outputs||{});buttons.dataset.audio=String(j.hasAudio);box.replaceChildren(left,buttons);
+    buttons.dataset.state=j.state;buttons.dataset.mark=j.mark;buttons.dataset.outputs=JSON.stringify(j.outputs||{});buttons.dataset.audio=String(j.hasAudio);box.replaceChildren(left,buttons);
   }
 }
 // 保存期間・上限・使えるモデルは、サーバーの設定をそのまま表示する。
@@ -738,7 +741,7 @@ async function showSpace(rows){
   // 一覧が後からずれないよう、場所は一覧と同時に取る。初めての録音の処理中は、終わって画面が戻るまで出さない。
   const box=$('space');
   box.hidden=!rows.length||(box.hidden&&!$('taskPane').hidden);box.disabled=away;
-  const now=JSON.stringify([lang,rows.map(j=>[j.id,j.state,j.hasAudio,j.audioLost,Object.keys(j.outputs||{}).length])]);
+  const now=JSON.stringify([lang,settings?.audioPlace,rows.map(j=>[j.id,j.state,j.hasAudio,j.audioLost,Object.keys(j.outputs||{}).length])]);
   if(now===spaceFor)return;
   spaceFor=now;
   try{
@@ -756,6 +759,7 @@ async function showSpace(rows){
     });
     $('spaceAudio').textContent=t('音声')+' '+readableSize(r.audioBytes);
     $('spaceNotes').textContent=t('ノート')+' '+readableSize(notes);
+    for(const [k,place] of [['spaceAudioPlace',r.audioPlace],['spaceNotesPlace',r.notePlace]])$(k).textContent=$(k).dataset.tip=place||'';
   }catch{spaceFor=''}
 }
 
@@ -1333,7 +1337,7 @@ function setupKeep(){
   };
   const change=async()=>{
     const [a,n,l,p]=selects.map(s=>Number(s.value));
-    const send=trial=>api('/keep','POST',JSON.stringify({audio:a,result:n,limit:l,percent:p,trial}));
+    const send=(trial,agreed)=>api('/keep','POST',JSON.stringify({audio:a,result:n,limit:l,percent:p,trial,agreed}));
     try{
       const gone=await send(true);
       if(gone.notes||gone.audio){
@@ -1341,7 +1345,7 @@ function setupKeep(){
           t('決まりに当てはまるもの。変更と同時に削除、復元は不可'),t('変えて消す'));
         if(!yes)return show();
       }
-      await send(false);
+      await send(false,gone);
     }catch(e){message(problem(e))}
     await show();refresh();
   };

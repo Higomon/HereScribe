@@ -15,6 +15,8 @@ NAMES = {
     "homeday": "プライベートのまとめ",
     "split": "業務とプライベートの仕分け",
 }
+# 英語の画面と録音で、標準の文書と文字起こしに付く名前
+ENGLISH = ("Summary", "Minutes", "Meeting notes", "Report", "Next actions", "Business digest", "Private digest", "Business", "Private", "Unsure", "Transcript")
 # 仕分けでできる文書。業務と言い切れないものは「要確認」に入れる。
 SPLIT = "split"
 UNSURE = "unsure"
@@ -584,11 +586,11 @@ def generate(body, config, progress, language="ja"):
     raise ollama.OllamaError("本文が長すぎて、文書にまとめられませんでした。")
 
 
-def nothing(kind, language="ja"):
+def nothing(side, language="ja"):
     """片方の発言がなかったときの文書。"""
-    part = PARTS[ONLY[kind]]
+    part = PARTS[side]
     if language == "en":
-        return f"No {ONLY[kind]} talk in this recording.\n"
+        return f"No {side} talk in this recording.\n"
     return f"この録音に、{part}の発言はありませんでした。\n"
 
 
@@ -600,6 +602,7 @@ def left_out(language="ja"):
 
 GAP = 300  # この秒数より長く発言が途切れたら、別の場面とみなす
 WINDOW = 5000  # 一度に見せる文字数
+SHOWN = 1500  # 1 つの番号で見せる文字数
 MARKS = {"B": "business", "P": "private", "U": "unsure"}
 SORT = dict(
     ja="1日の録音の文字起こしを、発言のまとまりごとに業務とプライベートに分ける。\n分ける基準：\n{rule}\n\n"
@@ -629,17 +632,22 @@ def windows(parts):
 
 def sort_parts(parts, config, progress, language="ja"):
     """発言ごとの行き先。AI が答えなかったものは「要確認」。"""
-    result, last = ["unsure"] * len(parts), "-"
-    for first, group, gap in windows(parts):
-        progress("業務とプライベートを仕分け中", int(95 * first / len(parts)))
-        body = "\n".join(f"{n}. {p['text'][:1500]}" for n, p in enumerate(group, 1))
+    # 長い発言は、最後まで見せるために分ける
+    pieces = [(i, dict(p, text=p["text"][k : k + SHOWN])) for i, p in enumerate(parts) for k in range(0, max(1, len(p["text"])), SHOWN)]
+    result, last = ["unsure"] * len(pieces), "-"
+    for first, group, gap in windows([p for _, p in pieces]):
+        progress("業務とプライベートを仕分け中", int(95 * first / len(pieces)))
+        body = "\n".join(f"{n}. {p['text']}" for n, p in enumerate(group, 1))
         prompt = SORT[language].replace("{rule}", config["template"]).replace("{last}", last)
         text, _ = ollama.generate(config["model"], prompt.replace("{body}", body))
         for n, mark in re.findall(r"^\W*(\d+)\s*[:：]\s*([BPU])\b", text, re.M):
             if 1 <= int(n) <= len(group):
                 result[first + int(n) - 1] = MARKS[mark]
         last = "-" if gap else {v: k for k, v in MARKS.items()}[result[first + len(group) - 1]]
-    return result
+    found = [set() for _ in parts]
+    for (i, _), mark in zip(pieces, result):
+        found[i].add(mark)
+    return [marks.pop() if len(marks) == 1 else "unsure" for marks in found]  # 1 つの発言に両方があれば、分けられない
 
 
 def clock(seconds):

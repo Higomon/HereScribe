@@ -17,6 +17,30 @@ def clean(text):
     return "".join(c for c in text if unicodedata.category(c)[0] != "C")
 
 
+def lines(text):
+    """用語のファイルを、画面（static/app.js の parseTerms）と同じ決まりで [誤, 正] の行にする。使えない行があれば ValueError。"""
+    rows, wrongs = [], {}
+    for n, line in enumerate(re.split(r"\r\n?|\n", text), 1):
+        line = re.sub(r"(^|\s)#.*$", "", unicodedata.normalize("NFKC", line)).strip()
+        if not line:
+            continue
+        parts = [p.strip() for p in re.split(r"→|->|=>|⇒|\t+", line)]
+        if len(parts) > 2 or not all(parts):
+            raise ValueError(f"line {n} is not in the form wrong → correct")
+        wrong, right = parts if len(parts) == 2 else ("", parts[0])
+        if wrong == right:
+            continue
+        if any(len(w) > MAX_LEN or any(unicodedata.category(c)[0] == "C" for c in w) for w in (wrong, right)):
+            raise ValueError(f"line {n} is too long or has a character that cannot be used")
+        if wrong and wrongs.setdefault(wrong, right) != right:
+            raise ValueError(f"line {n} gives another spelling for the same misrecognition")
+        if [wrong, right] not in rows:
+            rows.append([wrong, right])
+    if not rows:
+        raise ValueError("it has no terms")
+    return rows
+
+
 def parse(raw):
     """{"terms": [...], "pairs": [(誤, 正), ...]}。上限を超えた分は捨て、先に書いた方を優先する。"""
     text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw or ""

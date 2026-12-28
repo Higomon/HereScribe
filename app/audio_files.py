@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from pathlib import Path
 import re
 import subprocess
 
@@ -14,6 +15,21 @@ import system
 MAX_SECONDS = 7 * 24 * 3600  # 時刻の表示などの都合による上限
 HOUR_BYTES = 10**9
 MEMORY_SHARE = 0.5
+
+
+FORMATS = set(
+    "mp3 m4a wav aac flac ogg opus wma mp4 mov aiff aif caf webm mkv amr 3gp".split()
+)
+VIDEO_FORMATS = {".mp4", ".mov", ".mkv", ".webm", ".3gp"}
+
+
+def is_video(name):
+    return Path(name).suffix.lower() in VIDEO_FORMATS
+
+
+def expected_sound(job):
+    """ノートに付ける音声の指紋。動画そのものは付けないので、取り出した音声がなければ None。"""
+    return job.get("extractedFingerprint") or (None if is_video(job["name"]) else job.get("audioFingerprint"))
 
 
 def stamp(seconds):

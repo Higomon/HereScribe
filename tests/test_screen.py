@@ -1,6 +1,7 @@
 """画面の動き。通信はすべて差し替える。Playwright と Chrome が必要。"""
 
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -354,7 +355,7 @@ class Screen(unittest.TestCase):
     def test_space_is_shown_on_the_first_page(self):
         p = self.page
         self.assertFalse(p.is_visible("#space"))  # ノートがなければ出さない
-        self.keep.update(bytes=1.25e9, audioBytes=1.2e9)
+        self.keep.update(bytes=1.25e9, audioBytes=1.2e9, audioPlace="~/Downloads/HereScribe", notePlace="~/Library/Application Support/HereScribe")
         held = []
         p.route("**/keep", lambda route: held.append(route))
         self.jobs = [dict(id=c * 32, name=f"会議{c}.m4a", state="done", created=1.79e9, finished=1.79e9, hasAudio=True, hasText=True,
@@ -369,6 +370,7 @@ class Screen(unittest.TestCase):
         p.wait_for_function("document.querySelector('#spaceLeft').textContent.includes('GB')")
         self.assertEqual(p.evaluate(top), before)  # 容量が後から届いても、一覧はずれない
         self.assertEqual([p.inner_text(x) for x in ("#spaceName", "#spaceLeft", "#spaceAudio", "#spaceNotes")], ["このMac", "空き 500 GB", "音声 1.2 GB", "ノート 50 MB"])
+        self.assertEqual([p.inner_text(x) for x in ("#spaceAudioPlace", "#spaceNotesPlace")], [self.keep["audioPlace"], self.keep["notePlace"]])
         # 録音を入れる所と、地続きに見えない。
         self.assertGreaterEqual(p.evaluate("document.querySelector('#devices').getBoundingClientRect().top-document.querySelector('#devices').previousElementSibling.getBoundingClientRect().bottom"), 28)
         # 容量は一覧の一部ではない。見出しより上に、間を空けて置く。
@@ -899,7 +901,7 @@ class Screen(unittest.TestCase):
             route.fulfill(json=state)
 
         p.route("**/auto", auto)
-        p.route("**/recorded", lambda r: r.fulfill(json=dict(rows=rows, total=12, new=sum(x["state"] == "new" for x in rows))))
+        p.route(re.compile(r"/recorded(/|$)"), lambda r: r.fulfill(json=dict(rows=rows, total=12, new=sum(x["state"] == "new" for x in rows))))
         p.click("#menuOpen")
         p.click("#flowOpen")
         p.wait_for_function("document.querySelector('#nowRecorded').textContent==='未インポート 2件'")
@@ -928,7 +930,7 @@ class Screen(unittest.TestCase):
         p.locator("#recordedList button").first.click()
         p.wait_for_function("document.querySelectorAll('#recordedList button').length===2")
         self.assertTrue(p.is_hidden("#recordedAll"))
-        self.assertEqual(asked, [dict(action="fetch", id="2")])
+        self.assertEqual(asked, [dict(action="fetch", id="2", recorder=rows[1]["recorder"])])
         p.click("#recordedMore")
         p.wait_for_function("document.querySelectorAll('#recordedList li').length===12")
         self.assertTrue(p.is_hidden("#recordedMore"))

@@ -62,10 +62,19 @@ def load():
             save(folder=str(own(state["folder"])), old=state["folder"])
 
 
+def disk_of(folder):
+    """このフォルダがあるディスクの識別子。分からなければ空。"""
+    try:
+        return system.disk_id(folder) if folder else ""
+    except OSError:
+        return ""
+
+
 def ours(folder):
     """このソフトが音声を置くフォルダか。自動で取り込むと、終わりなく繰り返す。"""
-    path = Path(folder)
-    return path.name in (*OLD_NAMES[1:], WORKING) or path.name in MADE and path.parent.name == ROOT
+    path = Path(os.path.normcase(folder))  # Windows では、大文字と小文字が違っても同じ場所
+    old, made, root = (tuple(map(os.path.normcase, names)) for names in ((*OLD_NAMES[1:], WORKING), MADE, (ROOT,)))
+    return path.name in old or path.name in made and path.parent.name in root
 
 
 def chosen(folder):
@@ -697,8 +706,13 @@ def open_folder():
 
 def where():
     """いま音声を置いている場所。画面に出すので、Mac では Finder で使える短い形にする。"""
-    path = Path(state["folder"] or config.DATA)
-    path = path.parent if path.parent.name == ROOT else path
+    if not state["folder"]:
+        return short(Path(config.DATA))
+    path = Path(state["folder"])
+    return short(path.parent if path.parent.name == ROOT else path)
+
+
+def short(path):
     if not system.WINDOWS and path.is_relative_to(Path.home()):
         return str(Path("~") / path.relative_to(Path.home()))
     return str(path)

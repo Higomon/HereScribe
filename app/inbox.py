@@ -34,6 +34,8 @@ class InboxMonitor(taking.Collector):
             problem = OWN_FOLDER
         elif inbox:
             try:
+                if inbox.get("disk") and audio_place.disk_of(inbox["path"]) != inbox["disk"]:
+                    raise OSError  # 同じ場所に、別のディスクがつながっている
                 if self.take_new(inbox, Path(inbox["path"])):
                     problem = WAITING
             except OSError:
@@ -63,8 +65,10 @@ class InboxMonitor(taking.Collector):
 
     def after(self, source, group, done):
         mark, path = group[0][:2]
-        self.anyway.discard(mark)
-        self.wanted.discard(mark)
+        asked = source.get("airdrop") and done.outcome in (taking.SAME, taking.MUSIC)
+        if not asked:  # 曲で、同じ録音でもあれば、続けて 2 つ聞く。前の答えは、決着するまで覚えておく
+            self.anyway.discard(mark)
+            self.wanted.discard(mark)
         if source.get("airdrop"):
             if done.outcome == taking.CREATED:
                 self.airdrop.put_aside(path, mark, done.job)
@@ -113,7 +117,7 @@ class InboxMonitor(taking.Collector):
 
     def set(self, folder, airdrop=False):
         """見張るフォルダを決める。いま入っている録音は取り込まない。"""
-        inbox = dict(path=folder, airdrop=airdrop, seen=[r[0] for r in taking.recordings(folder, jobs.FORMATS)]) if folder else None
+        inbox = dict(path=folder, airdrop=airdrop, disk=audio_place.disk_of(folder), seen=[r[0] for r in taking.recordings(folder, jobs.FORMATS)]) if folder else None
         with self.settings.lock:
             self.settings.save(inbox=inbox)
             self.arrived.clear()

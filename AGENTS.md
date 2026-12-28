@@ -61,12 +61,22 @@ NVIDIA の GPU（メモリ 8 GB 以上）がある PC だけが対象である�
 
 ## AI エージェントから使えるようにする（MCP）
 
-導入が終わったら、自分に登録するかを利用者に聞き、よければ実行する。使えるのは、次に開いた会話からである。
+導入が終わったら、自分に登録するかを利用者に聞き、よければ実行する。聞くときに、クラウドの AI では、打ち込んだ言葉とエージェントが開いたファイルの中身が外部に送られるので、守秘義務のある録音には画面か、ローカル LLM のエージェントが向くことを伝える。使えるのは、次に開いた会話からである。
 
 ```bash
 claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"   # Claude Code
 codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"                 # Codex
 ```
+
+Windows では、PowerShell で次を実行する。
+
+```powershell
+$h = "$env:LOCALAPPDATA\HereScribe"
+claude mcp add --scope user herescribe -- "$h\venv\Scripts\python.exe" -X utf8 -IB "$h\program\app\mcp.py"   # Claude Code
+codex mcp add herescribe -- "$h\venv\Scripts\python.exe" -X utf8 -IB "$h\program\app\mcp.py"                 # Codex
+```
+
+画面でできる操作のほとんどを、この道具で行える（一覧は `docs/guide.md`）。元に戻せない操作は、初めは断られ、何が失われるかと合い言葉が返る。それを利用者に伝え、了解を得たときだけ、合い言葉を `confirm` に入れて頼み直す。自分の判断で入れない。
 
 ## 終わったら利用者に伝えること
 
@@ -88,4 +98,4 @@ codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/progra
 
 ## コードを変えるとき
 
-構成は `app/server.py`（受付）→ `app/jobs.py`（順番と受信。記録の保管は `job_store.py`）→ `app/worker.py`（処理）である。ノートの読み書きは `note_service.py`、自動の取り込みは `auto.py`（部品の一覧は、その先頭）がまとめる。聞くための「声を強調」した音は `listening.py` が順番に頼み、`clear_voice.py` が作る。音声の置き場所は、文字起こし前が `waiting_place.py`、済みが `audio_place.py` である。状態は、それを守るロックと一緒に、クラスが 1 か所で持つ。ほかのファイルから中身を直接変えない。スマホからの通信は Mac の Tailscale（`tailscale serve`）が受けて渡し、`app/remote.py` が管理する（端末の登録は `remote_devices.py`）。証明書は使わない（名前が公開の記録に残るため）。OS ごとに違う処理は `system_*.py`、`engines_*.py`、`ollama_*.py` に分け、ほかのファイルでは OS を見分けない。テストは `docs/guide.md` の「開発」にある。外部と通信してよいのは導入用の `fetch_models.py` と `setup_ollama.py`（取り寄せの部品は `download.py`）と、利用者がオンにしたときだけ決めた文面を送る `mail.py`、それに新しい版を確認して取り寄せる `update.py` だけである。`update.py` は GitHub の配布ページからファイルを受け取るだけで、何も送らない。`mail.py` に、録音や本文を渡さないこと。「設定」の「校正・文書のAI」（`app/llm.py`）は、同じ Mac の Ollama にモデルの取り寄せを頼み、Ollama がなければ `setup_ollama.py` で入れる。
+構成は `app/server.py`（受付）→ `app/jobs.py`（順番と受信。記録の保管は `job_store.py`）→ `app/worker.py`（処理）である。ノートの読み書きは `note_service.py`、自動の取り込みは `auto.py`（部品の一覧は、その先頭）がまとめる。聞くための「声を強調」した音は `listening.py` が順番に頼み、`clear_voice.py` が作る。音声の置き場所は、文字起こし前が `waiting_place.py`、済みが `audio_place.py` である。状態は、それを守るロックと一緒に、クラスが 1 か所で持つ。ほかのファイルから中身を直接変えない。スマホからの通信は Mac の Tailscale（`tailscale serve`）が受けて渡し、`app/remote.py` が管理する（端末の登録は `remote_devices.py`）。証明書は使わない（名前が公開の記録に残るため）。OS ごとに違う処理は `system_*.py`、`engines_*.py`、`ollama_*.py` に分け、ほかのファイルでは OS を見分けない。MCP は `mcp.py` が通信の規約だけを受け持ち、道具は `agent_*.py` に種類ごとに分ける（共通の部品は `agent_base.py`）。道具は受付に頼むだけにし、業務の決まりは受付の先に置いて画面と共用する。画面に操作を足したら、道具も足す。録音の名前、題名、本文、辞書の言葉を返事に含めない。テストは `docs/guide.md` の「開発」にある。外部と通信してよいのは導入用の `fetch_models.py` と `setup_ollama.py`（取り寄せの部品は `download.py`）と、利用者がオンにしたときだけ決めた文面を送る `mail.py`、それに新しい版を確認して取り寄せる `update.py` だけである。`update.py` は GitHub の配布ページからファイルを受け取るだけで、何も送らない。`mail.py` に、録音や本文を渡さないこと。「設定」の「校正・文書のAI」（`app/llm.py`）は、同じ Mac の Ollama にモデルの取り寄せを頼み、Ollama がなければ `setup_ollama.py` で入れる。

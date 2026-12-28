@@ -15,6 +15,11 @@ RESERVED = {*reports.NAMES.values(), *reports.PARTS.values(), "文字起こし"}
 lock = threading.RLock()
 
 
+def reserved(name):
+    """標準の文書と同じ名前か。英語の画面では、英語の名前で並ぶ。"""
+    return name in RESERVED or name.casefold() in {x.casefold() for x in reports.ENGLISH}
+
+
 class Taken(Exception):
     """同じ名前の書式がある。"""
 
@@ -88,7 +93,8 @@ def save(kind, template, language, name=None):
             if edits[kind] == reports.LANGUAGES[language]["defaults"][kind]:
                 del edits[kind]
         else:
-            if made["name"] in RESERVED or named(made["name"]) not in (None, kind):
+            known = data["custom"].get(kind, {}).get("name")  # 前の版で付けた名前は、そのまま直せる
+            if made["name"] != known and reserved(made["name"]) or named(made["name"]) not in (None, kind):
                 raise Taken
             if kind not in data["custom"] and len(data["custom"]) >= MAX_CUSTOM:
                 raise ValueError

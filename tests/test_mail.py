@@ -177,6 +177,7 @@ class Mail(unittest.TestCase):
         for bad in (dict(password="short"), dict(account="x"), dict(to="a@b.c\nBcc: d@e.f"), dict(body=""), dict(subject=1)):
             with self.assertRaises(ValueError):
                 mail.change(bad)
+        self.assertFalse(mail.forget(mail.turn - 1))  # 確認を出したあとで、別のアカウントに変わった
         mail.forget()
         self.assertEqual((mail.state["on"], mail.state["account"], mail.ready()), (False, "", False))
         mail.change(dict(on=True))

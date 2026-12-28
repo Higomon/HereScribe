@@ -87,14 +87,21 @@ def add(name):
         return name
 
 
-def remove(name):
+def lines_of(name, listing):
+    """一覧の中の、このモデルの行。書き方が違っても、同じモデルなら含める。"""
     def same(line):
         with contextlib.suppress(ValueError):
             return clean(line.partition("#")[0]) == name
         return False
 
+    name = clean(name)
+    return [x for x in listing.splitlines(keepends=True) if same(x)]
+
+
+def remove(name):
     with lock:
-        write("".join(x for x in text().splitlines(keepends=True) if not same(x)))
+        gone = lines_of(name, text())
+        write("".join(x for x in text().splitlines(keepends=True) if x not in gone))
 
 
 def restore():

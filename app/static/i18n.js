@@ -108,7 +108,7 @@ const EN={
   'この端末を許可しますか？':'Allow this device?','許可しない':'Don’t allow','許可':'Allow',
   'HereScribeに登録':'Register with HereScribe','登録済みのスマホで読み取るQRコード':'QR code to scan with a registered phone',
   '「安全ではありません」は正常（暗号化済み）':'"Not Secure" is normal here (the connection is encrypted)',
-  '「業務」「プライベート」「要確認」の3ファイルに分割。ほかの文書は業務の分だけで作成。誤りもあるため、渡す前に要確認':'Splits speech into three files: business, private and to check. Other documents use only the business part. Mistakes happen, so check before sharing',
+  '「業務」「プライベート」「要確認」の3ファイルに分割。ほかの文書は業務の分だけで作成（「プライベートのまとめ」は私用の分だけ）。誤りもあるため、渡す前に要確認':'Splits speech into three files: business, private and to check. Other documents use only the business part (the private digest uses only the private part). Mistakes happen, so check before sharing',
   'クラウドと同期するフォルダ。文字起こしの内容を外部に送信':'This folder syncs to the cloud, so transcripts leave this Mac',
   '画面を閉じても継続。「HereScribe」を終了すると中断、次の起動で再開':'Continues if you close this. Pauses when you quit 「HereScribe」 and resumes next time',
   'Ollamaのモデル名（ollama.com で検索）':'Ollama model name (search on ollama.com)',
@@ -179,6 +179,8 @@ const EN={
   '自分のテンプレート':'My templates',
   'テンプレートの名前（例　試験結果報告）':'Template name (e.g. Test report)',
   '作る':'Create',
+  '業務の発言だけから作り、作成済みの文書を置き換え':'Uses only the business part and replaces the existing document',
+  '保存できていません。入力し直す':'Not saved. Enter it again',
   '作成済みの文書は置き換え':'Replaces the existing document',
   '校正・文書のAI':'AI for text',
   '文字起こしのファイル自動保存':'Save transcripts automatically','文字起こしと文書を、テキストで保存':'Saves transcripts and documents as text',
@@ -199,7 +201,7 @@ const EN={
   '結論と要点を短く':'Conclusion and key points','決定事項・担当・期限':'Decisions, owners, deadlines','要望・回答・次回予定':'Requests, answers, next steps','目的・結果・今後の方針':'Purpose, results, next plans',
   'このノートは削除されました。':'This note was deleted.','生成':'Document: ','　／　話者 ':' / Speakers: ','人（推定）':' (estimated)','区間':' segments','　／　削除予定　':' / Deletes: ','ノート ':'note ',
   ' 順番待ち':' waiting','を作成中 ':' in progress ','文書を作る':'Create document',
-  '本文の修正前に作成。再生成で反映できます。　':'Created before your latest edits. Create it again to include them. ',' 作成　':' created · ','　／　AIによる下書き':' / AI draft',
+  '本文か仕分けの変更前に作成。再生成で反映できます。　':'Created before your latest edits or sorting. Create it again to include them. ',' 作成　':' created · ','　／　AIによる下書き':' / AI draft',
   'AIによる校正をしていない文字起こしです。':'This transcript has not been corrected by AI. ','区間は校正できず、認識結果をそのまま載せています。':' segments could not be corrected and are shown as recognized. ','AIによる文字起こしです。':'This transcript was made by AI. ',
   '人名・数字・決定事項は音声でご確認ください。':'Check names, numbers and decisions against the audio.',
   '未認識区間　':'Unrecognized segments ',
@@ -322,6 +324,9 @@ const EN={
   '設定を置き換え済み':'Settings replaced',
   'HereScribeで保存した設定のファイルを選んでください。':'Choose a settings file saved by HereScribe.',
   '設定を初期化しますか？':'Reset your settings?',
+  '保存先は、ほかの機械と共有するフォルダ':'Files go to a folder shared with other machines',
+  '完了メールをオンにする':'Turns on the email when finished',
+  '完了メールの宛先：':'Email goes to: ','完了メールに題名・ファイル名・文書名':'Email includes titles, file names and document names','今のGmailのアプリ パスワードは消える':'The current Gmail app password is deleted',
   '元に戻せない。残したい設定は先に保存':'This cannot be undone. Save your settings first if you want to keep them',
   '残るもの：ノート、録音、用語辞書、テンプレート、登録した端末、Gmailのアカウント。録音は初めの保存先に移る':'Kept: notes, recordings, glossary, templates, registered devices and your Gmail account. Recordings move to the original folder',
   '初期化':'Reset',
@@ -373,6 +378,7 @@ const SERVER={
   '会議では余分な文字が増えやすい。約 19 GB':'Tends to add extra words in meetings. About 19 GB',
   '速いが、誤りがやや多い。約 36 GB':'Fast, with slightly more errors. About 36 GB',
   'メモリの少ない Mac 向け。約 10 GB':'For Macs with less memory. About 10 GB',
+  '本文が変わり、仕分けの作り直しが必要です。もう一度、文書を作ってください。':'The text changed, so the talk has to be sorted again. Create the document again.',
   'このノートは、再文字起こしに対応していません。':'This note does not support redoing sections.','やり直せる音声がありません。':'There is no audio to redo.','音声の長さが、本文と合いません。':'The length of the audio does not match the text.',
   'このモデルは、この Mac のメモリには大きすぎます。':'This model is too large for this Mac\'s memory.',
   '空き容量が足りません。不要なファイルを消してから、もう一度選んでください。':'Not enough disk space. Delete files you do not need, then choose it again.',
@@ -392,7 +398,7 @@ const SERVER_PATTERNS=[
 const onWindows=document.documentElement.dataset.machine==='windows';
 function local(text){
   if(!onWindows||!text)return text;
-  if(lang==='en')return text.replace(/\b(this|This|your|same) Mac\b/g,'$1 PC').replace(/\b(the|The) Mac\b/g,'$1 host PC').replace('Dock icon','taskbar icon').replace('install.sh','install.ps1');
+  if(lang==='en')return text.replace(/\b(this|This|your|Your|same) Mac\b/g,'$1 PC').replace(/\b(the|The) Mac\b/g,'$1 host PC').replace('Dock icon','taskbar icon').replace('install.sh','install.ps1');
   return text.replace(/(この|同じ) ?Mac ?/g,'$1PC').replace(/Mac ?/g,'処理するPC').replace('Dock','タスクバー').replace('install.sh','install.ps1');
 }
 function t(text){return local(lang==='en'?EN[text]??text:text)}

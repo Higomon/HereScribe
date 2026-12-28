@@ -31,7 +31,7 @@ The descriptions of other apps come from their own documentation as of December 
 - **Encryption:** audio and text are stored unencrypted. The Mac’s own FileVault can protect them
 - **Deletion:** by default, notes stay until you delete them. You can have them deleted automatically, for example after 30 days, in the app's settings
 - **Where you save:** if you save or automatically export files to a Dropbox or iCloud folder, their contents go to the cloud
-- **AI agents:** they receive only the file names of recordings, never the audio or text
+- **AI agents:** HereScribe does not return audio, transcripts, documents, note titles or recording file names. An agent does see the file path you give it and any file it opens itself
 - **Sending from a phone:** the original recording stays on the phone until you delete it
 
 ## Requirements
@@ -71,7 +71,7 @@ Choose what you hear in the player bar, or next to the time of the passage you a
 | Sound | What it is |
 |---|---|
 | Clear voice (default) | Background noise such as traffic and chatter is reduced, and quiet voices are made louder |
-| Original | The recording as it was made |
+| Original | The stored audio before processing. WAV files and videos may be stored as MP3 |
 
 - Clear voice is made on your computer after transcription, or when you open an older note. A one-hour recording takes about 2 minutes on an M5 Max. You hear the original until it is ready, then playback switches over at the same place
 - The recording itself is never changed, and transcription does not use this version
@@ -168,20 +168,76 @@ Set this up in **Settings → Automation → Transcribe recordings**, in order: 
 - **Notification**: when automatically imported recordings are finished, an email is sent through Gmail. It needs a Google app password. Choose a template and edit the subject and body; fields such as `{count}`, `{date}` and `{files}` are inserted with buttons. Audio and transcripts are never sent. Off by default
 - **Save transcripts as files**: finished transcripts and documents are saved to a folder as text
 
-**Business/private split** separates a day-long recording into business, private and unsure files, and the other documents then use only the business part. The AI makes mistakes: check the business file for private talk before sharing it.
+**Business/private split** separates a day-long recording into business, private and unsure files, and the other documents created automatically then use only the business part, also when you make them again. The private digest is the exception: it uses only the private part. The AI makes mistakes: check the business file for private talk before sharing it.
 
 ## Using it from an AI agent (MCP)
 
-Register it once, and you can say "Transcribe this recording and write the minutes" without touching the app. The app is started if it is not running.
+Register it once, and you can say "Transcribe this recording and write the minutes" without touching the app. It asks you what to do in some cases, such as when the recording already has a note. Minutes and other documents need a local AI model. The app is started if it is not running.
+
+For confidential recordings, use the app itself or an agent that runs on a local LLM. With Claude Code or Codex, what you type and the contents of any file the agent opens are sent to an outside AI.
+
+**An agent on a local LLM:** in an app that supports MCP, such as LM Studio, add this to its MCP settings (often `mcp.json`). Replace `you` with your user name.
+
+```json
+{
+  "mcpServers": {
+    "herescribe": {
+      "command": "/Users/you/Library/Application Support/HereScribe/program/scripts/mcp.sh"
+    }
+  }
+}
+```
+
+On Windows, use this instead. Replace `you` with your user name.
+
+```json
+{
+  "mcpServers": {
+    "herescribe": {
+      "command": "C:\\Users\\you\\AppData\\Local\\HereScribe\\venv\\Scripts\\python.exe",
+      "args": ["-X", "utf8", "-IB", "C:\\Users\\you\\AppData\\Local\\HereScribe\\program\\app\\mcp.py"]
+    }
+  }
+}
+```
+
+**Claude Code or Codex:** run one of these once.
 
 ```bash
 claude mcp add --scope user herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"   # Claude Code
 codex mcp add herescribe -- "$HOME/Library/Application Support/HereScribe/program/scripts/mcp.sh"                 # Codex
 ```
 
-The tools are `transcribe`, `status`, `create_document` and `save`. Neither the audio nor the text is given to the agent: it only gets the progress and the paths of the saved files. It does see the recording's file name, and if you let it open the saved files, their contents are sent to an external AI. It cannot delete anything. `automation` and `configure_automation` read and change the automation settings.
+On Windows, run one of these in PowerShell.
 
-The MCP server has no tool that returns audio or text, but it cannot stop an agent from opening files with its own tools. In Claude Code, add `"Read(~/Library/Application Support/HereScribe/**)"` to `permissions.deny` in `~/.claude/settings.json`, along with your results and watched folders.
+```powershell
+$h = "$env:LOCALAPPDATA\HereScribe"
+claude mcp add --scope user herescribe -- "$h\venv\Scripts\python.exe" -X utf8 -IB "$h\program\app\mcp.py"   # Claude Code
+codex mcp add herescribe -- "$h\venv\Scripts\python.exe" -X utf8 -IB "$h\program\app\mcp.py"                 # Codex
+```
+
+An agent can do almost everything you can do in the app:
+
+| You can ask for | Tools |
+|---|---|
+| Transcribing audio and video, progress, stopping and restarting | `transcribe`, `status`, `control_work` |
+| Creating documents, and saving transcripts and documents (only the business part, for example) | `create_document`, `save` |
+| Separating speakers again, renaming speakers and notes, replacing words, rewriting, splitting and joining sections | `separate_speakers`, `rename_speaker`, `rename_note`, `replace_text`, `edit_section` |
+| Transcribing again and using the result, checking and adding speech that may be missing | `retranscribe`, `resolve_retranscription`, `possible_gaps` |
+| Saving audio (clear voice, or the stored original, which may be MP3 for WAV files and videos), saving and importing a single note, with or without its audio | `save_audio`, `save_note_file`, `import_note_file` |
+| Deleting notes, or only their audio | `delete_notes`, `delete_audio` |
+| Registering and setting up recorders, listing and importing their recordings, documents created automatically | `automation`, `configure_automation`, `recorder_recordings`, `import_recordings`, `answer_waiting_audio` (Mac only) |
+| Creating, editing and deleting templates, adding and removing glossary terms, glossary files | `templates`, `save_template`, `delete_template`, `edit_glossary` |
+| Viewing and changing settings, choosing the AI model, sending a test email | `settings`, `change_settings`, `ai_model`, `send_test_mail` |
+| Backing up and restoring all notes (notes being processed and new transcriptions you have not chosen yet are left out; `settings` shows how many), saving, restoring and resetting settings | `backup`, `settings_file` |
+| Turning phone and PC access on or off, unregistering devices | `phone_access` |
+| Opening, updating and quitting the app | `app` |
+
+- **Never given to the agent:** audio, the text of transcripts and documents, note titles and recording file names, glossary terms, and email addresses. Replacing words returns only the number of changes and a fixed hint. The agent does see the contents of your templates and the names of recorders, devices and folders, which a cloud agent sends out. If you let it open the saved files, their contents are sent to an external AI
+- **Deleting:** deleting notes or audio, rewriting sections you edited by hand, making a document again, replacing templates, and restoring or resetting settings are refused at first, with a note of what would be lost and a code. The agent asks you and repeats the request with the code, which stops working if the text, documents or pending new transcription of the notes to delete, or the settings replaced by a restore or reset, have changed in the meantime. Replacing one word with another is done without asking. The app cannot tell whether the agent really asked you, so keep a **Note backup** of important recordings
+- **Only you can do:** entering the Gmail app password and approving a new phone or PC
+
+The MCP server has no tool that returns audio, transcripts or documents, but it cannot stop an agent from opening files with its own tools. In Claude Code, add `"Read(~/Library/Application Support/HereScribe/**)"` (on Windows, `"Read(~/AppData/Local/HereScribe/**)"`) to `permissions.deny` in `~/.claude/settings.json`, along with your results and watched folders.
 
 ## Good to know
 
@@ -215,7 +271,7 @@ Open **Settings** → **Save or reset settings**.
 
 - **What's inside:** one folder per note, with the transcript and documents (.txt), the audio, and a record used to restore the note (`note.json`). The text and audio open without HereScribe. The file is not encrypted
 - **Restoring:** brings back your corrections, speaker names, documents, dates and audio. Notes you already have are never overwritten, and audio is checked against the original before it is restored
-- **Not included:** notes still being processed, the glossary and your settings (use **Save or reset settings** above). Restored notes cannot use **Redo** or speaker splitting
+- **Not included:** notes still being processed, new transcriptions you have not chosen yet (the note itself is included), the glossary and your settings (use **Save or reset settings** above). Restored notes cannot use **Redo** or speaker splitting
 - **Auto-delete:** days are counted from the day you import
 - **A single note:** use **Save as file** in the note to get a `.herescribe` file, and **Import note** (a box with a down arrow) above the list to bring it back. Older `.voicenote` files still work
 

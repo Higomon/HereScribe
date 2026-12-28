@@ -58,6 +58,8 @@ def pack(folder, view):
         footer=note["footer"],
         documents=docs,
     )
+    if view.get("businessOnly"):  # まだできていない文書も、業務の分だけから作る
+        data["businessOnly"] = view["businessOnly"]
     if "quality" in view:
         data["quality"] = view["quality"]
     doubts = folder / "doubts"
@@ -136,7 +138,7 @@ def unpack(raw):
         not isinstance(parts, list)
         or not 1 <= len(parts) <= 30000
         or not isinstance(docs, dict)
-        or len(docs) > 128
+        or len(docs) > 1000
     ):
         raise ValueError
     original, changes, speakers = [], {}, {}
@@ -207,6 +209,9 @@ def unpack(raw):
             or type(doc.get("stale")) is not bool
         ):
             raise ValueError
+        asked = doc.get("asked", finished)
+        if asked is not None and type(asked) not in (float, int):
+            raise ValueError
         title = string(doc.get("name"), 40)
         if re.search(r'[\x00-\x1f/\\:*?"<>|]', title):
             raise ValueError
@@ -216,8 +221,17 @@ def unpack(raw):
             model=string(doc.get("model"), 160),
             stale=doc["stale"],
             finished=finished,
+            asked=asked,
+            **({"source": reports.planned_source(doc)} if "source" in doc else {}),
         )
+    only = data.get("businessOnly", {})
+    if not isinstance(only, dict) or len(only) > 1000 or not all(reports.can_make(k) and not reports.multiple(k) for k in only):
+        raise ValueError
+    for name in only.values():
+        if name is not None:
+            string(name, 40)
     return dict(
+        businessOnly=only,
         name=string(data.get("name"), 255),
         size=data.get("size"),
         language=data.get("language", "ja"),
@@ -249,6 +263,8 @@ def restore(folder, data):
             name=doc["name"],
             model=doc["model"],
             finished=doc["finished"],
+            asked=doc["asked"],
+            **({"source": doc["source"]} if "source" in doc else {}),
             version="prior" if doc["stale"] else version,
         )
     return version, records

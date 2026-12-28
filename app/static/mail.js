@@ -14,7 +14,7 @@ function setupMail(){
     if(!note){note=node('small','');note.setAttribute('role','alert');label.append(note)}
     note.textContent=why;
   };
-  const address=x=>!x.value.trim()||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.value.trim());
+  const address=x=>!x.value.trim()||/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(x.value.trim());
   // 複数の Google アカウントでログインしていても、上に入力した Gmail のページを開く。
   for(const link of box.querySelectorAll('a.google')){
     const page=link.href;
@@ -54,8 +54,9 @@ function setupMail(){
   };
   // 送る順番と届く順番が入れ替わらないよう、1 つずつ送る。
   const post=data=>queue=queue.then(async()=>{
-    try{paint(await api('/mail','POST',JSON.stringify(data)));return true}
-    catch(e){wrong(e.code===400?t('入力の形が違います'):problem(e));return false}
+    try{paint(await api('/mail','POST',JSON.stringify({...data,seen:now.seen})));return true}
+    catch(e){if(e.code===409)try{paint(await api('/mail'))}catch{}
+      wrong(e.code===400?t('入力の形が違います'):problem(e));return false}
   });
   const texted=()=>{clearTimeout(timer);timer=0;return texts.every(x=>x.value.trim())?post({action:'save',subject:texts[0].value,body:texts[1].value}):queue};
   const edited=()=>{clearTimeout(timer);timer=setTimeout(texted,400)};
@@ -76,14 +77,28 @@ function setupMail(){
   };
   asked.password.onchange=keepSecret;
   asked.password.oninput=()=>{if(secret().length===16)keepSecret();else mark(asked.password,false)};
-  $('mailOn').onchange=e=>post({action:'save',on:e.target.checked});
+  // 欄の宛先と、保存してある宛先が違ううちは、送らない。前の宛先に届くため。
+  const settled=()=>{
+    const left=['account','to'].filter(k=>asked[k].value.trim()!==now[k]);
+    for(const k of left)mark(asked[k],true,t('保存できていません。入力し直す'));
+    if(left.length)asked[left[0]].focus();
+    return !left.length;
+  };
+  $('mailOn').onchange=async e=>{
+    const on=e.target.checked;
+    await queue;
+    if(on&&!settled()){e.target.checked=false;return}
+    return post({action:'save',on});
+  };
   $('mailTest').onclick=async()=>{
     if(timer)await texted();
+    await queue;
+    if(!settled())return;
     const b=$('mailTest');b.disabled=true;b.textContent=t('送信中');
-    const sent=await post({action:'test'})&&!now.problem;
+    const sent=await post({action:'test'})&&now.sent;
     b.disabled=false;b.textContent=sent?t('送信済み。受信箱を確認'):t('テスト送信');
   };
-  $('mailForget').onclick=()=>promptAction(t('アカウントを削除しますか？'),now.account,t('アドレスとパスワードを削除。文面は残る'),t('削除'),()=>post({action:'forget'}));
+  $('mailForget').onclick=()=>{const seen=now.turn;return promptAction(t('アカウントを削除しますか？'),now.account,t('アドレスとパスワードを削除。文面は残る'),t('削除'),()=>api('/mail','POST',JSON.stringify({action:'forget',turn:seen})).then(paint))};
   $('mailOpen').onclick=async()=>{
     $('mailTest').textContent=t('テスト送信');$('mailPassword').value='';
     try{paint(await api('/mail'))}catch(e){return message(problem(e))}

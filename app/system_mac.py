@@ -377,14 +377,27 @@ def on_network(path):
     return False
 
 
+def shared(path):
+    """ほかの機械と共有しているフォルダか。"""
+    mount = Path(path).resolve()
+    while not os.path.ismount(mount):
+        mount = mount.parent
+    try:
+        listing = subprocess.run(["/sbin/mount"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return True  # 分からなければ、安全な側に
+    kinds = [rest.rpartition(" (")[2] for rest in listing.splitlines() if rest.partition(" on ")[2].rpartition(" (")[0] == str(mount)]
+    return any(re.match(r"(smbfs|nfs|afpfs|webdav|ftp|cifs|macfuse|osxfuse|fuse)", kind) for kind in kinds)
+
+
 def uptime():
     """眠っていた時間を含まない経過秒数。"""
     return time.monotonic()
 
 
-def fit(stem, folder):
-    """このフォルダに置けるように、ファイルの名前（拡張子を除く）を切る。"""
-    return stem[:200]
+def fit(stem, folder, tail=""):
+    """このフォルダに置けるように、ファイルの名前（拡張子を除く）を切る。tail は切らずに残す。"""
+    return stem[: 200 - len(tail)] + tail
 
 
 def volume_name(mount):

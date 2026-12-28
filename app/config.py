@@ -31,7 +31,7 @@ RANGES = dict(
     ollama_port=(1, 65535),
     num_ctx=(8192, 262144),
 )
-SYNCED = ("CloudStorage", "Mobile Documents", "Dropbox", "OneDrive", "Google Drive", "Nextcloud", "pCloud")
+SYNCED = ("cloudstorage", "mobile documents", "dropbox", "onedrive", "google drive", "nextcloud", "pcloud")
 ICLOUD = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
 
 
@@ -87,7 +87,7 @@ def in_cloud(path):
     """クラウド同期のフォルダか。iCloud で「デスクトップと書類」を同期しているときは、そこも含む。"""
     path = Path(path).resolve()
     shared = [Path.home() / name for name in ("Desktop", "Documents") if (ICLOUD / name).exists()]
-    return any(part.startswith(SYNCED) for part in path.parts) or any(path.is_relative_to(p) for p in shared)
+    return any(part.casefold().startswith(SYNCED) for part in path.parts) or any(path.is_relative_to(p) for p in shared)
 
 
 def check_private(path):

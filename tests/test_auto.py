@@ -337,14 +337,20 @@ class Auto(unittest.TestCase):
         self.assertEqual((row["name"], row["state"], row["deleted"], row["here"]), ("", "done", True, False))
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
-    def test_recordings_taken_by_the_previous_version(self):
+    def test_same_name_and_size_is_not_taken_for_imported(self):
+        """記録のない録音は、名前と大きさが同じノートがあっても隠さない。取り込むと、中身で同じと分かり、ノートは増えない。"""
         sound(self.recorder / "taken.wav")
         sound(self.recorder / "before.wav")
         auto.automation.recorders.watch()
         auto.automation.recorders.add(ID, False)
         file = self.recorder / "taken.wav"
         self.assertEqual(taking.take(file, file.stat().st_size, auto.automation.settings).outcome, taking.CREATED)
+        self.assertEqual(self.shown(), {("taken.wav", "new"), ("before.wav", "new")})
+        mark = next(r["id"] for r in auto.automation.recorders.recorded() if r["name"] == "taken.wav")
+        self.assertTrue(auto.automation.recorders.fetch(mark))
+        self.reconnect()
         self.assertEqual(self.shown(), {("taken.wav", "done"), ("before.wav", "new")})
+        self.assertEqual(len(jobs.store.items), 1)
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_recordings_wait_when_the_disk_is_full(self):
@@ -899,7 +905,15 @@ class Auto(unittest.TestCase):
         jobs.complete(j)
         self.assertEqual(set(j["records"]), {"split", "business", "private", "homeday"})
         auto.automation.exporter.export()
+        self.assertEqual(len(list((out / "プライベート").iterdir())), 1)  # 頼んだまとめだけ。ついでの仕分けは出さない
+        jobs.update(j, report=dict(kind="split", model="m"))
+        jobs.complete(j)  # 仕分けを頼んだ
+        auto.automation.exporter.export()
         self.assertEqual(len(list((out / "プライベート").iterdir())), 2)
+        (jobs.directory(j) / "split").write_text("again")
+        jobs.update(j, report=dict(kind="homeday", model="m"))
+        jobs.complete(j)  # 前に頼んだ仕分けの作り直しは、出し直す
+        self.assertIsNotNone(j["records"]["split"]["asked"])
 
     def test_new_private_document_only_needs_reports(self):
         import worker

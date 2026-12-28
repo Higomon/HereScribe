@@ -252,8 +252,11 @@ class RecorderMonitor(taking.Collector):
             self.retry[key] = time.monotonic()
         return True
 
-    def remove(self, key):
+    def remove(self, key, name=None):
+        """登録を外す。name は、確かめたときの名前。変わっていれば外さない。"""
         with self.settings.lock:
+            if name is not None and not any((r["id"], r["name"]) == (key, name) for r in self.settings["recorders"]):
+                return False
             left = [r for r in self.settings["recorders"] if r["id"] != key]
             found = len(left) < len(self.settings["recorders"])
             self.settings.save(recorders=left)
@@ -282,8 +285,8 @@ class RecorderMonitor(taking.Collector):
                 (r["id"], found.get(r["id"]), set(r["seen"]), dict(r.get("log", {}))) for r in self.settings["recorders"]
             ]
         with jobs.lock:
-            notes = {j["id"]: (j.get("original", j["name"]), j["size"]) for j in jobs.store.living()}
-        known, rows = set(notes.values()), []
+            notes = {j["id"]: j.get("original", j["name"]) for j in jobs.store.living()}
+        rows = []
         for key, path, seen, log in sources:
             there = {r[0]: r for r in self.inside(path)} if path else {}
             for mark in there.keys() | log.keys():
@@ -291,11 +294,11 @@ class RecorderMonitor(taking.Collector):
                 name = row[1].name if row else ""
                 if entry:
                     status = "done" if entry["job"] else "short" if entry.get("short") else "failed"
-                    name = name or notes.get(entry["job"], ("",))[0]
+                    name = name or notes.get(entry["job"], "")
                 elif mark not in seen:
                     status = "waiting"
                 else:  # 登録の前から入っていた録音か、記録を付ける前の版で取り込んだ録音
-                    status = "done" if (name, row[2]) in known else "new"
+                    status = "new"  # 同じ録音のノートがあれば、インポートのときに中身で気づく
                 rows.append(
                     dict(
                         recorder=key,
@@ -309,14 +312,16 @@ class RecorderMonitor(taking.Collector):
                 )
         return sorted(rows, key=lambda r: (-r["made"], r["name"]))
 
-    def listed(self, only=None):
+    def listed(self, only=None, whole=False):
         rows = [r for r in self.recorded() if only in (None, r["recorder"])]
-        return dict(rows=rows[:MAX_ROWS], total=len(rows), new=sum(r["state"] == "new" for r in rows))
+        return dict(rows=rows if whole else rows[:MAX_ROWS], total=len(rows), new=sum(r["state"] == "new" for r in rows))
 
     def fetch(self, mark=None, only=None):
         """取り込んでいない録音を取り込む。印がなければ、まだのもの全部（only があれば、そのレコーダーの分だけ）。読めなかった録音は、選んだときだけ。"""
-        wanted = {}
-        for r in self.recorded():
+        wanted, rows = {}, self.recorded()
+        if mark is not None and only is None and len({r["recorder"] for r in rows if r["id"] == mark}) > 1:
+            return False  # 2 台に同じ番号の録音がある。片方がインポート済みでも、外してあっても、どちらのことかは決められない
+        for r in rows:
             if r["here"] and only in (None, r["recorder"]) and (r["state"] == "new" if mark is None else r["id"] == mark and r["state"] in ("new", "failed", "short")):
                 wanted.setdefault(r["recorder"], set()).add(r["id"])
         if mark is not None:  # 分かれて保存された録音は、1 つ選べば続きも一緒に取り込む

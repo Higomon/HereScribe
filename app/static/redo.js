@@ -79,17 +79,19 @@ function syncRedo(){
   n.redoing=busy;
   if(j.redo&&!n.reviewed)reviewRedo();
 }
-const drop=n=>api(noteUrl(n)+'/redo','DELETE').then(()=>{n.job.redo=false;refresh()});
+const drop=(n,id)=>api(noteUrl(n)+'/redo','DELETE',JSON.stringify({id})).then(()=>{n.job.redo=false;refresh()});
 async function reviewRedo(){
   const n=note;
   n.reviewed=true;
-  let rows,terms;
-  try{({rows,terms}=await api(noteUrl(n)+'/redo'))}catch(e){n.reviewed=false;return}
+  if(!await n.flush()){n.reviewed=false;return}  // 保存してから比べ、比べた本文にだけ入れる
+  let rows,terms,id,version;
+  try{({rows,terms,id,version}=await api(noteUrl(n)+'/redo'))}catch(e){n.reviewed=false;return}
   if(n!==note)return;
+  if(version!==n.version)return message(problem({code:409}));  // ほかで本文が直された。古い表示のまま入れると、その直しを消す
   if(n.reshaping){n.reviewed=false;return}  // 分割・結合が済んだ区間で比べる。
   const changed=rows.filter(r=>r.diff.length);
-  if(!changed.length){message(t('変わった所はありませんでした。'),true);return drop(n)}
-  const find=r=>n.parts.findIndex(p=>p.start===r.start&&p.text===r.before);
+  if(!changed.length){message(t('変わった所はありませんでした。'),true);return drop(n,id)}
+  const find=r=>r.index??-1;  // いまの本文の何番目か。本文が変わって当たらなければ -1
   const lines=changed.map(r=>{
     const li=node('li',''),label=node('label',''),box=node('input',''),head=node('div','redoHead'),body=node('p','redoText');
     box.type='checkbox';box.checked=!r.edited&&find(r)>=0;box.disabled=find(r)<0;box.onchange=count;
@@ -117,17 +119,19 @@ async function reviewRedo(){
   $('redoUse').onclick=async()=>{
     if(n!==note)return $('redoBox').close();
     $('redoUse').disabled=true;
-    for(const {r,box} of lines){
-      const i=find(r),field=n.rows[i]?.field;
-      if(!box.checked||i<0)continue;
-      field.value=field.parentElement.dataset.value=r.after;
-      markChanged(i,r.after);
-    }
-    if(await n.flush())await drop(n).catch(()=>{});
+    const used=lines.filter(l=>l.box.checked).map(l=>l.r);
+    try{
+      if(!await n.flush())return $('redoBox').close();
+      if(version!==n.version)throw {code:409};
+      const done=await api(noteUrl(n)+'/redo','PUT',JSON.stringify({id,version,rows:used.map(r=>rows.indexOf(r))}));
+      n.version=done.version;n.job.redo=false;
+      for(const [i,text] of Object.entries(done.texts))showNew(n,Number(i),text);
+      refresh();
+    }catch(e){message(problem(e))}
     $('redoBox').close();
   };
   $('redoDrop').onclick=async()=>{
-    try{await drop(n);$('redoBox').close()}catch(e){message(problem(e))}
+    try{await drop(n,id);$('redoBox').close()}catch(e){message(problem(e))}
   };
   $('redoBox').showModal();$('redoBox').scrollTop=0;
 }

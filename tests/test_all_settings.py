@@ -78,7 +78,8 @@ class AllSettings(unittest.TestCase):
         self.assertNotIn("abcdabcd", json.dumps(data))
         self.assertNotIn(str(self.home), json.dumps(data, ensure_ascii=False))
         self.blank()
-        self.assertEqual(all_settings.look(data), dict(notes=0, audio=0))
+        seen = all_settings.look(data)
+        self.assertEqual((seen["notes"], seen["audio"], seen["mail"]["to"]), (0, 0, "a@example.com"))
         self.assertEqual(all_settings.restore(data, True), ["mail"])  # パスワードだけは入れ直す
         self.assertEqual(dictionary.rows(), [["くーべ", "Kubernetes"]])
         again = all_settings.pack()

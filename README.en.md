@@ -17,15 +17,15 @@
 
 ## Download
 
-- [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.24/HereScribe-Mac-0.1.24.dmg) — M-series chip, 16 GB of memory or more (64 GB recommended)
-- [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.24/HereScribe-Windows-0.1.24.exe) (experimental) — NVIDIA graphics card with 8 GB of its own memory or more
+- [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Mac-0.1.25.dmg) — M-series chip, 16 GB of memory or more (64 GB recommended)
+- [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Windows-0.1.25.exe) (experimental) — NVIDIA graphics card with 8 GB of its own memory or more
 
 ### Set it up
 
 <details>
 <summary><b>Install on a Mac</b></summary>
 
-1. [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.24/HereScribe-Mac-0.1.24.dmg)
+1. [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Mac-0.1.25.dmg)
 2. In your Downloads folder, double-click **HereScribe-Mac**.
 3. Double-click **Install HereScribe** in the window that appears.
 4. If you see a warning, click **Done**. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Click it again if asked.
@@ -36,7 +36,7 @@
 <details>
 <summary><b>Install on Windows (experimental)</b></summary>
 
-1. [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.24/HereScribe-Windows-0.1.24.exe)
+1. [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Windows-0.1.25.exe)
 2. In your Downloads folder, double-click **HereScribe-Windows**.
 3. If you see a blue warning, click **More info**, then **Run anyway**.
 4. Click **Install** and wait. HereScribe opens when everything is installed.
@@ -104,6 +104,25 @@ The recording goes to your computer, not to a company's server. Only your phone 
 <img src="docs/images/en-card-redo.png" width="408" alt="Fix only the parts you choose. Red strikethrough marks the original wording and yellow highlights the new text"> &nbsp;
 <img src="docs/images/en-card-format.png" width="408" alt="Create your own templates. Editing a template for a clinic note draft">
 </p>
+
+## Use it from an AI agent (MCP)
+
+MCP lets you run HereScribe by asking an AI agent. Whichever agent you use, transcription, correction and minutes are done by **the AI on your own computer**.
+
+What differs is where the agent that takes your instructions runs.
+
+| How you use it | What leaves your computer when you ask | Confidential recordings |
+|---|---|---|
+| The HereScribe app | Nothing | **Suitable** |
+| An agent running on a local LLM | Nothing, unless you connect it to outside services such as web search | **Suitable** |
+| Claude Code, Codex and other cloud AI | What you type, HereScribe’s replies (counts, save locations and so on), and the contents of any file the agent opens | Not suitable |
+
+- **HereScribe does not return transcripts or documents.** The agent gets progress, counts and the folder where files were saved, but not the audio, transcripts, documents, note titles or recording file names. HereScribe cannot stop an agent from opening files by itself.
+- **Destinations you set up yourself still apply.** Completion emails and files saved to a Dropbox or similar folder leave your computer as you configured them, however you use the app.
+- **It can do almost everything the app can.** Edit notes, save voice-enhanced audio, import and save notes, and manage templates, your glossary, automation, settings and backups.
+- **Deletions are refused at first.** Before deleting notes, discarding your own edits and the like, the agent is told what would be lost.
+
+[How to set it up, and everything it can do](docs/guide.en.md#using-it-from-an-ai-agent-mcp)
 
 ## Learn more
 

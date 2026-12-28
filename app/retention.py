@@ -43,10 +43,18 @@ class Policy:
     def audio_due(self, j, now):
         return j.get("finished") and not j.get("audioDeleted") and passed(self.audio_end(j), now)
 
-    def excess(self, rows, busy):
-        """容量の決まりで消す音声。処理中や、まだ文字起こしできていないものは消さない。"""
+    def due(self, j, now):
+        """期限を過ぎた音声か。ノートごと消えるものも含む。"""
+        return passed(self.note_end(j), now) or self.audio_due(j, now)
+
+    def excess(self, rows, busy, now):
+        """容量の決まりで消す音声。処理中や、まだ文字起こしできていないものは消さない。
+
+        期限を過ぎた処理中のものは、終わりしだい消える。その分は数えず、代わりにほかの音声を消さない。
+        """
         if not self.limit:
             return []
+        rows = [(j, size) for j, size in rows if not (busy(j) and self.due(j, now))]
         total, line, out = sum(size for _, size in rows), self.limit * 10**9 * self.percent / 100, []
         for j, size in rows:
             if total <= line:
@@ -57,19 +65,20 @@ class Policy:
         return out
 
     def preview(self, notes, audio_sizes, now, busy):
-        """この決まりにすると、すぐに消える数。期限で消える分を除いてから、容量を試算する。"""
-        gone, dated = dict(notes=0, audio=0), set()
+        """この決まりにすると、すぐに消えるものの番号。処理中で、期限を過ぎているものも入れる（終わりしだい消える）。
+
+        期限で消える分を除いてから、容量を試算する。
+        """
+        gone, dated = dict(notes=[], audio=[]), set()
         for j in notes:
-            if busy(j):
-                continue
             if passed(self.note_end(j), now):
-                gone["notes"] += 1
+                gone["notes"].append(j["id"])
                 dated.add(j["id"])
             elif self.audio_due(j, now):
-                gone["audio"] += 1
+                gone["audio"].append(j["id"])
                 dated.add(j["id"])
         rows = [r for r in audio_sizes() if r[0]["id"] not in dated] if self.limit else []
-        gone["audio"] += len(self.excess(rows, busy))
+        gone["audio"] += [j["id"] for j in self.excess(rows, busy, now)]
         return gone
 
 

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import signal
 import socket
+import re
 import subprocess
 import threading
 import time
@@ -450,6 +451,14 @@ def on_network(path):
         return False
 
 
+def shared(path):
+    """ほかの機械と共有しているフォルダか。"""
+    try:
+        return kernel.GetDriveTypeW(root_of(path)) in (0, 1, 4)  # 0 と 1 は、分からない・ない。安全な側に倒す
+    except OSError:
+        return True
+
+
 def uptime():
     """眠っていた時間を含まない経過秒数。time.monotonic は、Windows では含む。"""
     ticks = ctypes.c_uint64()
@@ -457,18 +466,22 @@ def uptime():
     return ticks.value / 1e7
 
 
-def fit(stem, folder):
-    """このフォルダに置けるように、ファイルの名前（拡張子を除く）を切る。
+RESERVED = re.compile(r"con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]", re.I)  # Windows がファイルの名前に使えない言葉
+
+
+def fit(stem, folder, tail=""):
+    """このフォルダに置けるように、ファイルの名前（拡張子を除く）を切る。tail は切らずに残す。
 
     場所と合わせて 260 文字までしか使えない PC が多い。拡張子と番号の分を残す。
     """
     size = lambda text: len(text.encode("utf-16-le")) // 2
-    room = min(200, 259 - 20 - size(str(folder)))
-    if room < 8:
+    room = min(200, 259 - 20 - size(str(folder))) - size(tail)
+    if room < (0 if tail else 8):
         raise OSError("フォルダが深すぎます")
     while size(stem) > room:
         stem = stem[:-1]
-    return stem
+    stem += tail
+    return "_" + stem if RESERVED.fullmatch(stem.partition(".")[0].strip()) else stem
 
 
 def volume_name(mount):

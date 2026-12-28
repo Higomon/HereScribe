@@ -40,7 +40,7 @@ function setupAuto(){
   // レコーダーの録音と、取り込んだかどうか。初めは新しいものだけを出す。
   const FEW=8,recordedAt=s=>new Date(s*1000).toLocaleString(locale,{hourCycle:'h23',year:new Date(s*1000).getFullYear()===new Date().getFullYear()?undefined:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const showRecorded=async r=>{
-    const list=r.recorders.length?await api('/recorded'+(only&&$('recordedBox').open?'/'+only.id:'')):{rows:[],total:0,new:0};
+    const list=r.recorders.length?await api('/recorded'+($('recordedBox').open?'/'+(only?only.id:'-')+(whole?'/whole':''):'')):{rows:[],total:0,new:0};
     const tag=JSON.stringify([list,whole]);
     if(tag===recorded)return;
     recorded=tag;
@@ -53,7 +53,7 @@ function setupAuto(){
       text.append(node('b','',d.name||when),node('small','',[names.get(d.recorder),d.name?when:'',d.state==='failed'?t('読み取り不可'):d.state==='short'?t('3秒未満'):d.deleted?t('ノートは削除済み'):''].filter(Boolean).join(' ・ ')));
       li.append(text);
       if(d.here&&['new','failed','short'].includes(d.state)){
-        const b=button(t('インポート'),'','',()=>act({action:'fetch',id:d.id}));
+        const b=button(t('インポート'),'','',()=>act({action:'fetch',id:d.id,recorder:d.recorder}));
         b.setAttribute('aria-label',(d.name||when)+' '+b.textContent);li.append(b);
       }else if(!['failed','short'].includes(d.state))li.append(node('span','state',d.state==='waiting'?t('インポート待ち'):t('インポート済み')));
       return li;

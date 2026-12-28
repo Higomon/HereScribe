@@ -3,6 +3,7 @@
 どの操作も、待つ間に消されたノートには何もせず Gone を投げる。HTTP のことは知らない。
 """
 
+import hashlib
 import json
 
 import dropped
@@ -10,6 +11,7 @@ import formats
 import jobs
 import note_archive
 import note_store
+import redo
 import reports
 
 DOUBTS, REDO = "doubts", "redo"
@@ -40,6 +42,7 @@ class Note:
         with jobs.lock:
             self._alive(text=True)
             note = note_store.read(self.folder)
+            jobs.catch_up(self.j)
             note.update(
                 doubts=dropped.located(self._doubts(), note["parts"]),
                 templates=formats.templates(jobs.language(self.j)),
@@ -73,17 +76,75 @@ class Note:
             rows = [r for r in self._doubts() if r["id"] != key]
             (self.folder / DOUBTS).write_text(json.dumps(rows, ensure_ascii=False))
 
+    def use_doubt(self, key, version):
+        """抜けの候補を本文に入れる。"""
+        with jobs.lock:
+            note = self.read()
+            d = next((d for d in note["doubts"] if d["id"] == key), None)
+            if not d:
+                raise Stale
+            text, gap = note["parts"][d["index"]]["text"], " " if jobs.language(self.j) == "en" else ""
+            left, right = text[: d["at"]].rstrip(), text[d["at"] :].lstrip()
+            text = left + (gap if left else "") + d["text"] + (gap if right else "") + right
+            if version != note["version"]:
+                raise Stale
+            before = (self.folder / DOUBTS).read_bytes()
+            self.dismiss_doubt(key)  # 先に印を消す。逆だと、消せなかったときに同じ文を二度入れてしまう
+            try:
+                done = self.edit(dict(version=version, changes={str(d["index"]): text}))
+            except BaseException:
+                if note_store.read(self.folder)["version"] == version:  # 本文が変わっていなければ、印を戻す
+                    (self.folder / DOUBTS).write_bytes(before)
+                raise
+            return dict(done, index=d["index"], text=text)
+
     def redo(self):
         """やり直しの案。まだ選んでいないものがあるときだけ。"""
         with jobs.lock:
             self._alive()
             if not jobs.info(self.j).get("redo"):
                 raise Gone
-            return dict(rows=json.loads((self.folder / REDO).read_text()), terms=self.j.get("redoTerms", 0))
+            file = self.folder / REDO
+            raw, note = file.read_bytes(), note_store.read(self.folder)
+            rows, mark = json.loads(raw), f"{self.j['id']} {file.stat().st_mtime_ns} ".encode()
+            found = redo.matches(rows, note["parts"])
+            parts = note["parts"]
+            rows = [
+                dict(r, index=i, edited=r["edited"] or i is not None and parts[i]["text"] != parts[i]["original"])
+                for r, i in ((r, found.get(n)) for n, r in enumerate(rows))
+            ]
+            return dict(id=hashlib.sha256(mark + raw).hexdigest()[:16], version=note["version"], rows=rows, terms=self.j.get("redoTerms", 0))
 
-    def discard_redo(self):
+    def use_redo(self, key, version, chosen=None):
+        """案を本文に入れ、案を片付ける。key は見ていた案、version は見ていた本文。chosen がなければ、手で直していない区間のすべて。"""
+        with jobs.lock:
+            now = self.redo()
+            if key != now["id"]:
+                raise Stale
+            rows = now["rows"]
+            if chosen is None:
+                chosen = [n for n, r in enumerate(rows) if r["diff"] and not r["edited"] and r["index"] is not None]
+            if not isinstance(chosen, list) or any(type(n) is not int or not 0 <= n < len(rows) for n in chosen):
+                raise ValueError
+            if any(rows[n]["index"] is None for n in chosen):
+                raise Stale
+            if not chosen:
+                raise Stale
+            done = self.edit(dict(version=version, changes={str(rows[n]["index"]): rows[n]["after"] for n in chosen}))
+            used = (self.folder / REDO).stat().st_mtime_ns
+            try:
+                self.discard_redo()
+            except OSError:  # 本文は直し終えた。消せなかった案は、使い終えたものとして扱う
+                jobs.update(self.j, redoUsed=used)
+            texts = {rows[n]["index"]: rows[n]["after"] for n in chosen}
+            return dict(done, texts=texts, used=len(chosen), left=sum(bool(r["diff"]) for r in rows) - len(chosen))
+
+    def discard_redo(self, key=None):
+        """案を捨てる。key があれば、見ていた案と同じときだけ。"""
         with jobs.lock:
             self._alive()
+            if key is not None and self.redo()["id"] != key:
+                raise Stale
             (self.folder / REDO).unlink(missing_ok=True)
 
     def report(self, kind):

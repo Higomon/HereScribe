@@ -24,10 +24,12 @@ class DocumentPlanner:
                 source = reports.planned_source(step)
                 if source and not (jobs.directory(j) / source).is_file():
                     model = None  # 仕分けに失敗したか、業務の発言がなかった。全体からは作らない
-                jobs.update(j, plan=left)
                 made = formats.find(step["kind"], jobs.language(j))
+                asked = dict(kind=step["kind"], source=source, name=(made or step).get("name"))
+                jobs.update(j, plan=left, sources={**j.get("sources", {}), step["kind"]: asked})
                 if model and (made or "template" in step):  # 消された書式はとばす
                     jobs.operate(j, "minutes", {**(made or {}), **step, "model": model})
+                    jobs.update(j, requested=jobs.transcribed(j))  # 録音と一緒に頼まれた文書。順番が来た時刻ではない
 
     def set(self, rows):
         """自動で作る文書。仕分けがあれば最初に行い、ほかの文書は業務の分だけから作る。
@@ -51,13 +53,16 @@ class DocumentPlanner:
             plan.append(dict(kind=kind))
         if len({p["kind"] for p in plan}) < len(plan):
             raise ValueError
-        try:
-            for row in fresh:
-                formats.save(*row)
-        except formats.Taken:
-            raise ValueError from None
-        with self.settings.lock:
-            self.settings.save(documents=reports.automatic(plan))
+        with formats.lock:
+            before = formats.load()
+            try:
+                for row in fresh:
+                    formats.save(*row)
+                with self.settings.lock:
+                    self.settings.save(documents=reports.automatic(plan))
+            except (formats.Taken, ValueError, OSError) as exc:
+                formats.store(before)  # 1 つでも使えなければ、どれも変えない
+                raise exc if isinstance(exc, OSError) else ValueError from None
 
     def drop(self, kind):
         """消した書式を、自動で作る文書から外す。"""

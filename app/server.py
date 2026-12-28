@@ -175,6 +175,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_reply(self, status, body, mime, cookie, place):
         """応答はロックの中で確定し、通信は解放してから。"""
+        self.drain()
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
@@ -225,12 +226,26 @@ class Handler(BaseHTTPRequestHandler):
         # cookie はポートで分かれないため、名前で分ける。
         return "local_transcribe_" + ORIGIN.rsplit(":", 1)[1]
 
+    def drain(self):
+        """読んでいない本体を読み捨てる。残したまま閉じると、Windows では返事が届く前に接続が切れる。"""
+        with contextlib.suppress(ValueError, OSError):
+            length = int(self.headers.get("Content-Length", "0"))
+            if self.command in ("POST", "DELETE") and not self.taken and 0 < length <= 4_000_000:
+                self.rfile.read(length)
+
+    taken = False
+
+    def whole(self, length):
+        self.taken = True
+        return self.rfile.read(length)
+
     def body(self, limit, empty=False):
         length = int(self.headers.get("Content-Length", "0" if empty else "-1"))
         if empty and length == 0:
             return None
         if not 0 < length <= limit:
             raise ValueError
+        self.taken = True
         data = json.loads(self.rfile.read(length))
         if not isinstance(data, dict):
             raise ValueError
@@ -392,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "-1"))
             if not 0 < length <= note_archive.LIMIT:
                 return self.reply(413, {})
-            data = note_archive.unpack(self.rfile.read(length))
+            data = note_archive.unpack(self.whole(length))
             with jobs.lock:
                 status, view = jobs.import_note(data)
             return self.reply(status, view)
@@ -402,10 +417,10 @@ class Handler(BaseHTTPRequestHandler):
         if url == "/auto":
             # Mac につないだ機器とフォルダを扱うので、Mac の前にいる人だけができる。
             return self.reply(403, {}) if self.away() else self.auto_settings(method)
-        if found := re.fullmatch(r"/recorded(?:/([\w-]{1,64}))?", url):
+        if found := re.fullmatch(r"/recorded(?:/([\w-]{1,64})(/whole)?)?", url):
             if self.away():
                 return self.reply(403, {})
-            return self.reply(200, auto.automation.recorders.listed(found[1])) if method == "GET" else self.reply(405, {})
+            return self.reply(200, auto.automation.recorders.listed(None if found[1] == "-" else found[1], bool(found[2]))) if method == "GET" else self.reply(405, {})
         if url == "/quit":
             if self.away() or method != "POST":
                 return self.reply(403, {})
@@ -477,14 +492,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, remote.view())
         if method != "POST":
             return self.reply(405, {})
-        data = self.body(256)
+        data = self.body(65536)
         action = data.get("action")
         if action == "on":
             remote.start()
-        elif action == "off":
-            remote.forget()
-        elif action == "remove":
-            return self.reply(200 if remote.registry.remove(data.get("id")) else 404, {})
+        elif action in ("off", "remove"):
+            with remote.lock:  # seen は、確かめたときの端末の一覧
+                if "seen" in data and data["seen"] != [[d["id"], d["name"]] for d in remote.registry.list()]:
+                    return self.reply(409, {})
+                if action == "remove":
+                    return self.reply(200 if remote.registry.remove(data.get("id")) else 404, {})
+                remote.forget()
         elif action == "page":
             return self.reply(200 if remote.open_page() else 409, {})
         elif action == "qr":
@@ -529,7 +547,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, auto.automation.view())
         if method != "POST":
             return self.reply(405, {})
-        data = self.body(65536)
+        data = self.body(4_000_000)
         action, done = data.get("action"), True
         if action == "choose":
             done = auto.choose_folder(auto.automation.exporter.set_folder)
@@ -548,7 +566,7 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "add":
             done = auto.automation.recorders.add(data.get("id"), data.get("old") is True)
         elif action == "remove":
-            done = auto.automation.recorders.remove(data.get("id"))
+            done = auto.automation.recorders.remove(data.get("id"), data.get("name"))
         elif action == "rename":
             done = auto.automation.recorders.rename(data.get("id"), data.get("name"))
         elif action == "fetch":
@@ -602,14 +620,16 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET":
             with jobs.lock:
                 audio = sum(size for _, size in jobs.audio_sizes())
-            return self.reply(200, dict(jobs.keeper.policy.view(), bytes=jobs.used(), audioBytes=audio, free=audio_place.free(jobs.store.root), disk=audio_place.disk_name()))
+            return self.reply(200, dict(jobs.keeper.policy.view(), bytes=jobs.used(), audioBytes=audio, free=audio_place.free(jobs.store.root), disk=audio_place.disk_name(),
+                                         audioPlace=audio_place.where(), notePlace=audio_place.short(jobs.store.root)))
         if self.away():
             return self.reply(403, {})
         if method != "POST":
             return self.reply(405, {})
-        data = self.body(256)
+        data = self.body(1024)
         given = {k: data[k] for k in ("limit", "percent") if k in data}
-        return self.reply(200, jobs.set_keep(data.get("audio"), data.get("result"), data.get("trial") is True, **given))
+        gone = jobs.set_keep(data.get("audio"), data.get("result"), data.get("trial") is True, agreed=data.get("agreed"), **given)
+        return self.reply(409, {}) if gone is None else self.reply(200, gone)
 
     def sounds(self, method):
         """音声だけを選んで消す画面。"""
@@ -625,13 +645,16 @@ class Handler(BaseHTTPRequestHandler):
             data = self.body(32768)
             action = data.get("action")
             if action == "save":
-                mail.change(data)
-            elif action == "test":
-                if not mail.ready():
+                if not mail.change(data, data.get("seen")):
                     return self.reply(409, {})
-                mail.rehearse()
+            elif action == "test":
+                sent = mail.rehearse(data.get("seen"))
+                if sent is None:
+                    return self.reply(409, {})
+                return self.reply(200, dict(mail.view(), sent=sent))
             elif action == "forget":
-                mail.forget()
+                if not mail.forget(data.get("turn")):
+                    return self.reply(409, {})
             else:
                 return self.reply(400, {})
         elif method != "GET":
@@ -644,10 +667,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, audio_place.view())
         if method != "POST":
             return self.reply(405, {})
-        data, done = self.body(256), True
+        data, done = self.body(8192), True
         action = data.get("action")
         if action == "choose":
             done = auto.choose_folder(audio_place.choose)
+        elif action == "path":  # AI エージェントから
+            audio_place.choose(auto.place(data.get("path")))
+            done = not audio_place.problem
         elif action == "clear":
             audio_place.choose("")
         elif action == "open":
@@ -664,16 +690,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, backup.view())
         if method != "POST":
             return self.reply(405, {})
-        data = self.body(256)
+        data = self.body(8192)
         action, done = data.get("action"), True
         if action == "export":
-            done = backup.export(data.get("audio") is True)
+            done = backup.export(data.get("audio") is True, auto.place(data["path"]) if "path" in data else None)
         elif action == "confirm":
             done = backup.confirm(data.get("token"))
         elif action == "dismiss":
             done = backup.dismiss(data.get("token"))
         elif action == "import":
-            done = backup.load()
+            done = backup.load(data.get("path"))
         elif action == "cancel":
             backup.cancel()
         elif action == "open":
@@ -691,11 +717,13 @@ class Handler(BaseHTTPRequestHandler):
         data = self.body(8_000_000)
         action = data.get("action")
         if action == "look":
-            return self.reply(200, all_settings.look(data.get("file")))
+            return self.reply(200, all_settings.look(data["file"]) if "file" in data else dict(seen=all_settings.standing()))
         if action == "restore":
-            return self.reply(200, dict(todo=all_settings.restore(data.get("file"), data.get("trim") is True)))
+            todo = all_settings.restore(data.get("file"), data.get("trim") is True, data.get("agreed"))
+            return self.reply(409, {}) if todo is None else self.reply(200, dict(todo=todo))
         if action == "reset":
-            return self.reply(200, dict(todo=all_settings.reset()))
+            todo = all_settings.reset(data.get("seen"))
+            return self.reply(409, {}) if todo is None else self.reply(200, dict(todo=todo))
         return self.reply(400, {})
 
     def llm_settings(self, method):
@@ -758,6 +786,7 @@ class Handler(BaseHTTPRequestHandler):
                     dictionary=dictionary.view()["version"],
                     models=[m["name"] for m in models],
                     defaultModel=ollama.default(models),
+                    audioPlace=audio_place.where(),
                     more=[] if self.away() else llm.missing(models),
                 ),
                 download=None if self.away() else llm.progress(),
@@ -782,19 +811,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def work(self, method, j, op):
         """受信と処理。"""
+        resort = True
         if method == "PUT" and op in (None, "", "sound"):
             receive = jobs.attach if op else jobs.upload
             return self.reply(receive(j, self.rfile, int(self.headers.get("Content-Length", "-1"))), {})
         if method == "DELETE" and not op:
-            op, options = "delete", None
+            op, options = "delete", self.body(256, empty=True)
         elif method == "POST" and op in ("minutes", "stop", "restart"):
-            options = reports.settings(self.body(32768)) if op == "minutes" else None
+            data = self.body(32768) if op == "minutes" else {}
+            options = reports.settings(data) if op == "minutes" else None
+            resort = data.get("resort") is True
         elif method == "POST" and op == "voices":
             options = self.body(256).get("count")
             if type(options) is not int or not 1 <= options <= 8:
                 return self.reply(400, {})
         elif method == "POST" and op == "redo":
-            options = self.redo_options(j, self.body(65536))
+            options = self.redo_options(j, self.body(4_000_000))
         elif method == "GET" and op == "audio":
             if not j.get("finished") or not jobs.has_audio(j):
                 return self.reply(404, {})
@@ -814,7 +846,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             return self.reply(404 if method == "GET" else 405, {})
         with jobs.lock:
-            return self.reply(jobs.operate(j, op, options), {})
+            return self.reply(jobs.operate(j, op, options, resort), {})
 
     @staticmethod
     def redo_options(j, ask):
@@ -843,10 +875,16 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and op == "name":
             return self.reply(200, dict(name=note.rename(self.body(4096).get("name"))))
         if method == "POST" and op == "doubts":
-            note.dismiss_doubt(self.body(1000).get("id"))
+            data = self.body(1000)
+            if data.get("use") is True:
+                return self.reply(200, note.use_doubt(data.get("id"), data.get("version")))
+            note.dismiss_doubt(data.get("id"))
             return self.reply(200, {})
+        if method == "PUT" and op == "redo":
+            data = self.body(4_000_000)
+            return self.reply(200, note.use_redo(data.get("id"), data.get("version"), data.get("rows")))
         if method == "DELETE" and op == "redo":
-            note.discard_redo()
+            note.discard_redo(str(self.body(256).get("id")))
             return self.reply(200, {})
         return self.work(method, j, op)
 

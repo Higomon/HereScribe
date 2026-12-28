@@ -228,7 +228,7 @@ class Jobs(unittest.TestCase):
     def test_busy_finished_audio_waits_for_expiry(self):
         self.finish_speech()
         s.update(self.job, state="running", kind="voices", created=self.now - 60 * 86400)
-        self.assertEqual(s.set_keep(30, 0), dict(notes=0, audio=0))
+        self.assertEqual({k: v for k, v in s.set_keep(30, 0).items() if k != "mark"}, dict(notes=0, audio=1))  # 処理が終わりしだい消えるので、数えて知らせる
         s.expire(self.job, self.now)
         self.assertTrue((self.folder / "source").exists())
         s.update(self.job, state="done")

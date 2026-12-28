@@ -86,7 +86,7 @@ function updateTabs(){
   for(const [id] of tabs)$(id+'Tab').setAttribute('aria-pressed',n.page===id);
   const out=j.outputs?.[n.page];
   if(out){
-    $('minutesState').textContent=(out.stale?t('本文の修正前に作成。再生成で反映できます。　'):'')+
+    $('minutesState').textContent=(out.stale?t('本文か仕分けの変更前に作成。再生成で反映できます。　'):'')+
       dateText(out.finished)+t(' 作成　')+out.model+t('　／　AIによる下書き');
     if(n.loaded!==out.finished)showReport(n,n.page,out.finished);
   }else if(split&&PARTS.includes(n.page)){
@@ -215,7 +215,7 @@ function drawSections(){
 }
 // 1 つの AI だけが聞き取り、本文に入れなかった発話。録音で確かめて、入れるか決める。
 function doubtsOf(i,field){
-  const n=note,first=field.value;  // 返事を待つ間に、ノートが閉じたり替わったりする
+  const n=note;  // 返事を待つ間に、ノートが閉じたり替わったりする
   return (n.doubts||[]).filter(d=>d.index===i).map(d=>{
     const box=node('div','doubt');box.dataset.id=d.id;
     const line=node('p','',d.text),acts=node('div','doubtActs');
@@ -227,17 +227,17 @@ function doubtsOf(i,field){
     });
     const done=async()=>{
       await api(noteUrl(n)+'/doubts','POST',JSON.stringify({id:d.id}));
-      n.doubts=n.doubts.filter(x=>x!==d);box.remove();
-      if(n===note)countDoubts();
+      gone();
     };
+    const gone=()=>{n.doubts=n.doubts.filter(x=>x!==d);box.remove();if(n===note)countDoubts()};
     acts.append(hear,button(t('本文に追加'),'','',async()=>{
-      const head=Array.from(first).slice(0,d.at).join(''),now=field.value,near=head.slice(-10);
-      let at=now===first?head.length:near?now.lastIndexOf(near,head.length+20):0;
-      at=at<0?now.length:now===first||!near?at:at+near.length;
-      const gap=n.job.language==='en'?' ':'';
-      const left=now.slice(0,at).trimEnd(),right=now.slice(at).trimStart();
-      field.value=left+(left&&gap)+d.text+(right&&gap)+right;field.oninput();
-      if(await n.flush())await done();
+      const undo=n.rows[i]?.undo;
+      field.readOnly=true;if(undo)undo.disabled=true;  // 返事を待つ間の入力で、追加した文を消さない
+      try{
+        if(!await n.flush())return;
+        const r=await api(noteUrl(n)+'/doubts','POST',JSON.stringify({id:d.id,use:true,version:n.version}));
+        n.version=r.version;showNew(n,r.index,r.text);gone();
+      }finally{field.readOnly=false;if(undo)undo.disabled=false}
     }),button(t('無視'),'','',done));
     box.append(node('b','',t('抜けの可能性')),line,acts);
     return box;
@@ -338,11 +338,19 @@ function canSplit(field){
 function splitHere(field,i){
   const at=Array.from(field.value.slice(0,field.selectionStart)).length,last=note.lastJoin;
   // 結合した所でそのまま分けると、元の話者に戻る。
-  return reshape({split:{index:i,at,speaker:last?.index===i&&last.at===at?last.speaker:otherSpeaker(i)}},i+1,0);
+  return reshape({split:{index:i,at,speaker:last?.index===i&&last.at===at?last.speaker||t('話者不明'):otherSpeaker(i)}},i+1,0);
 }
 function markChanged(i,value){
   note.edit(i,value);
   note.rows[i].undo.hidden=value===note.parts[i].original;
+}
+// サーバーが本文に入れた文を、画面に映す。保存は済んでいる。
+function showNew(n,i,text){
+  n.parts[i].text=text;
+  const row=n.rows[i];
+  if(!row)return;
+  row.field.value=row.field.parentElement.dataset.value=text;
+  row.undo.hidden=text===n.parts[i].original;
 }
 async function closeNote(automatic=false){
   const n=note;
@@ -920,7 +928,7 @@ function chooseFormat(kind){
   const name=formatLabel(now);
   $('generate').textContent=lang==='en'?'Create '+(now.own?name:name.toLowerCase()):name+'を作る';
   $('reportInfo').className='';
-  $('reportInfo').textContent=n.job.outputs?.[kind]?t('作成済みの文書は置き換え'):'';
+  $('reportInfo').textContent=onlyBusiness(n,now)?t('業務の発言だけから作り、作成済みの文書を置き換え'):n.job.outputs?.[madeAs(n,now)]||['workday','homeday'].includes(kind)&&n.job.outputs?.split?.stale?t('作成済みの文書は置き換え'):'';
 }
 function showKinds(kind){
   const add=button(t('テンプレートを追加'),'plusIcon','',()=>editFormat(null,noteLanguage(),showKinds,true));
@@ -951,14 +959,24 @@ async function openFormats(){
   $('formatBox').showModal();
   $('formatBox').scrollTop=0;
 }
+// 書式を消して作り直すと、同じ名前でも種類の番号が変わる。前に作った方を置き換える。
+function madeAs(n,now){
+  const made=n.job.outputs||{};
+  return made[now.kind]||!now.own?now.kind:Object.keys(made).find(k=>k.startsWith('custom-')&&made[k].name===now.name)||now.kind;
+}
+// 業務の発言だけから作る文書か。まだ作っていないものは、名前でも見分ける。
+function onlyBusiness(n,now){
+  const made=n.job.outputs?.[madeAs(n,now)],only=n.job.businessOnly||{};
+  return made?made.source==='business':now.kind in only||now.own&&Object.values(only).includes(now.name);
+}
 async function generate(){
   const n=note,now=formatOf(n.kind),model=$('model').value;
-  const data={kind:now.kind,template:now.templates[noteLanguage()],...now.own&&{name:now.name}};
+  const data={kind:madeAs(n,now),template:now.templates[noteLanguage()],...now.own&&{name:now.name}};
   $('generate').disabled=true;
   try{
     if(!await n.flush()){$('formatBox').close();return}
     if(n!==note)return;
-    await api(noteUrl(n)+'/minutes','POST',JSON.stringify({...data,model}));
+    await api(noteUrl(n)+'/minutes','POST',JSON.stringify({...data,model,resort:$('reportInfo').textContent!==''||!n.job.outputs?.split}));
     n.requested=data.kind;
     n.last=n.job.outputs?.[data.kind]?.finished;
     $('formatBox').close();
@@ -1008,8 +1026,9 @@ async function chooseNote(file){
   box.showModal();
 }
 function downloadText(job,text,page='text'){
-  const name=job.name.replace(/\.[^.]+$/,'');
-  save(name+'_'+(job.outputs?.[page]&&say(job.outputs[page].name)||t('文字起こし'))+'.txt',text);
+  const name=Array.from(job.name.replace(/\.[^.]+$/,''));
+  while(encodeURIComponent(name.join('')).replace(/%../g,'x').length>120)name.pop(); // 長い題名で、後ろの種類が切れないように
+  save(name.join('')+'_'+(job.outputs?.[page]&&say(job.outputs[page].name)||t('文字起こし'))+'.txt',text);
 }
 async function copyResult(button,text){
   try{

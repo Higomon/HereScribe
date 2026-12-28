@@ -14,6 +14,10 @@ import jobs
 DAY = 86400
 
 
+def counts(gone):
+    return gone["notes"], gone["audio"]
+
+
 class Keep(unittest.TestCase):
     def setUp(self):
         support.isolate(self)
@@ -42,15 +46,28 @@ class Keep(unittest.TestCase):
     def test_choice_is_counted_first_and_then_applied(self):
         jobs.set_keep(0, 0)
         old, middle, new = self.note(100), self.note(40), self.note(1)
-        self.assertEqual(jobs.set_keep(30, 90, trial=True), dict(notes=1, audio=1))
+        self.assertEqual(counts(jobs.set_keep(30, 90, trial=True)), (1, 1))
         jobs.tick()
         self.assertEqual(len(jobs.store.items), 3)
-        self.assertEqual(jobs.set_keep(30, 90), dict(notes=1, audio=1))
+        self.assertIsNone(jobs.set_keep(30, 90, agreed=dict(notes=0, audio=0, mark="")))  # 見せた数と違えば、変えない
+        self.assertEqual(counts(jobs.set_keep(30, 90, agreed=jobs.set_keep(30, 90, trial=True))), (1, 1))
         jobs.tick()
         jobs.tick()
         self.assertNotIn(old["id"], jobs.store.items)
         self.assertFalse(jobs.info(middle)["hasAudio"])
         self.assertTrue(jobs.info(new)["hasAudio"])
+
+    def test_busy_audio_past_its_date_does_not_push_out_another(self):
+        jobs.set_keep(0, 0)
+        old, new = self.note(31), self.note(1)
+        for j, size in ((old, 60), (new, 50)):
+            with (jobs.directory(j) / "source").open("wb") as f:
+                f.truncate(size * 10**6)
+        jobs.update(old, state="queued", kind="minutes", order=1)
+        support.start(self, jobs, start_job=lambda j, now: None)
+        self.assertEqual(counts(jobs.set_keep(30, 0, limit=1, percent=10)), (0, 1))
+        jobs.tick()
+        self.assertTrue(jobs.info(new)["hasAudio"])  # 知らせた 1 件のほかは消さない
 
     def test_oldest_audio_goes_first_when_space_runs_out(self):
         jobs.set_keep(0, 0)
@@ -63,7 +80,7 @@ class Keep(unittest.TestCase):
         jobs.update(waiting, state="queued", finished=None, order=1)
         support.start(self, jobs, start_job=lambda j, now: None)
         # 1.2 GB あり、上限 1 GB の 80% まで減らす。古い 2 件が消える。
-        self.assertEqual(jobs.set_keep(0, 0, True, 1, 80), dict(notes=0, audio=2))
+        self.assertEqual(counts(jobs.set_keep(0, 0, True, 1, 80)), (0, 2))
         jobs.tick()
         self.assertTrue(all(jobs.info(j)["hasAudio"] for j in notes))  # 数えるだけでは消えない
         jobs.set_keep(0, 0, limit=1, percent=80)
@@ -72,7 +89,7 @@ class Keep(unittest.TestCase):
         self.assertTrue((jobs.directory(waiting) / "source").exists())  # 文字起こし前は、いちばん古くても残す
         self.assertEqual(len(jobs.store.items), 5)  # ノートは消さない
         jobs.set_keep(0, 0, limit=1, percent=100)
-        self.assertEqual(jobs.set_keep(0, 0, True), dict(notes=0, audio=0))
+        self.assertEqual(counts(jobs.set_keep(0, 0, True)), (0, 0))
         for bad in (dict(limit=-1), dict(limit=1.5), dict(percent=0), dict(percent=101)):
             with self.assertRaises(ValueError):
                 jobs.set_keep(0, 0, **bad)

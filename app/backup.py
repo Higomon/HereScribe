@@ -155,8 +155,9 @@ def close():
 # --- 書き出し ---
 
 
-def export(audio):
-    return begin("export", choose_export, audio)
+def export(audio, folder=None):
+    """folder は、AI エージェントから渡された場所。なければ、選ぶ画面を出す。"""
+    return begin("export", write, Path(folder).resolve(), audio) if folder else begin("export", choose_export, audio)
 
 
 def confirm(token):
@@ -192,7 +193,9 @@ def choose_export(audio):
 
 
 def safe(name, size=60):
-    return re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", name)[:size].strip(" .") or "_"
+    name = re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", name)[:size].strip(" .") or "_"
+    # Windows で開いても取り出せるように、使えない名前を避ける
+    return "_" + name if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name) else name
 
 
 def publish(part, folder):
@@ -256,6 +259,7 @@ def add(z, j, number, audio):
     with jobs.lock:
         if not jobs.store.holds(j) or not exportable(j):
             return None
+        jobs.catch_up(j)
         folder, info = jobs.directory(j), jobs.info(j)
         try:
             data = note_archive.pack(folder, info)
@@ -319,8 +323,12 @@ def add_sound(z, source, name, expected):
 # --- 読み込み ---
 
 
-def load():
-    return begin("import", choose_import)
+def load(path=None):
+    if path is None:
+        return begin("import", choose_import)
+    if not isinstance(path, str) or not Path(path).is_absolute() or not Path(path).is_file():
+        raise ValueError
+    return begin("import", read, Path(path))
 
 
 def choose_import():
@@ -386,7 +394,7 @@ def read(path):
                 check()
                 try:
                     result = bring(z, row)
-                    count["known" if result == "known" else "notes"] += 1
+                    count[result if result in ("known", "left") else "notes"] += 1
                     count["silent"] += result == "silent"
                 except DAMAGED as exc:
                     print("バックアップの 1 件:", type(exc).__name__, file=sys.stderr, flush=True)
@@ -412,10 +420,14 @@ def bring(z, row):
     if not isinstance(key, str) or not jobs.KEY.fullmatch(key):
         raise ValueError
     size = sound_size(z, row)
+    for _ in range(100):  # 消している途中なら、消え終わるのを待つ
+        if (j := jobs.store.items.get(key)) and j["state"] == "deleting":
+            check()
+            time.sleep(0.1)
     with jobs.lock:
-        if key in jobs.store.items:
+        if j := jobs.store.items.get(key):
             advance(size)
-            return "known"
+            return "left" if j["state"] == "deleting" else "known"  # 消し終わらなければ、戻せなかった数に入れる
     data = note_archive.unpack(member(z, row["note"], note_archive.LIMIT))
     facts = dict(
         id=key,

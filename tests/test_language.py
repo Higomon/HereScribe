@@ -49,6 +49,11 @@ class Translations(unittest.TestCase):
         for name in scripts:
             self.assertEqual(support.server.PAGES["/" + name], name)
 
+    def test_reserved_english_names_match_the_screen(self):
+        code = (STATIC / "i18n.js").read_text()
+        names = [n for k, n in (*reports.NAMES.items(), *reports.PARTS.items()) if k != reports.SPLIT]
+        self.assertEqual({re.findall(f"'{n}':'([^']*)'", code)[-1] for n in names} | {"Transcript"}, set(reports.ENGLISH))
+
     def test_every_screen_text_has_english(self):
         used = set()
         for path in STATIC.glob("*.js"):

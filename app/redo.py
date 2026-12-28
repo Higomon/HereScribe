@@ -119,12 +119,14 @@ def pick(ask, blocks, found, chunks, sections):
     for i, new in fresh.items():
         p = ask["parts"][i]
         new = new and settle(p["text"], new)
-        same = squeeze(new) == squeeze(p["text"])
+        same, twins = squeeze(new) == squeeze(p["text"]), alike(ask["parts"], p["start"], p["original"])
         rows.append(
             dict(
+                alike=[twins.index(i), len(twins)],
                 start=p["start"],
                 end=p["end"],
                 speaker=p["speaker"],
+                original=p["original"],
                 before=p["text"],
                 after=p["text"] if same or not new else new,
                 edited=p["text"] != p["original"],
@@ -132,6 +134,29 @@ def pick(ask, blocks, found, chunks, sections):
             )
         )
     return rows
+
+
+def alike(parts, start, original):
+    """始まりと、直す前の文が同じ区間の番号。"""
+    return [i for i, p in enumerate(parts) if p["start"] == start and p["original"] == original]
+
+
+def matches(rows, parts):
+    """案の番号 → いまの本文の区間の番号。本文が変わった所は入らない。
+
+    区間は、始まりと、直す前の文で見分ける。同じものが並ぶときは、頼んだときと同じ数だけ残っている場合に限り、その中の順番で当てる。
+    """
+    found = {}
+    for n, r in enumerate(rows):
+        if "alike" in r:
+            nth, count = r["alike"]
+            same = alike(parts, r["start"], r["original"])
+        else:  # 0.1.24 までに作った案
+            nth, count = 0, 1
+            same = [i for i, p in enumerate(parts) if p["start"] == r["start"] and p["text"] == r["before"]]
+        if len(same) == count and parts[same[nth]]["text"] == r["before"]:
+            found[n] = same[nth]
+    return {n: i for n, i in found.items() if list(found.values()).count(i) == 1}
 
 
 def settle(before, after):

@@ -10,6 +10,8 @@ from unittest.mock import patch
 import wave
 
 from . import support
+import agent_documents
+import agent_recordings
 import connect
 import jobs
 import mcp
@@ -20,9 +22,9 @@ SECRET = "これは会議の本文です"
 class LocalSave(unittest.TestCase):
     def test_refuses_cloud_before_writing(self):
         root = support.isolate(self)
-        with patch.object(mcp.config, "in_cloud", return_value=True), patch.object(mcp, "find") as find:
+        with patch.object(agent_documents.local.__globals__["config"], "in_cloud", return_value=True), patch.object(agent_documents, "find") as find:
             with self.assertRaises(mcp.Failed):
-                mcp.save("", "note", str(root))
+                agent_documents.save("", "note", str(root))
             find.assert_not_called()
         self.assertFalse(list(root.iterdir()))
 
@@ -71,16 +73,33 @@ class Agent(unittest.TestCase):
         self.assertTrue(self.use("save", id=key, folder=str(self.out))[0])
         self.finish(key)
         self.assertEqual(self.use("status", id=key, wait_seconds=5)[1]["saved_kinds"], ["transcript"])
-        first = self.use("save", id=key, folder=str(self.out))[1]["files"]
-        second = self.use("save", id=key, folder=str(self.out))[1]["files"]
-        self.assertNotEqual(first, second)
-        self.assertIn(SECRET, Path(first[0]).read_text())
+        for _ in range(2):
+            self.assertEqual(self.use("save", id=key, folder=str(self.out))[1]["saved"], ["transcript"])
+            self.assertNotIn("患者", self.said)
+        files = list(self.out.glob("患者A_*.txt"))
+        self.assertEqual(len(files), 2)  # 上書きしない
+        self.assertIn(SECRET, files[0].read_text())
         failed, made = self.use(
             "create_document", id=key, kind="custom", name="報告", instructions="短く"
         )
         self.assertFalse(failed, made)
         self.assertEqual((made["work"], made["state"]), ("document", "queued"))
         self.assertEqual(jobs.store.items[key]["report"]["name"], "報告")
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_lost_answer_does_not_delete_the_recording(self):
+        real = agent_recordings.request
+
+        def lost(cookie, method, *rest, **more):
+            answer = real(cookie, method, *rest, **more)
+            if method == "PUT":
+                raise ConnectionResetError
+            return answer
+
+        with patch.object(agent_recordings, "request", lost):
+            failed, made = self.use("transcribe", path=str(self.audio))
+        self.assertEqual((failed, made["state"]), (False, "unknown"))
+        self.assertEqual(jobs.store.items[made["id"]]["state"], "queued")
 
     def test_unreadable_audio_is_not_left_behind(self):
         self.audio.write_bytes(b"x")
@@ -126,6 +145,8 @@ class Agent(unittest.TestCase):
             dict(jsonrpc="2.0", method="notifications/initialized"),
             dict(jsonrpc="2.0", id=2, method="tools/list"),
             dict(jsonrpc="2.0", id=3, method="nope"),
+            dict(jsonrpc="2.0", id=4, method="tools/call", params=["x"]),
+            dict(jsonrpc="2.0", id=5, method="tools/call", params=dict(name=["x"])),
         ]
         done = subprocess.run(
             [*support.system.PYTHON, str(support.ROOT / "app/mcp.py")],
@@ -135,10 +156,10 @@ class Agent(unittest.TestCase):
             timeout=20,
         )
         got = [json.loads(x) for x in done.stdout.splitlines()]
-        self.assertEqual([x["id"] for x in got], [1, 2, 3, None])
+        self.assertEqual([x["id"] for x in got], [1, 2, 3, 4, 5, None])
         self.assertEqual(got[0]["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual({t["name"] for t in got[1]["result"]["tools"]}, set(mcp.HANDLERS))
-        self.assertEqual([x["error"]["code"] for x in got[2:]], [-32601, -32700])
+        self.assertEqual([x["error"]["code"] for x in got[2:]], [-32601, -32602, -32602, -32700])
 
 
 if __name__ == "__main__":

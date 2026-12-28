@@ -12,7 +12,9 @@ FILE = dict(name="設定.json", mimeType="application/json", buffer=b'{"format":
 
 @unittest.skipUnless(support.sync_playwright, "Playwright と Chrome が必要")
 class SettingsScreen(unittest.TestCase):
-    setUp = test_screen.Screen.setUp
+    def setUp(self):
+        test_screen.Screen.setUp(self)
+        self.gone = dict(notes=0, audio=0, mark="a", shared=True, mail=dict(to="a@example.com", on=True, names=True, password=False, turn=1))
 
     def mock_service(self, route):
         req = route.request
@@ -41,6 +43,8 @@ class SettingsScreen(unittest.TestCase):
         self.todo = ["mail", "devices"]
         self.open()
         self.page.set_input_files("#wholeFile", FILE)
+        for text in ("a@example.com", "題名・ファイル名・文書名", "ほかの機械と共有"):  # 変わる宛先と保存先を、押す前に見せる
+            self.assertIn(text, self.page.inner_text("dialog[open]:has(#yes)"))
         self.page.click("#yes")
         self.page.wait_for_selector("#wholeResult:not([hidden])")
         self.assertEqual(self.page.locator("#wholeTodo button").all_inner_texts(), ["メール通知：Gmailのアプリ パスワードを入力", "スマホ・PC：端末を追加"])
@@ -53,7 +57,7 @@ class SettingsScreen(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_deleting_is_asked_separately(self):
-        self.gone = dict(notes=3, audio=5)
+        self.gone = dict(self.gone, notes=3, audio=5)
         self.open()
         self.page.set_input_files("#wholeFile", FILE)
         self.page.click("#yes")
@@ -77,7 +81,7 @@ class SettingsScreen(unittest.TestCase):
         self.page.click("#wholeReset")
         self.page.click("#cancel")
         self.page.wait_for_selector("#wholeReset:not([disabled])")
-        self.assertFalse(getattr(self, "asked", []))
+        self.assertEqual([a["action"] for a in self.asked], ["look"])
         self.page.click("#wholeReset")
         self.page.click("#yes")
         self.page.wait_for_function("document.querySelector('#wholeDone').textContent==='初期化済み'")

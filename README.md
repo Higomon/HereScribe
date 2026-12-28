@@ -17,15 +17,15 @@
 
 ## ダウンロード
 
-- [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.24/HereScribe-Mac-0.1.24.dmg) — Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）
-- [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.24/HereScribe-Windows-0.1.24.exe)（試験版） — NVIDIA製のグラフィックボード、専用メモリ8GB以上
+- [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Mac-0.1.25.dmg) — Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）
+- [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Windows-0.1.25.exe)（試験版） — NVIDIA製のグラフィックボード、専用メモリ8GB以上
 
 ### 入れ方
 
 <details>
 <summary><b>Macに入れる手順</b></summary>
 
-1. [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.24/HereScribe-Mac-0.1.24.dmg)
+1. [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Mac-0.1.25.dmg)
 2. 「ダウンロード」フォルダに入った **HereScribe-Mac** をダブルクリック
 3. 出てきた **Install HereScribe** をダブルクリック
 4. 警告が出たら「完了」を押し、「システム設定」→「プライバシーとセキュリティ」の下のほうにある「このまま開く」を押す。もう一度聞かれたら、同じく「このまま開く」
@@ -36,7 +36,7 @@
 <details>
 <summary><b>Windows（試験版）に入れる手順</b></summary>
 
-1. [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.24/HereScribe-Windows-0.1.24.exe)
+1. [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Windows-0.1.25.exe)
 2. 「ダウンロード」フォルダに入った **HereScribe-Windows** をダブルクリック
 3. 青い警告が出たら「詳細情報」→「実行」を押す
 4. 「始める」を押して待つ。終わると画面が開く
@@ -104,6 +104,25 @@
 <img src="docs/images/ja-card-redo.png" width="408" alt="間違いは、選んだ所だけやり直し。元の文は赤い取り消し線、新しい文は黄色で表示"> &nbsp;
 <img src="docs/images/ja-card-format.png" width="408" alt="カルテなど、自分の書式も作れる。カルテの下書きの書式を作る画面">
 </p>
+
+## AIエージェントから使う（MCP）
+
+言葉で頼んで、HereScribeを動かすための入口。文字起こし、校正、議事録は、どのエージェントから頼んでも**自分のパソコンの中のAI**が作る。
+
+違いは、指示を受けるエージェントがどこで動くか。
+
+| 使い方 | 頼むときに外に出るもの | 守秘義務のある録音 |
+|---|---|---|
+| HereScribeの画面 | なし | **向く** |
+| ローカルLLMで動くエージェント | なし（外部の検索などをつながない場合） | **向く** |
+| Claude Code、Codexなど、クラウドのAI | 打ち込んだ言葉、HereScribeの返事（件数、保存した場所など）、エージェントが開いたファイルの中身 | 向かない |
+
+- **本文は返さない** — HereScribeがエージェントに返すのは、進み具合や件数、保存した場所など。録音、文字起こし、議事録、題名、録音のファイル名は返さない。ただし、エージェントが自分でファイルを開くことまでは止められない
+- **別に設定した送り先** — 完了のメールや、Dropboxなどのフォルダへの保存は、どの使い方でも設定したとおりに外へ出る
+- **画面の操作のほとんどに対応** — ノートの編集、声を強調した音声の保存、インポートと保存、テンプレート、用語辞書、自動化、設定、バックアップ
+- **消す前に確認** — ノートの削除や手直しの破棄などは一度断り、消えるものをエージェントに伝える
+
+[登録のしかたと、頼めることの一覧](docs/guide.md#ai-エージェントから使うmcp)
 
 ## もっと詳しく
 

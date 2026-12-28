@@ -1,5 +1,6 @@
 """One note per job. Original text and timing remain immutable."""
 
+import contextlib
 from collections import Counter
 from difflib import SequenceMatcher
 from itertools import groupby
@@ -71,7 +72,7 @@ def read(folder: Path):
         p["last"] = taken = max(i, state.get("last", {}).get(key, i))
         pieces = state.get("pieces", {}).get(key)
         if pieces:  # 画面で分けたり、結合したりした区間
-            rows += [dict(p, cues=q.get("cues"), joined=n > 0, **{k: q[k] for k in PIECE}) for n, q in enumerate(pieces)]
+            rows += [dict(p, cues=q.get("cues"), joined=n > 0, apart=q.get("apart"), **{k: q[k] for k in PIECE}) for n, q in enumerate(pieces)]
             continue
         p["speaker"] = state.get("speakers", {}).get(key, p["initialSpeaker"])
         p["text"] = state["changes"].get(key, p["original"])
@@ -80,7 +81,7 @@ def read(folder: Path):
         t = int(p["start"])
         if p.get("joined"):
             p["label"] = f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}"
-    return dict(parts=rows, version=state["version"], footer=footer)
+    return dict(parts=[tidy(p) for p in rows], version=state["version"], footer=footer)
 
 
 def index(key, parts):
@@ -98,6 +99,20 @@ def speaker_name(name):
     ):
         raise ValueError
     return name.strip()
+
+
+def tidy(p):
+    """文字ごとの時刻 [位置, 始まり, 終わり] を、前に進むものだけにする。
+
+    ノートのファイルが受け付ける形（note_archive.py）。手で足した文を分けてつなぐと、同じ位置が 2 つできることがある。
+    """
+    out, place, onset = [], 0, p["start"]
+    for at, a, b in p.get("cues") or []:
+        a, b = max(a, onset), b if p["end"] is None else min(b, p["end"])
+        if place < at <= len(p["original"]) and a < b:
+            out.append([at, a, b])
+            place, onset = at, a
+    return dict(p, cues=out) if p.get("cues") else p
 
 
 def past_space(text, at):
@@ -132,7 +147,7 @@ def split(part, at, speaker):
     tail = [[p - cut, max(a, when), b] for p, a, b in cues if p > cut and max(a, when) < b]
     return [
         dict(part, end=when, original=original[:cut], text=text[:at], cues=head),
-        dict(part, start=when, original=original[cut:], text=text[at:], cues=tail, speaker=speaker, joined=True),
+        dict(part, start=when, original=original[cut:], text=text[at:], cues=tail, speaker=speaker, joined=True, apart=text[at - 1].isspace()),
     ]
 
 
@@ -145,7 +160,10 @@ def glue(a, b):
 def join(parts, i):
     """i 番目を、ひとつ上の区間につなげる。話者は上に合わせる。"""
     a, b = parts[i - 1], parts[i]
-    original, text = glue(a["original"], b["original"]), glue(a["text"], b["text"])
+    same = a["base"] == b["base"]  # 前に分けた所。元の文には、分けたときに何も足していない
+    original = a["original"] + b["original"] if same else glue(a["original"], b["original"])
+    # apart は、分けた所に間があったか。なければ、足さずに戻す
+    text = a["text"] + b["text"] if same and b.get("apart") is False else glue(a["text"], b["text"])
     if i < 1 or len(text) > LONGEST:
         raise ValueError
     shift = len(original) - len(b["original"])
@@ -199,7 +217,7 @@ def write(folder, parts, *, alternate=None, started=None):
         if end > base:
             last[key] = end
         if len(group) > 1 or end > base:
-            pieces[key] = [{k: p.get(k) for k in (*PIECE, "cues")} for p in group]
+            pieces[key] = [{k: p.get(k) for k in (*PIECE, "cues", "apart")} for p in group]
             continue
         if group[0]["text"] != group[0]["original"]:
             changes[key] = group[0]["text"]
@@ -270,18 +288,27 @@ def transcript(folder, footer=True):
     return text(read(folder), footer)
 
 
-def write_new(folder, stem, text):
-    """新しいファイルに書く。同じ名前があれば番号を付け、上書きしない。"""
-    stem = re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", stem)
-    while len(stem.encode()) > 230:  # ファイル名の長さの上限に収める
+def write_new(folder, stem, label, text, again=False):
+    """題名_種類.txt に書く。長いときは題名の方を切る。同じ名前があれば番号を付け、上書きしない。again なら、同じ中身のファイルがあれば増やさない（記録に失敗して、もう一度書くとき）。"""
+    stem, tail = (re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", x) for x in (stem, "_" + label))
+    while stem and len((stem + tail).encode()) > 230:  # ファイル名の長さの上限に収める
         stem = stem[:-1]
-    stem = system.fit(stem, folder)
+    stem = system.fit(stem, folder, tail)
     for n in range(1, 1000):
         path = folder / (stem + (f" ({n})" if n > 1 else "") + ".txt")
         try:
-            with path.open("x", encoding="utf-8") as f:
-                f.write(text)
-            return str(path)
+            f = path.open("x", encoding="utf-8")
         except FileExistsError:
+            if again:
+                with contextlib.suppress(OSError, ValueError):
+                    if path.read_text(encoding="utf-8") == text:
+                        return path
             continue
+        try:
+            with f:
+                f.write(text)
+        except BaseException:
+            path.unlink(missing_ok=True)  # 途中で切れた文書を残さない
+            raise
+        return str(path)
     raise OSError("同じ名前のファイルが多すぎます")

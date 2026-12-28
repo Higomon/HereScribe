@@ -6,10 +6,12 @@
 
 import contextlib
 from email.message import EmailMessage
+import hashlib
 import html
 import json
 import os
 import re
+import secrets
 import smtplib
 import ssl
 import sys
@@ -97,7 +99,7 @@ lock = threading.RLock()
 state = dict(on=False, account="", to="", **{k: TEMPLATES["ja"][0][k] for k in ("subject", "body")})
 problem = ""
 again = 0.0  # 送れなかったとき、次に試す時刻
-turn = 0  # アカウント、宛先、パスワードを変えるたびに進む
+turn = secrets.randbelow(2**40)  # アカウント、宛先、パスワードを変えるたびに進む。起動し直したあとで、前と同じ番号にならない
 
 
 def load():
@@ -205,9 +207,12 @@ def sample():
     return values_of(1, 0, ["会議.mp3"], [reports.NAMES["workday"]], address, links)
 
 
-def rehearse():
-    """テスト送信。本物の知らせと取り違えないよう、件名と本文の頭に書く。"""
-    letter = current()
+def rehearse(seen=None):
+    """テスト送信。seen は、見せたときの stamp()。その後に変わっていれば、送らずに None を返す。本物の知らせと取り違えないよう、件名と本文の頭に書く。"""
+    with lock:
+        if not ready() or seen not in (None, stamp()):
+            return None
+        letter = current()
     title, first = ("【テスト】", "テスト送信（件数とファイル名は見本）") if spoken(letter.body) == "ja" else ("[Test] ", "Test email (the count and file names are samples)")
     return attempt(sample(), letter._replace(subject=title + letter.subject, body=f"{first}\n\n{letter.body}"))
 
@@ -254,7 +259,8 @@ def step():
     """自動で取り込んだ録音が、予定した文書まで全部終わったら、まとめて 1 通送る。"""
     letter = current()
     with jobs.lock:
-        rows = [j for j in jobs.store.living() if j.get("notify")]
+        # 文書を残して止めてあるものは、再開して終わってから知らせる。ほかの録音の知らせは待たせない
+        rows = [j for j in jobs.store.living() if j.get("notify") and not (j["state"] == "stopped" and j["kind"] != "speech" and j.get("plan"))]
         if not rows:
             return
         if not letter.on:
@@ -278,6 +284,11 @@ def step():
             jobs.store.change(j, notify=False)
 
 
+def tells_names(text):
+    """題名・ファイル名・文書名を送る文面か。"""
+    return any("{" + word + "}" in text for name in ("ファイル名", "文書名", "題名とリンク") for word in (name, FIELDS[name]))
+
+
 def ready():
     return bool(state["account"] and state["to"] and system.read_secret(SECRET, state["account"]))
 
@@ -287,6 +298,8 @@ def view():
         subject, body = current().compose(sample())
         return dict(
             state,
+            turn=turn,
+            seen=stamp(),
             password=bool(state["account"] and system.read_secret(SECRET, state["account"])),
             problem=problem,
             refused=problem == REFUSED,
@@ -297,8 +310,14 @@ def view():
         )
 
 
-def change(data):
-    """画面で入力したもの。形が違えば ValueError。"""
+def stamp():
+    """今の設定の印。宛先や文面を見せて了解を得たあとで、変わったことに気づくため。"""
+    with lock:
+        return hashlib.sha256(json.dumps([turn, state], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def change(data, seen=None):
+    """画面で入力したもの。形が違えば ValueError。seen は、見せたときの stamp()。その後に変わっていれば、変えずに False を返す。"""
     global problem, again, turn
     fresh = {}
     for key, size in (("subject", 200), ("body", 4000)):
@@ -318,36 +337,48 @@ def change(data):
         if not PASSWORD.fullmatch(password):
             raise ValueError
     with lock:
-        before = state["account"]
+        if seen not in (None, stamp()):
+            return False
+        before, old = state["account"], dict(state)
         if {"account", "to"} & fresh.keys() or password:
             turn += 1
         state.update(fresh)
         if state["account"] and not state["to"]:
             state["to"] = state["account"]
-        if before and before != state["account"]:
-            system.drop_secret(SECRET, before)
         if password and state["account"]:
             system.keep_secret(SECRET, state["account"], password)
             if system.read_secret(SECRET, state["account"]) != password:
                 problem = NO_SECRET
-                return
+                return True
         if {"account", "to"} & fresh.keys() or password:
             problem, again = "", 0.0
         if "on" in data or not ready():
             state["on"] = data.get("on", state["on"]) is True and ready()
-        save()
+        try:
+            save()
+        except OSError:
+            state.update(old)  # 保存できていない宛先に、送らない
+            raise
+        if before and before != state["account"]:
+            system.drop_secret(SECRET, before)
+        return True
 
 
-def forget():
-    """アカウントとパスワードを消す。"""
+def forget(seen=None):
+    """アカウントとパスワードを消す。seen は、見せたときの turn。その後に変わっていれば、消さずに False を返す。"""
     global problem, turn
     with lock:
-        turn += 1
+        if seen not in (None, turn):
+            return False
         if state["account"]:
             system.drop_secret(SECRET, state["account"])
+            if system.read_secret(SECRET, state["account"]):
+                raise OSError("パスワードを消せません")
+        turn += 1
         state.update(on=False, account="", to="")
         problem = ""
         save()
+        return True
 
 
 def run():

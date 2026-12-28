@@ -242,16 +242,24 @@ def sort_talk(options, language):
         save(staged / kind, text)
 
 
-def one_side(meta, options, language):
-    """片方の発言だけから作る。仕分けがまだか、そのあとで本文を直していれば、先に仕分ける。"""
+def sorted_talk(meta, options, language):
+    """仕分けのある場所。仕分けがまだか、そのあとで本文を直していれば、先に仕分ける。"""
     sorted_at = meta.get("records", {}).get(reports.SPLIT, {}).get("version")
     if sorted_at != meta.get("minutesVersion", "0") or not (folder / reports.SPLIT).is_file():
+        # 頼んだあとで本文を直すと、仕分けも作り直しになる。了解のないまま、前の仕分けを消さない
+        if sorted_at and not meta.get("resort", True):
+            raise ollama.OllamaError("本文が変わり、仕分けの作り直しが必要です。もう一度、文書を作ってください。")
         sort_talk(dict(formats.find(reports.SPLIT, language), model=options["model"]), language)
-    source = work / "sorted" if (work / "sorted" / reports.SPLIT).is_file() else folder
+    return work / "sorted" if (work / "sorted" / reports.SPLIT).is_file() else folder
+
+
+def one_side(meta, options, language):
+    """片方の発言だけから作る。"""
+    source = sorted_talk(meta, options, language)
     talk = source / options["source"]
-    target = source / options["kind"]
+    target = (source if reports.needs_split(options["kind"]) else folder) / options["kind"]
     if not talk.is_file():
-        return save(target, reports.nothing(options["kind"], language))
+        return save(target, reports.nothing(options["source"], language))
     made = reports.generate(talk.read_text(), options, report, language)
     save(target, made + (reports.left_out(language) if (source / reports.UNSURE).is_file() else ""))
 
@@ -263,13 +271,9 @@ def minutes():
     language = meta.get("language", "ja")
     if options["kind"] == reports.SPLIT:
         return sort_talk(options, language)
-    if reports.needs_split(options["kind"]):
-        return one_side(meta, options, language)
     if options.get("source"):
-        body = (folder / options["source"]).read_text()
-    else:
-        body = note_store.transcript(folder, footer=False)
-    save(options["kind"], reports.generate(body, options, report, language))
+        return one_side(meta, options, language)
+    save(options["kind"], reports.generate(note_store.transcript(folder, footer=False), options, report, language))
 
 
 def main():

@@ -4,6 +4,7 @@
 ファイルは外から来たものとして扱い、すべて確かめてから変える。フォルダは、家のフォルダからの場所で控える。名前や OS の違うパソコンでも通じる。
 """
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -35,11 +36,11 @@ def portable(folder):
     return "~/" + path.relative_to(Path.home()).as_posix() if folder and path.is_relative_to(Path.home()) else folder
 
 
-def here(folder):
-    """このパソコンで使える場所。なければ空。"""
+def here(folder, make=False):
+    """このパソコンで使える場所。なければ空。make なら、親のフォルダがあれば作れるのでよい（音声の保存先）。"""
     path = Path.home() / folder[2:] if folder.startswith("~/") else Path(folder)
     try:
-        fine = folder and path.is_absolute() and audio_place.chosen(path).is_dir() and not config.in_cloud(path)
+        fine = folder and path.is_absolute() and (audio_place.chosen(path) if make else path).is_dir() and not config.in_cloud(path)
     except OSError:
         fine = False
     return str(path) if fine else ""
@@ -125,10 +126,51 @@ def check_formats(own):
     return made
 
 
+def standing():
+    """今の設定の印。登録したレコーダー、返事を待つ音声、メールのアカウントも含める。"""
+    work = auto.automation
+    with work.settings.lock:
+        more = [sorted([r["id"], r["name"]] for r in work.settings["recorders"]), sorted(k for k, _ in work.inbox.duplicates()), sorted(k for k, _ in work.inbox.songs())]
+    return digest(pack(), more, mail.turn)
+
+
+def digest(*things):
+    return hashlib.sha256(json.dumps(things, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def standpoint(folder):
+    """保存先の実体。同じ場所でも、別のディスクや共有フォルダに替わることがある。"""
+    if not folder:
+        return []
+    path = Path(folder)
+    there = path if path.is_dir() else audio_place.chosen(path)  # 音声の保存先は、まだなければ置き換えるときに作る
+    return [folder, str(path.resolve()), there == path, there.stat().st_dev, there.stat().st_ino, system.shared(there)]
+
+
+def places(data):
+    flow = data["auto"]
+    return {k: here(x, k == "audio") for k, x in (("folder", flow["folder"]), ("inbox", flow["inbox"]), ("audio", data["audio"]))}
+
+
 def look(data):
-    """戻す前に見せる、自動削除ですぐに消えるものの数。"""
-    keep = check(data)["keep"]
-    return jobs.set_keep(keep["audio"], keep["result"], True, keep["limit"], keep["percent"])
+    """戻す前に見せるもの。自動削除ですぐに消えるものの数と、通知の変わる所。"""
+    data = check(data)
+    keep, letter = data["keep"], data["mail"]
+    with mail.lock:
+        now, account, seen = dict(mail.state), letter["account"], mail.stamp()
+    changed = dict(
+        to=(letter["to"] or account) if account and (letter["to"] or account) != now["to"] else "",
+        on=letter["on"] and not now["on"],
+        names=letter["on"] and mail.tells_names(letter["subject"] + letter["body"]),
+        password=bool(account and now["account"] and account != now["account"]),
+        seen=seen,
+    )
+    folders = places(data)
+    real = {k: standpoint(x) for k, x in folders.items()}
+    shared = any(x and x[-1] for x in real.values())
+    # 今の設定、使える保存先、戻す中身。見せたあとでどれかが変われば、了解は使えない。
+    gone = jobs.set_keep(keep["audio"], keep["result"], True, keep["limit"], keep["percent"])
+    return dict(gone, mail=changed, shared=shared, seen=digest(standing(), changed, real, data))
 
 
 def each(steps):
@@ -148,19 +190,29 @@ def set_icon(on):
     make_launcher.place(config.APP.parent / system.STARTER) if on else make_launcher.take_away()
 
 
-def set_formats(made):
+def set_formats(made, before):
     with formats.lock:
+        if formats.load() != before:
+            return False  # 見せたあとで変わった
         formats.store(made)
 
 
-def restore(data, trim):
-    """今の設定と置き換える。trim は、自動削除の決まりも移すか。戻り値は、利用者がもう一度する必要のあるもの。"""
+def restore(data, trim, agreed=None):
+    """今の設定と置き換える。trim は、自動削除の決まりも移すか。agreed は、見せた look の結果で、その後に変わっていれば何もせず None を返す。戻り値は、利用者がもう一度する必要のあるもの。"""
     data = check(data)
     flow, keep, letter, work = data["auto"], data["keep"], data["mail"], auto.automation
-    folders = {k: here(x) for k, x in (("folder", flow["folder"]), ("inbox", flow["inbox"]), ("audio", data["audio"]))}
+    folders, terms, templates = places(data), dictionary.view()["version"], formats.load()  # 照合より先に読む
+    if agreed is not None and look(data)["seen"] != agreed.get("seen"):
+        return None
 
     def set_inbox():
-        if flow["airdrop"] and system.AIRDROP:
+        with work.settings.lock:
+            now = work.settings["inbox"] or dict(path="")
+        if flow["airdrop"] == bool(now.get("airdrop")) and (flow["airdrop"] or folders["inbox"] == now["path"]):
+            return  # 同じ場所。選び直すと、返事を待っている音声を忘れる
+        if flow["airdrop"] and not system.AIRDROP:
+            return  # Windows に AirDrop はない。今の監視先を残し、選び直してもらう
+        if flow["airdrop"]:
             work.inbox.set_airdrop(True)
         else:
             work.inbox.set(folders["inbox"])
@@ -172,7 +224,7 @@ def restore(data, trim):
 
     def set_mail():
         kept = {k: letter[k] for k in (("subject", "body", "account", "to") if letter["account"] else ("subject", "body"))}
-        mail.change(dict(kept, on=letter["on"]))
+        return mail.change(dict(kept, on=letter["on"]), agreed and agreed["mail"]["seen"])
 
     def set_ai():
         if data["ai"] and data["ai"] != ollama.saved().get("choice"):
@@ -186,14 +238,14 @@ def restore(data, trim):
             work.switch("erase", False)
 
     todo = each([
-        ("dictionary", lambda: dictionary.save(data["dictionary"], dictionary.view()["version"]) and None),
-        ("formats", lambda: set_formats(data["formats"])),
+        ("dictionary", lambda: dictionary.save(data["dictionary"], terms) is not None),
+        ("formats", lambda: set_formats(data["formats"], templates)),
         ("flow", set_flow),
         ("documents", lambda: work.documents.set([dict(kind=k) for k in flow["documents"]])),
         ("folder", lambda: work.exporter.set_folder(folders["folder"])),
         ("inbox", set_inbox),
         ("audio", set_audio),
-        ("keep", lambda: jobs.set_keep(keep["audio"], keep["result"], False, keep["limit"], keep["percent"]) and None if trim else None),
+        ("keep", lambda: not trim or jobs.set_keep(keep["audio"], keep["result"], False, keep["limit"], keep["percent"], agreed and {k: v for k, v in agreed.items() if k in ("notes", "audio", "mark")}) is not None),
         ("mail", set_mail),
         ("update", lambda: update.set_auto(data["update"])),
         ("login", lambda: login_start.change(data["login"])),
@@ -210,11 +262,15 @@ def restore(data, trim):
         erase=flow["erase"] and not erase,
         devices=data["devices"] and not remote.registry.list(),
     )
+    if flow["airdrop"] and not system.AIRDROP:
+        asked["inbox"] = True
     return todo + [k for k, wanted in asked.items() if wanted and k not in todo]
 
 
-def reset():
-    """初めの状態に戻す。作り直しに手間のかかるもの（辞書、テンプレート、端末の登録、Gmail のアカウント）は残す。"""
+def reset(seen=None):
+    """初めの状態に戻す。seen は、見せたときの standing()。その後に変わっていれば、何もせず None を返す。作り直しに手間のかかるもの（辞書、テンプレート、端末の登録、Gmail のアカウント）は残す。"""
+    if seen not in (None, standing()):
+        return None
     work, first = auto.automation, mail.TEMPLATES["ja"][0]
 
     def set_flow():

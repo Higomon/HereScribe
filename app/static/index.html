@@ -118,7 +118,7 @@
 <input type="file" id="dictFile" hidden accept=".txt">
 <div id="notice" role="status" aria-live="polite" popover="manual"></div>
 <div id="devices">
-<button id="space" class="device" aria-haspopup="dialog" hidden><span class="deviceName"><svg class="i" aria-hidden="true"><use id="spaceIcon" href="#pcIcon"/></svg><b id="spaceName">&nbsp;</b><svg class="i go" aria-hidden="true"><use href="#chev"/></svg></span><span class="deviceLeft" id="spaceLeft">&nbsp;</span><span class="deviceBar" id="spaceBar" aria-hidden="true"><i></i><u></u></span><span class="deviceNote"><small id="spaceAudio">&nbsp;</small><small id="spaceNotes"></small></span></button>
+<button id="space" class="device" aria-haspopup="dialog" hidden><span class="deviceName"><svg class="i" aria-hidden="true"><use id="spaceIcon" href="#pcIcon"/></svg><b id="spaceName">&nbsp;</b><svg class="i go" aria-hidden="true"><use href="#chev"/></svg></span><span class="deviceLeft" id="spaceLeft">&nbsp;</span><span class="deviceBar" id="spaceBar" aria-hidden="true"><i></i><u></u></span><span class="deviceNote" id="spaceUse"><small id="spaceAudio">&nbsp;</small><small id="spaceAudioPlace"></small><small id="spaceNotes">&nbsp;</small><small id="spaceNotesPlace"></small></span></button>
 <div id="plugged" role="status" hidden></div>
 </div>
 <div class="listTitle"><h3>ノート一覧 <b id="total">0</b></h3>
@@ -237,7 +237,7 @@
 <div class="group rows" id="ownDocuments"><button id="addFormat"><svg class="i" aria-hidden="true"><use href="#plusIcon"/></svg><b>テンプレートを追加</b></button></div>
 <h3>標準</h3>
 <div id="autoDocuments" class="group rows"></div>
-<p id="autoSplit" class="foot" hidden>「業務」「プライベート」「要確認」の3ファイルに分割。ほかの文書は業務の分だけで作成。誤りもあるため、渡す前に要確認</p>
+<p id="autoSplit" class="foot" hidden>「業務」「プライベート」「要確認」の3ファイルに分割。ほかの文書は業務の分だけで作成（「プライベートのまとめ」は私用の分だけ）。誤りもあるため、渡す前に要確認</p>
 </dialog>
 <dialog id="formatEdit" class="fileDialog panel" aria-labelledby="formatEditTitle">
 <div class="fileHead"><button id="formatEditClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="formatEditTitle" tabindex="-1" autofocus></h2></div>
@@ -391,7 +391,7 @@
 <div class="group"><img id="remoteQr" alt="スマホで読み取るQRコード" hidden></div>
 <div class="group"><ul id="remoteHelp" class="points" hidden><li>Tailscaleをオン（Macと同じアカウント）</li><li>スマホ：カメラで読み取り</li><li>PC：ブラウザで開く<b id="remoteAddress"></b><small>開かなければ</small><b id="remoteSpare"></b></li><li>Macに出る4桁の番号を入力</li><li>「安全ではありません」は正常（暗号化済み）</li></ul></div>
 <div class="group rows"><ul id="remoteList" aria-label="登録した端末" hidden></ul><button id="remoteKey" hidden>端末を追加</button></div>
-<p id="remoteAudio" class="foot" hidden></p>
+<p id="remoteAudio" class="foot path" hidden></p>
 <button id="remotePage" class="primary wide" hidden></button>
 <div class="group rows"><button id="remoteOff" class="trash" hidden>オフにする</button></div>
 </dialog>
