@@ -167,7 +167,7 @@ A second version of the recording, made only for playback. Transcription does no
 3. Rumble below 70 Hz is removed, the loudness of voices is evened out, and clipping is prevented.
 4. The result is saved as an m4a file of the same length, about 20 MB per hour.
 
-It is made in the background at low priority when you open a note. One hour of audio takes about 2 minutes on an M5 Max.
+It is made in the background at low priority after transcription, or when you open an older note. One hour of audio takes about 2 minutes on an M5 Max.
 
 We measured it by mixing synthetic Japanese speech with real noise from the [DEMAND](https://zenodo.org/records/1227121) recordings, with the noise 5 dB louder than the voice.
 

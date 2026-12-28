@@ -1,4 +1,4 @@
-"""「声を強調」した音の用意。ノートを開いたときに、1 本ずつ裏で作る。音を作るのは clear_voice.py。
+"""「声を強調」した音の用意。文字起こしのあとか、ノートを開いたときに、1 本ずつ裏で作る。音を作るのは clear_voice.py。
 
 元の録音は変えない。作った音はノートと一緒に置き、音声を消すときに一緒に消える。
 """
@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 
 import audio_place
 import config
@@ -22,6 +23,7 @@ waiting = []  # 番号。あとから開いたノートを先にする
 failed = set()  # 作れなかったもの。次に起動するまで、やり直さない
 now = None  # (番号, プロセス)
 percent = 0
+began = float("inf")  # 受付を始めた時刻
 
 
 def path(j):
@@ -38,7 +40,7 @@ def view(j):
     if not able(j) or key in failed:
         return dict(clear="none")
     if path(j).is_file():
-        return dict(clear="ready")
+        return dict(clear="ready", clearBytes=path(j).stat().st_size)
     if now and now[0] == key:
         return dict(clear=percent)
     return dict(clear=0) if key in waiting else {}
@@ -50,6 +52,14 @@ def ask(j):
             return
         waiting.insert(0, j["id"])
         wake.notify()
+
+
+def due():
+    """文字起こしが済んだばかりのノート。開いたときに待たせないよう、頼まれる前に作る。"""
+    if jobs.active:
+        return None
+    new = [j for j in jobs.store.living() if (j.get("finished") or 0) >= began]
+    return next((j["id"] for j in new if not view(j)), None)
 
 
 def make(j):
@@ -94,8 +104,9 @@ def loop():
         with wake:
             if not waiting:
                 wake.wait(1)
+            key = waiting.pop(0) if waiting else due()
+            if not key:
                 continue
-            key = waiting.pop(0)
             j = jobs.store.get(key)
         if not j or not able(j):
             continue
@@ -109,6 +120,8 @@ def loop():
 
 
 def run():
+    global began
+    began = time.time()
     for j in jobs.store.all():  # 前回、途中で止まったもの
         with contextlib.suppress(OSError):
             (jobs.directory(j) / PART).unlink(missing_ok=True)

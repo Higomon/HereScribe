@@ -98,12 +98,22 @@ class Making(test_redo.Redo):
         self.assertEqual(listening.view(self.job), dict(clear=0))
         listening.waiting.clear()
         self.assertTrue(listening.make(self.job))
-        self.assertEqual(listening.view(self.job), dict(clear="ready"))
+        self.assertEqual(listening.view(self.job), dict(clear="ready", clearBytes=100))
         self.assertFalse((self.folder / listening.PART).exists())
         self.assertEqual(jobs.audio_sizes()[0][1] - jobs.audio_sizes([self.job])[0][1], 100)
         jobs.drop_audio(self.job)
         self.assertFalse(listening.path(self.job).exists())
         self.assertEqual(listening.view(self.job), dict(clear="none"))
+
+    def test_made_right_after_transcription(self):
+        self.enterContext(patch.object(listening, "began", self.job["finished"] + 1))
+        self.assertIsNone(listening.due())  # 前からあるノートは、開いたときに作る
+        with patch.object(listening, "began", self.job["finished"]):
+            self.assertEqual(listening.due(), self.job["id"])
+            with patch.object(jobs, "active", (self.job, None)):
+                self.assertIsNone(listening.due())  # 文字起こしの邪魔をしない
+            listening.failed.add(self.job["id"])
+            self.assertIsNone(listening.due())
 
     def test_stops_when_the_audio_is_deleted(self):
         self.script("print(1, flush=True)\ntime.sleep(60)")
@@ -208,9 +218,35 @@ class HearScreen(test_redo.RedoScreen):
         self.until(p, "document.querySelector('#reviewAudio').src.endsWith('/audio')")
         self.until(p, "!document.querySelector('#reviewAudio').paused")
         self.assertEqual(p.locator("#hear [aria-pressed=true]").inner_text(), "原音")  # 下の帯とそろう
-        self.assertEqual(p.evaluate("localStorage.getItem('herescribe-hear')"), "raw")
         p.keyboard.press("Space")
         self.until(p, "document.querySelector('#reviewAudio').paused")
+        p.reload()  # 開き直すと、また「声を強調」から
+        p.click("#list button.name")
+        self.until(p, "document.querySelector('#reviewAudio').src.endsWith('/clear')")
+        self.assertFalse(self.errors)
+
+    def test_save_the_clear_voice(self):
+        p = self.open()
+        p.click("#saveMenu")
+        p.wait_for_selector("#saveClear:disabled")
+        self.assertIn("準備中 0%", p.inner_text("#saveClear"))
+        self.ready()
+        p.evaluate("refresh()")
+        p.wait_for_selector("#saveClear:enabled")
+        self.shot(p, "save-clear")
+        data = listening.path(self.job).read_bytes()
+        p.evaluate("""()=>{window.showSaveFilePicker=async o=>{window.asked=o.suggestedName;
+          return {createWritable:async()=>({write:async b=>{window.wrote=b.size},close:async()=>{window.closed_=true}})}}}""")
+        p.click("#saveClear")
+        self.until(p, "window.closed_===true")
+        self.assertEqual(p.evaluate("[asked,wrote]"), ["a_声を強調.m4a", len(data)])
+        p.wait_for_selector("#saveBox", state="hidden")
+        p.evaluate("()=>{window.showSaveFilePicker=undefined}")  # 場所を選べないブラウザ
+        p.click("#saveMenu")
+        with p.expect_download() as got:
+            p.click("#saveClear")
+        self.assertEqual(got.value.suggested_filename, "a_声を強調.m4a")
+        self.assertEqual(Path(got.value.path()).read_bytes(), data)
         self.assertFalse(self.errors)
 
     def test_phone_and_no_model(self):

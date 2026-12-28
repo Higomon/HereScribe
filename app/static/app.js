@@ -77,14 +77,15 @@ const message=(text,success=false)=>{
 async function api(path,method='GET',body=null,version=null){
   const headers={'X-Voice':'1'};
   if(version!==null)headers['X-Note-Version']=version;
+  const sound=method==='GET'&&/\/(audio|clear)$/.test(path);
   await opened;
-  const res=await fetch('.'+path,{method,headers,body,cache:'no-store',signal:AbortSignal.timeout(path.endsWith('/audio')||method==='POST'&&/^\/(auto|place)$/.test(path)?610000:away?40000:12000)});
+  const res=await fetch('.'+path,{method,headers,body,cache:'no-store',signal:AbortSignal.timeout(sound||method==='POST'&&/^\/(auto|place)$/.test(path)?610000:away?40000:12000)});
   if(!res.ok){
     const err=new Error();
     err.code=res.status;
     throw err;
   }
-  if(version!==null||path.endsWith('/audio'))return res.blob();
+  if(version!==null||sound)return res.blob();
   return res.headers.get('Content-Type').startsWith('text/plain')?res.text():res.json();
 }
 function problem(e){

@@ -590,12 +590,20 @@ function bundledType(data){
 function canBundle(job){
   return !!(bundleFingerprint(job)&&(localAudio.forSaving(job)||job.hasAudio));
 }
+const amount=bytes=>bytes>=1e9?(bytes/1e9).toFixed(2)+' GB':bytes>=1e6?(bytes/1e6).toFixed(1)+' MB':Math.ceil(bytes/1000)+' KB';
+// 聞くための音だけを、1 つのファイルで渡す。作っている途中なら、進み具合を出して待ってもらう。
+function describeClear(n){
+  const clear=n.unclear?'none':n.job.clear,ready=clear==='ready';
+  $('saveClear').hidden=!n.job.hasAudio||clear==='none';
+  $('saveClear').disabled=!ready||!!n.savingClear;
+  $('clearChoice').textContent=ready?t('雑音を抑え、声を大きくした音声のみ')+' ・ '+amount(n.job.clearBytes):t('準備中')+' '+(clear||0)+'%';
+}
 function describeAudio(job){
   const video=isVideo(job.name);
   const ready=canBundle(job);
   const wav=/\.wav$/i.test(job.name);
   const bytes=localAudio.forSaving(job)?.size||job.playbackBytes||(!job.extractedFingerprint?job.size:0);
-  const size=bytes>=1e9?(bytes/1e9).toFixed(2)+' GB':bytes>=1e6?(bytes/1e6).toFixed(1)+' MB':Math.ceil(bytes/1000)+' KB';
+  const size=amount(bytes);
   const format=video?t('MP3（映像なし）'):wav?(job.extractedFingerprint?'MP3':t('元のWAV')):t('音声');
   $('audioChoice').textContent=ready?t('ノートと')+format+t('を1ファイルに保存')+(bytes?' ・ '+size:''):
     (video?t('音声付きノート・元動画を選ぶ'):t('音声付きノート・元音声を選ぶ'));
@@ -721,16 +729,14 @@ function attachPlayer(file){
 }
 // 聞く音。「声を強調」は、開いたときに裏で作る。できるまでは原音で聞ける。
 // 切り替えは、再生の帯と、聞いている区間（PC では、マウスを重ねた区間も）に出す。どこで選んでも、ノート全体に効く。
-const hearKey='herescribe-hear';
+// ノートを開くたびに「声を強調」から始める。原音は、開いているノートだけ。
 let hearWish='clear';
-try{if(localStorage.getItem(hearKey)==='raw')hearWish='raw'}catch{}
 function hearSwitch(){
   const box=node('span','hearPick');box.setAttribute('role','group');box.setAttribute('aria-label',t('聞く音'));
   for(const [wish,name] of [['clear',t('声を強調')],['raw',t('原音')]]){
     const b=node('button','',name);b.type='button';b.dataset.hear=wish;
     b.onclick=e=>{
       e.stopPropagation();hearWish=wish;
-      try{localStorage.setItem(hearKey,wish)}catch{}
       syncHear();
     };
     box.append(b);
@@ -748,6 +754,7 @@ function paintHear(box,sound,clear){
 function syncHear(){
   const n=note,a=$('reviewAudio'),clear=n.unclear?'none':n.job.clear,none=clear==='none';
   $('reader').classList.toggle('noHear',n.file||!n.job.hasAudio||none);
+  describeClear(n);
   if(n.file||!n.job.hasAudio)return;
   const wants=!none&&hearWish==='clear';
   if(!none&&clear===undefined&&!n.asked){n.asked=true;api(noteUrl(n)+'/clear','POST').then(refresh,()=>{n.asked=false})}
@@ -1025,7 +1032,7 @@ function setupNotes(){
   $('saveMenu').onclick=()=>{
     const busy=['running','queued','restarting','stopping'].includes(note.job.state);
     const j=note.job;
-    describeAudio(j);
+    describeAudio(j);describeClear(note);
     $('exportAudio').disabled=$('exportNote').disabled=busy;
     $('saveText').disabled=note.page!=='text'&&!note.reportText;
     $('exportPage').textContent=t('表示中の「')+(say(note.job.outputs?.[note.page]?.name)||t('文字起こし'))+t('」のみ');
@@ -1033,6 +1040,25 @@ function setupNotes(){
     $('saveBox').showModal();
   };
   $('saveClose').onclick=()=>$('saveBox').close();
+  $('saveClear').onclick=async()=>{
+    const n=note,name=bareName(n.job.name)+'_'+t('声を強調')+'.m4a';
+    $('saveError').textContent='';
+    let place;
+    if(window.showSaveFilePicker){  // 置く場所を選べるブラウザ。ほかでは「ダウンロード」に入る
+      try{place=await showSaveFilePicker({suggestedName:name,types:[{accept:{'audio/mp4':['.m4a']}}]})}
+      catch(e){if(e.name==='AbortError')return}
+    }
+    n.savingClear=true;describeClear(n);
+    try{
+      const sound=await api(noteUrl(n)+'/clear');
+      if(place){
+        const file=await place.createWritable();
+        await file.write(sound);await file.close();
+      }else save(name,sound);
+      if(note===n)$('saveBox').close();
+    }catch(e){if(note===n)$('saveError').textContent=problem(e)}
+    finally{n.savingClear=false;if(note===n)describeClear(n)}
+  };
   $('exportNote').onclick=$('exportAudio').onclick=async e=>{
     const n=note,includeAudio=e.currentTarget===$('exportAudio');
     if(includeAudio&&!canBundle(n.job)){
