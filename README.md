@@ -4,8 +4,6 @@
 
 [![公開中の版](https://img.shields.io/github/v/release/Higomon/HereScribe?label=version&color=ffe45c&labelColor=1d1d1f)](https://github.com/Higomon/HereScribe/releases/latest)
 
-[ダウンロード](#ダウンロード) ・ [使い方](#使い方) ・ [特徴](#特徴) ・ [もっと詳しく](#もっと詳しく) ・ [レコーダー用クリップ付きホルダー（3Dプリンター用）](extras/recorder-holder/README.md)
-
 ## 外に出せない録音のための、文字起こし
 
 <img src="docs/images/ja-cloud-vs-home.png" width="828" alt="クラウド型の文字起こしは、録音が他社のサーバーへ飛んでいく。HereScribeは、レコーダーもパソコンも文字起こしも家の中で終わり、録音が外に出ない">
@@ -54,8 +52,6 @@
 ### ボイスレコーダーを、パソコンにつなぐ
 
 ![ボイスレコーダーをパソコンにつなぐと、自動で文字起こしされ、完了のメールが届く流れ](docs/images/ja-flow-voice-recorder.png)
-
-参考：QZT社の小型ICレコーダーをYシャツや仕事着に挟む、[クリップ付きホルダーの3Dプリンター用データ](extras/recorder-holder/README.md)
 
 ### 外出先のスマホから、自分のパソコンへ送る
 
@@ -115,5 +111,13 @@
 - [安全の仕組み](docs/SECURITY.md) — 録音と文字の守り方
 
 話した言葉をその場で文字にしたいなら、[OpenWhispr](https://github.com/OpenWhispr/openwhispr) がおすすめ。
+
+## 参考：レコーダー用のクリップ付きホルダー
+
+<a href="extras/recorder-holder/README.md"><img src="extras/recorder-holder/QZT-IC-recorder-clip-holder.png" width="408" alt="Yシャツや仕事着に挟める、小型ICレコーダー用のクリップ付きホルダー"></a>
+
+QZT社の小型ICレコーダーを、Yシャツや仕事着に挟むためのホルダー。[3Dプリンター用のデータと印刷の設定](extras/recorder-holder/README.md)
+
+---
 
 [Apache License 2.0（英語）](LICENSE) ・ [使用したコードとモデル](NOTICE)
