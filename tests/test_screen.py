@@ -893,6 +893,7 @@ class Screen(unittest.TestCase):
         rows = [dict(base, id=str(n), name=f"2612{n:02}_0900.MP3", made=1.798e9 - n * 86400, state="done") for n in range(12)]
         rows[0]["state"], rows[2]["state"], rows[3]["state"], rows[4]["state"] = "waiting", "new", "new", "short"
         rows[5].update(name="", deleted=True, here=False)
+        rows[6].update(deleted=True)  # ノートを消しても、レコーダーに残っていれば、もう一度取り込める
 
         def auto(route):
             if route.request.method == "POST":
@@ -924,12 +925,12 @@ class Screen(unittest.TestCase):
         self.shot("recorder")
         self.assertEqual(p.locator("#recordedList li").count(), 8)
         self.assertIn("ノートは削除済み", p.inner_text("#recordedList"))
-        p.wait_for_function("document.querySelectorAll('#recordedList button').length===3")
+        p.wait_for_function("document.querySelectorAll('#recordedList button').length===4")
         p.click("#recordedAll")
         self.assertIn("2件", p.inner_text("#target"))
         p.click("#cancel")
         p.locator("#recordedList button").first.click()
-        p.wait_for_function("document.querySelectorAll('#recordedList button').length===2")
+        p.wait_for_function("document.querySelectorAll('#recordedList button').length===3")
         self.assertTrue(p.is_hidden("#recordedAll"))
         self.assertEqual(asked, [dict(action="fetch", id="2", recorder=rows[1]["recorder"])])
         p.click("#recordedMore")

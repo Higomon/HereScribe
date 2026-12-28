@@ -39,6 +39,11 @@ def dated(source, mark, name, made):
     return (now, True) if when > now + CLOCK or older else (when, False)
 
 
+def takeable(row):
+    """選んで取り込めるか。ノートを消した録音は、もう一度取り込める。"""
+    return row["state"] in ("new", "failed", "short") or row["deleted"]
+
+
 def too_short(source, group):
     mark, path = group[0][:2]
     if len(group) > 1 or mark in source.get("asked", ()):
@@ -322,13 +327,13 @@ class RecorderMonitor(taking.Collector):
         if mark is not None and only is None and len({r["recorder"] for r in rows if r["id"] == mark}) > 1:
             return False  # 2 台に同じ番号の録音がある。片方がインポート済みでも、外してあっても、どちらのことかは決められない
         for r in rows:
-            if r["here"] and only in (None, r["recorder"]) and (r["state"] == "new" if mark is None else r["id"] == mark and r["state"] in ("new", "failed", "short")):
+            if r["here"] and only in (None, r["recorder"]) and (r["state"] == "new" if mark is None else r["id"] == mark and takeable(r)):
                 wanted.setdefault(r["recorder"], set()).add(r["id"])
         if mark is not None:  # 分かれて保存された録音は、1 つ選べば続きも一緒に取り込む
             with self.settings.lock:
                 there = self.places()
             for key, marks in wanted.items():
-                new = {r["id"] for r in self.recorded() if r["recorder"] == key and r["state"] in ("new", "failed", "short")}
+                new = {r["id"] for r in self.recorded() if r["recorder"] == key and takeable(r)}
                 rows = [row for row in self.inside(there[key]) if row[0] in new] if key in there else []
                 for group in recorder_parts.chains(rows, there.get(key, "")):
                     found = {row[0] for row in group}

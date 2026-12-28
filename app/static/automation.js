@@ -52,7 +52,7 @@ function setupAuto(){
       const li=node('li',''),text=node('div',''),when=recordedAt(d.made);
       text.append(node('b','',d.name||when),node('small','',[names.get(d.recorder),d.name?when:'',d.state==='failed'?t('読み取り不可'):d.state==='short'?t('3秒未満'):d.deleted?t('ノートは削除済み'):''].filter(Boolean).join(' ・ ')));
       li.append(text);
-      if(d.here&&['new','failed','short'].includes(d.state)){
+      if(d.here&&(d.deleted||['new','failed','short'].includes(d.state))){
         const b=button(t('インポート'),'','',()=>act({action:'fetch',id:d.id,recorder:d.recorder}));
         b.setAttribute('aria-label',(d.name||when)+' '+b.textContent);li.append(b);
       }else if(!['failed','short'].includes(d.state))li.append(node('span','state',d.state==='waiting'?t('インポート待ち'):t('インポート済み')));

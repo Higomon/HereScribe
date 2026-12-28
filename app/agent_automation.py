@@ -94,7 +94,8 @@ TOOLS = [
     tool(
         "import_recordings",
         "Import and transcribe recordings that are on a connected recorder. Give ids from recorder_recordings, or "
-        "all_new for every one not imported yet. Recordings imported this way are never deleted from the recorder.",
+        "all_new for every one not imported yet. One whose note was deleted (note_deleted) can be imported again by its id. "
+        "Recordings imported this way are never deleted from the recorder.",
         dict(recorder=RECORDER, ids=dict(type="array", maxItems=100, items=dict(type="string", maxLength=128)), all_new=SWITCH),
     ),
     tool(

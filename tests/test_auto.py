@@ -612,6 +612,14 @@ class Auto(unittest.TestCase):
         auto.automation.recorders.watch()
         (j,) = jobs.store.items.values()
         self.assertEqual((j["parts"], round(j["duration"]), j["guess"]), (2, 640, False))
+        part = next(r["id"] for r in auto.automation.recorders.recorded() if "091000" in r["name"])
+        self.assertFalse(auto.automation.recorders.fetch(part))  # ノートがあるうちは、増やさない
+        jobs.operate(j, "delete")
+        jobs.store.items.clear()
+        self.assertTrue(auto.automation.recorders.fetch(part))  # ノートを消した録音は、もう一度取り込める
+        auto.automation.recorders.watch()
+        (j,) = jobs.store.items.values()
+        self.assertEqual((j["parts"], round(j["duration"])), (2, 640))
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_parts_are_taken_separately_when_joining_fails(self):
