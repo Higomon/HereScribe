@@ -1,6 +1,6 @@
 """登録したボイスレコーダーを見張り、つながったら新しい録音を取り込む。
 
-もとの録音は変えない。消すのは recorder_erase.py、時刻を書くのは recorder_clock.py で、どちらも利用者がオンにしたときだけ。
+もとの録音は変えない。消すのは recorder_erase.py で、利用者がオンにしたときだけ。時刻を書くのは recorder_clock.py で、初めはオン。
 """
 
 import contextlib

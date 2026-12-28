@@ -438,14 +438,17 @@ class Auto(unittest.TestCase):
             auto.automation.switch("erase", False)
         self.assertFalse(auto.automation.settings.values["erase"])
 
-    def test_clock_of_the_recorder_is_set_only_when_asked(self):
+    def test_clock_of_the_recorder_is_set_unless_turned_off(self):
         file, rest = self.recorder / "MRECSET.TXT", "VOR:0\t//音声\r\nPART:60\r\n\r\n".encode()
         file.write_bytes(b"TIME:19:03 2020/12/25\r\n" + rest)
+        self.assertTrue(auto.automation.settings["clock"])  # 初めはオン
         auto.automation.recorders.watch()
+        self.assertIn(b"2020/12/25", file.read_bytes())  # 登録していない機器には、書かない
+        auto.automation.switch("clock", False)
         auto.automation.recorders.add(ID, False)
         self.assertTrue(auto.automation.view()["clockable"])
         self.reconnect()
-        self.assertIn(b"2020/12/25", file.read_bytes())  # 頼まれるまで、書かない
+        self.assertIn(b"2020/12/25", file.read_bytes())  # オフなら、書かない
         auto.automation.switch("clock", True)
         auto.automation.recorders.watch()
         first, left = file.read_bytes().split(b"\r\n", 1)
@@ -550,6 +553,23 @@ class Auto(unittest.TestCase):
         jobs.update(made[0], state="done")
         auto.automation.recorders.watch()  # つないだ録音は、もとの 3 本とも消す
         self.assertEqual(sorted(p.name[10:16] for p in self.recorder.rglob("*.WAV")), ["092335", "093515", "120000", "121130"])
+
+    def test_parts_a_little_shorter_than_the_setting_are_joined(self):
+        """設定は 60 分でも、59 分 11 秒ごとに分ける機種がある。"""
+        starts = ("222341", "232252", "002203", "012114")
+        lengths = dict(zip(starts, (3551.5, 3551.4, 3551.5, 900)))
+        rows = []
+        for n, clock in enumerate(starts):
+            path = self.recorder / f"R202606{13 + (n > 1)}-{clock}.WAV"
+            rows.append((clock, path, 1, n))
+        for setting in (3600, 0):  # 設定が読めない機種でも、同じ長さが続けば区切りとみなす
+            with patch.object(recorder_parts, "length", lambda p: lengths[p.name[10:16]]), patch.object(recorder_parts, "interval", return_value=setting):
+                self.assertEqual([len(g) for g in recorder_parts.chains(rows, self.recorder)], [4])
+        lengths["222341"] = 2388  # 途中で止めてすぐ始めた録音は、つながない
+        rows[1:] = [(0, self.recorder / "R20260613-230329.WAV", 1, 1)]
+        lengths["230329"] = 100
+        with patch.object(recorder_parts, "length", lambda p: lengths[p.name[10:16]]), patch.object(recorder_parts, "interval", return_value=3600):
+            self.assertEqual([len(g) for g in recorder_parts.chains(rows, self.recorder)], [1, 1])
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_compressed_recordings_are_joined_without_loss(self):

@@ -1449,6 +1449,8 @@ if(away&&matchMedia('(pointer:coarse)').matches&&!navigator.standalone&&!matchMe
     if(!menu.open){menu.showModal();if(peek)document.activeElement.blur();paint()}
   };
   $('menuOpen').onclick=()=>open(false);
+  // 押している間に「乗せただけ」で開くと、押したことにならず、離れたときに閉じてしまう。
+  $('menuOpen').addEventListener('pointerdown',stay);
   $('menuClose').onclick=()=>menu.close();
   // 乗せただけで開いた直後に歯車を押しても、閉じずに出したままにする。
   let pinned=false;
@@ -1461,7 +1463,7 @@ if(away&&matchMedia('(pointer:coarse)').matches&&!navigator.standalone&&!matchMe
   if(matchMedia('(hover:hover) and (pointer:fine)').matches)document.addEventListener('pointermove',e=>{
     if(e.pointerType!=='mouse'||e.buttons)return;
     if(menu.open){
-      if(menu.classList.contains('peek')&&e.clientX<Math.min(menu.getBoundingClientRect().left,$('menuOpen').getBoundingClientRect().left)-24)later(()=>menu.close(),250);else stay();
+      if(menu.classList.contains('peek')&&e.clientX<Math.min(menu.getBoundingClientRect().left,$('menuOpen').getBoundingClientRect().left)-24)later(()=>{if(menu.classList.contains('peek'))menu.close()},250);else stay();
     }else if(!document.querySelector('dialog[open]')&&Date.now()>wait&&$('menuOpen').contains(e.target))later(()=>open(true),180);
     else stay();
   });

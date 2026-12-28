@@ -9,7 +9,7 @@ import system
 
 
 def clean():
-    return dict(folder="", since=0.0, language="ja", recorders=[], inbox=None, documents=[], titles=True, clock=False, erase=False, came=[])
+    return dict(folder="", since=0.0, language="ja", recorders=[], inbox=None, documents=[], titles=True, clock=True, erase=False, came=[])
 
 
 class AutoSettings:

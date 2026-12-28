@@ -276,7 +276,7 @@ def reset(seen=None):
     def set_flow():
         work.switch("erase", False)
         with work.settings.lock:
-            work.settings.save(language="ja", titles=True, clock=False, documents=[], recorders=[])
+            work.settings.save(language="ja", titles=True, clock=True, documents=[], recorders=[])
 
     return each([
         ("flow", set_flow),

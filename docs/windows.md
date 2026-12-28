@@ -21,7 +21,7 @@ GPU のない PC は、処理する側にはなれない。処理する Mac か 
 
 ## 導入
 
-1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.25/HereScribe-Windows-0.1.25.exe)し、「HereScribe-Windows」を開く
+1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.26/HereScribe-Windows-0.1.26.exe)し、「HereScribe-Windows」を開く
 2. 青い警告（SmartScreen）が出たら「詳細情報」→「実行」を押す。有料の署名を付けていないためである
 3. 「始める」を押す。終わると画面が開く
 

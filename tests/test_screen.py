@@ -914,7 +914,8 @@ class Screen(unittest.TestCase):
         self.assertEqual((asked, p.is_checked("#autoErase")), ([], False))
         p.click("#autoErase")
         state.update(erase=True)
-        p.click("#yes")
+        with p.expect_response("**/auto"):
+            p.click("#yes")
         p.wait_for_function("document.querySelector('#autoErase').checked")
         self.assertEqual(asked.pop(), dict(action="erase", on=True))
         rows[2]["state"] = "new"
@@ -1330,6 +1331,24 @@ class Screen(unittest.TestCase):
         p.mouse.click(200, 400)
         p.wait_for_selector("#keepBox", state="hidden")
         p.wait_for_selector("#menu", state="hidden")
+
+    def test_menu_pressed_slowly_stays_open(self):
+        """乗せて開く直前に押し始めても、離れたときに勝手に閉じない。"""
+        p = self.page
+        p.set_viewport_size(dict(width=1100, height=800))
+        for wait in (0, 60, 120, 170, 260):
+            p.mouse.move(200, 400)
+            p.wait_for_timeout(700)
+            p.hover("#menuOpen")
+            p.wait_for_timeout(wait)
+            p.mouse.down()
+            p.wait_for_timeout(250)
+            p.mouse.up()
+            p.wait_for_timeout(100)
+            p.mouse.move(300, 400, steps=5)
+            p.wait_for_timeout(600)
+            self.assertTrue(p.is_visible("#menu"), wait)
+            p.click("#menuClose")
 
     def test_menu(self):
         p = self.page
