@@ -718,6 +718,7 @@ function paintDock(){
   const a=$('reviewAudio');
   $('dockPlay').querySelector('use').setAttribute('href',a.paused?'#go':'#pauseIcon');
   $('dockPlay').setAttribute('aria-label',a.paused?t('再生'):t('一時停止'));
+  $('dockPlay').title=(a.paused?t('再生'):t('一時停止'))+t('（スペースキー）');
   $('dockSeek').value=a.currentTime;
   $('dockRest').style.left=(a.duration?a.currentTime/a.duration*100:0)+'%';
   labelVoice($('dockWho'),a.currentTime);
@@ -772,6 +773,19 @@ function setupDock(){
   };
   seek.onpointerleave=seek.onpointercancel=()=>{tip.hidden=true};
   seek.onpointerup=e=>{if(e.pointerType!=='mouse')tip.hidden=true};
+  // スペースキーで、再生と一時停止。文字を入力しているときと、キーボードでボタンを選んでいるときは、いつもの働きのまま。
+  let tabbed=false;  // Tab でボタンを選んでいるか。マウスで押しただけのボタンと区別する
+  document.addEventListener('pointerdown',()=>{tabbed=false},true);
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Tab')tabbed=true;
+    if(e.key!==' '||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;
+    if(!$('reader').open||document.querySelector('dialog[open]:not(#reader)')||!$('dock').getClientRects().length||$('dockPlay').disabled)return;
+    const at=e.target;
+    if(at.matches('textarea,select,input:not([type=range])')||at.matches('button,a,summary')&&at!==$('dockPlay')&&tabbed)return;
+    e.preventDefault();
+    if(at.matches('button'))at.blur();  // 押したばかりのボタンが、もう一度押されないように
+    if(!e.repeat)$('dockPlay').click();
+  });
   $('dockPlay').onclick=async()=>{
     if(!a.paused)return a.pause();
     note.flow=true;followRow();

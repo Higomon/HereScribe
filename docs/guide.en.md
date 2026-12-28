@@ -62,6 +62,10 @@ Double-click 「HereScribe」 (HereScribe) on your desktop, and the app appears 
 
 If you close the browser page, open 「HereScribe」 again. Typing the URL directly does not work, because the app uses a new key each time it starts. See [how your data is protected](SECURITY.md#守っていること) (in Japanese).
 
+### Correcting while you listen
+
+Press Space to play or pause. While you are typing in the text, Space works as usual. Press Esc to stop typing, and Space plays again.
+
 ### When several speakers are shown as one, or there are too many
 
 - **Fix one place:** put the cursor where the speaker changes and press **Split here** (or Enter). The text splits there and the rest goes to another speaker. Click the name to choose someone else. Use Shift+Enter for a line break without splitting

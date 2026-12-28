@@ -107,6 +107,38 @@ class DroppedScreen(test_redo.RedoScreen):
         self.assertEqual(json.loads((self.folder / "doubts").read_text()), [])
         self.assertFalse(self.errors)
 
+    def test_space_plays_unless_typing(self):
+        p = self.open()
+        p.wait_for_selector("#sections .transport button:enabled")
+        playing = lambda on: p.wait_for_function("on=>document.querySelector('#reviewAudio').paused!==on", arg=on)
+        p.keyboard.press("Space")
+        playing(True)
+        p.keyboard.press("Space")
+        playing(False)
+        p.locator("#sections .transport button").nth(1).click()  # 押したばかりのボタンも、もう一度は押されない
+        playing(True)
+        p.keyboard.press("Space")
+        playing(False)
+        at = p.evaluate("document.querySelector('#reviewAudio').currentTime")
+        p.keyboard.press("Space")
+        playing(True)
+        self.assertGreaterEqual(p.evaluate("document.querySelector('#reviewAudio').currentTime"), at)
+        p.keyboard.press("Space")
+        playing(False)
+        field = p.locator("#sections textarea").nth(0)
+        before = field.input_value()
+        field.click()
+        p.keyboard.press("Space")  # 本文の入力中は、空白が入るだけ
+        p.wait_for_timeout(200)
+        self.assertEqual(len(field.input_value()), len(before) + 1)
+        self.assertTrue(p.evaluate("document.querySelector('#reviewAudio').paused"))
+        p.keyboard.press("Escape")  # 入力を終えれば、また再生できる
+        p.keyboard.press("Space")
+        playing(True)
+        p.click("#saveMenu")
+        p.keyboard.press("Escape")
+        self.assertFalse(self.errors)
+
     def test_many_are_folded_and_split_has_a_button(self):
         rows = [dict(id=i, place=5, time=4 + i, text=f"{i}番目の文です。") for i in range(6)]
         (self.folder / "doubts").write_text(json.dumps(rows))
