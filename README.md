@@ -112,11 +112,17 @@
 
 話した言葉をその場で文字にしたいなら、[OpenWhispr](https://github.com/OpenWhispr/openwhispr) がおすすめ。
 
-## 参考：レコーダー用のクリップ付きホルダー
+## 参考：レコーダーの例
 
-<a href="extras/recorder-holder/README.md"><img src="extras/recorder-holder/QZT-IC-recorder-clip-holder.png" width="408" alt="Yシャツや仕事着に挟める、小型ICレコーダー用のクリップ付きホルダー"></a>
+**[QZT社の小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14DMMRG)**
 
-QZT社の小型ICレコーダーを、Yシャツや仕事着に挟むためのホルダー。[3Dプリンター用のデータと印刷の設定](extras/recorder-holder/README.md)
+USBでつなぐと、パソコンにディスクとして現れる機種。同じように現れるレコーダーなら、ほかの製品でもよい。
+
+**服に留めて使うとき**
+
+<a href="extras/recorder-holder/README.md"><img src="extras/recorder-holder/QZT-IC-recorder-clip-holder.png" width="408" alt="上のレコーダーを、Yシャツや仕事着に留めるクリップ"></a>
+
+上のレコーダーをYシャツや仕事着に留めるクリップ。3Dプリンターで作れる：[データと印刷の設定](extras/recorder-holder/README.md)
 
 ---
 

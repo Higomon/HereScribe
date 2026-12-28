@@ -1,10 +1,10 @@
-# 小型ICレコーダー用のクリップ付きホルダー
+# 小型ICレコーダーを服に留めるクリップ
 
 [READMEに戻る](../../README.md)
 
-QZT社の[小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14DMMRG)を、Yシャツや仕事着に挟んで使うためのホルダー。Yシャツのような薄い生地にも挟めるように設計。3Dプリンター用のデータで、参考情報として公開。
+QZT社の[小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14DMMRG)を、Yシャツや仕事着に留めて使うためのクリップ。レコーダーを差し込んで、服やポケットに挟む。Yシャツのような薄い生地にも挟めるように設計。3Dプリンター用のデータで、参考情報として公開。
 
-<img src="QZT-IC-recorder-clip-holder.png" width="828" alt="クリップ付きホルダーを、クリップの側と、レコーダーを入れる側から見た図">
+<img src="QZT-IC-recorder-clip-holder.png" width="828" alt="レコーダーを服に留めるクリップを、クリップの側と、レコーダーを入れる側から見た図">
 
 ## データ
 
