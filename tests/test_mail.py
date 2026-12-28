@@ -131,6 +131,19 @@ class Mail(unittest.TestCase):
         self.assertNotIn("秘密", text + page)
         self.assertIn("&lt;b&gt;", page)
 
+    def test_test_mail_says_so(self):
+        """終わっているノートが何件あっても、件数は見本の 1 件。本物の知らせと見分けられる。"""
+        for name in ("a.m4a", "b.m4a", "c.m4a"):
+            self.note(name, notify=False)
+        self.enterContext(patch.object(mail.remote, "entrance", return_value="http://mac.example.ts.net/"))
+        for language, title in (("ja", "【テスト】文字起こし完了（1件）"), ("en", "[Test] Transcription finished (1)")):
+            template = mail.TEMPLATES[language][1]
+            self.setup_mail(subject=template["subject"], body=template["body"])
+            self.assertTrue(mail.rehearse())
+            self.assertEqual(self.sent[-1][0], title)
+            self.assertEqual(self.sent[-1][2].count(mail.NOTE), 1)
+            self.assertIn("見本" if language == "ja" else "samples", self.sent[-1][2].splitlines()[0])
+
     def test_titles_are_sent_only_when_chosen(self):
         rows = {r["name"]: r for r in mail.TEMPLATES["ja"]}
         with patch.object(mail.remote, "entrance", lambda: "http://mac/"):
@@ -233,10 +246,10 @@ class Mail(unittest.TestCase):
             p.fill("#mailSubject", "完了 ")
             p.locator("#mailFields button", has_text="件数").click()
             self.assertEqual(p.input_value("#mailSubject"), "完了 {件数}")
-            p.wait_for_function("()=>document.querySelector('#mailPreview b').textContent==='完了 2'")
+            p.wait_for_function("()=>document.querySelector('#mailPreview b').textContent==='完了 1'")
             p.click("#mailTest")
             p.locator("#mailTest", has_text="送信済み").wait_for()
-            self.assertEqual(self.sent[0][0], "完了 2")
+            self.assertEqual(self.sent[0][0], "【テスト】完了 1")
             p.click("#mailClose")
             p.click("#flowClose")
             self.assertTrue(mail.state["on"])

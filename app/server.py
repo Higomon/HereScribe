@@ -628,7 +628,7 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "test":
                 if not mail.ready():
                     return self.reply(409, {})
-                mail.attempt(mail.sample())
+                mail.rehearse()
             elif action == "forget":
                 mail.forget()
             else:

@@ -202,7 +202,14 @@ def sample():
         ready = [j for j in jobs.store.all() if j["state"] == "done"]
         rows = [row_of(j, "2026-12-26 業務）会議.mp3") for j in sorted(ready, key=lambda j: -j["created"])[:1]]
     links = pointed(rows, address)
-    return values_of(2, 0, ["会議.mp3", "打ち合わせ.m4a"], [reports.NAMES["workday"]], address, links)
+    return values_of(1, 0, ["会議.mp3"], [reports.NAMES["workday"]], address, links)
+
+
+def rehearse():
+    """テスト送信。本物の知らせと取り違えないよう、件名と本文の頭に書く。"""
+    letter = current()
+    title, first = ("【テスト】", "テスト送信（件数とファイル名は見本）") if spoken(letter.body) == "ja" else ("[Test] ", "Test email (the count and file names are samples)")
+    return attempt(sample(), letter._replace(subject=title + letter.subject, body=f"{first}\n\n{letter.body}"))
 
 
 def send(values, letter):
