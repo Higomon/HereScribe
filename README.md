@@ -53,6 +53,8 @@
 
 ![ボイスレコーダーをパソコンにつなぐと、自動で文字起こしされ、完了のメールが届く流れ](docs/images/ja-flow-voice-recorder.png)
 
+参考：QZT社の小型ICレコーダーを服に挟む、[クリップ付きホルダーの3Dプリンター用データ](extras/recorder-holder/README.md)
+
 ### 外出先のスマホから、自分のパソコンへ送る
 
 送り先は他社のサーバーではなく、自分のパソコン。通信は [Tailscale](https://tailscale.com/) が暗号化し、中身を読めるのは自分のスマホとパソコンだけ。
