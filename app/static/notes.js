@@ -503,7 +503,9 @@ function makeSection(part,i){
   joins.onclick=e=>e.stopPropagation();  // 選ぶ画面に替わった後で、区間を押したことにしない
   joins.onpointerdown=e=>e.preventDefault();
   grow.append(field);edit.append(speaker,hint,joins,grow,undo,...doubtsOf(i,field));
-  controls.append(play,stamp);
+  const hear=hearSwitch();
+  controls.append(play,stamp,hear);
+  paintHear(hear,note.sound,note.unclear?'none':note.job.clear);
   section.append(controls,edit);
   return section;
 }
@@ -718,16 +720,39 @@ function attachPlayer(file){
   syncHear();
 }
 // 聞く音。「声を強調」は、開いたときに裏で作る。できるまでは原音で聞ける。
+// 切り替えは、再生の帯と、聞いている区間（PC では、マウスを重ねた区間も）に出す。どこで選んでも、ノート全体に効く。
 const hearKey='herescribe-hear';
+let hearWish='clear';
+try{if(localStorage.getItem(hearKey)==='raw')hearWish='raw'}catch{}
+function hearSwitch(){
+  const box=node('span','hearPick');box.setAttribute('role','group');box.setAttribute('aria-label',t('聞く音'));
+  for(const [wish,name] of [['clear',t('声を強調')],['raw',t('原音')]]){
+    const b=node('button','',name);b.type='button';b.dataset.hear=wish;
+    b.onclick=e=>{
+      e.stopPropagation();hearWish=wish;
+      try{localStorage.setItem(hearKey,wish)}catch{}
+      syncHear();
+    };
+    box.append(b);
+  }
+  return box;
+}
+// 押された形は、いま鳴る方の音。
+function paintHear(box,sound,clear){
+  const [strong,raw]=box.children,making=typeof clear==='number';
+  strong.disabled=clear!=='ready';
+  const dock=box.parentElement?.id==='hear',name=t('声を強調');
+  strong.textContent=dock?name+(making?' '+clear+'%':''):name.split(' ')[0];  // 区間のそばは狭いので、英語では Clear だけ
+  strong.setAttribute('aria-pressed',sound==='clear');raw.setAttribute('aria-pressed',sound==='audio');
+}
 function syncHear(){
-  const n=note,a=$('reviewAudio'),pick=$('hear'),clear=n.unclear?'none':n.job.clear,none=clear==='none';
-  pick.hidden=n.file||!n.job.hasAudio||none;
+  const n=note,a=$('reviewAudio'),clear=n.unclear?'none':n.job.clear,none=clear==='none';
+  $('reader').classList.toggle('noHear',n.file||!n.job.hasAudio||none);
   if(n.file||!n.job.hasAudio)return;
-  const option=pick.firstElementChild;
-  option.textContent=t('声を強調')+(typeof clear==='number'?' '+clear+'%':'');
-  const wants=!none&&pick.value==='clear';
-  if(wants&&clear===undefined&&!n.asked){n.asked=true;api(noteUrl(n)+'/clear','POST').then(refresh,()=>{n.asked=false})}
+  const wants=!none&&hearWish==='clear';
+  if(!none&&clear===undefined&&!n.asked){n.asked=true;api(noteUrl(n)+'/clear','POST').then(refresh,()=>{n.asked=false})}
   const sound=wants&&clear==='ready'?'clear':'audio';
+  for(const box of $('reader').querySelectorAll('.hearPick'))paintHear(box,sound,clear);
   if(n.sound===sound)return;
   // 途中で替わっても、同じ所から続ける。
   const at=n.sound?n.hearAt??a.currentTime:0,going=n.sound&&(n.hearOn??!a.paused),flow=n.flow;
@@ -816,7 +841,7 @@ function setupDock(){
     if(!e.repeat)$('dockPlay').click();
   });
   // マウスで選んだあとは、またスペースキーで再生できるようにする。
-  for(const id of ['hear','speed'])$(id).addEventListener('change',()=>{if(!tabbed)$(id).blur()});
+  $('speed').addEventListener('change',()=>{if(!tabbed)$('speed').blur()});
   $('dockPlay').onclick=async()=>{
     if(!a.paused)return a.pause();
     note.flow=true;followRow();
@@ -826,8 +851,9 @@ function setupDock(){
 }
 function selectRow(i){
   const prev=note.rows[note.selected];
-  if(prev){clearPosition(prev);updateTime(prev);paintPlayer(false)}
+  if(prev){clearPosition(prev);updateTime(prev);paintPlayer(false);prev.section.classList.remove('here')}
   note.selected=i;
+  note.rows[i]?.section.classList.add('here');
   paintPlayer();
 }
 function paintPlayer(force){
@@ -1106,11 +1132,7 @@ function setupNotes(){
     finally{$('voicesRun').disabled=false}
   };
   $('speed').onchange=()=>{$('reviewAudio').playbackRate=Number($('speed').value)};
-  try{if(localStorage.getItem(hearKey)==='raw')$('hear').value='raw'}catch{}
-  $('hear').onchange=()=>{
-    try{localStorage.setItem(hearKey,$('hear').value)}catch{}
-    syncHear();
-  };
+  $('hear').append(hearSwitch());
   let timer;
   $('reviewAudio').addEventListener('play',()=>{clearInterval(timer);timer=setInterval(track,40)});
   $('reviewAudio').addEventListener('pause',()=>clearInterval(timer));

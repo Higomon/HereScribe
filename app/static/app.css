@@ -453,14 +453,24 @@ html:has(#reader[open]){overflow:hidden}
 #dockSeek::-moz-range-thumb{width:4px;height:28px;border:0;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px var(--face)}
 #dockTip{position:absolute;bottom:calc(100% + 40px);translate:-50% 0;max-width:260px;padding:6px 11px;border-radius:var(--r-s);background:var(--fill);color:var(--on);white-space:nowrap;pointer-events:none}
 #dockPicks{display:flex;gap:8px}
-:is(#hear,#speed){width:auto;min-height:36px;padding:4px 28px 4px 12px;font-size:13px;background-position:right 10px center}
+#hear{display:flex}
+.hearPick{display:inline-flex;padding:2px;border-radius:var(--r-s);background:var(--soft)}
+.hearPick button,.transport .hearPick button{min-height:32px;padding:2px 10px;border-radius:calc(var(--r-s) - 2px);background:none;color:var(--dim);font-size:13px;font-weight:500;white-space:nowrap}
+.hearPick button[aria-pressed=true],.transport .hearPick button[aria-pressed=true]{background:var(--face);color:var(--ink);font-weight:700;box-shadow:0 1px 3px #0003}
+/* 時刻の下の空いた所に重ねて出す。出たり消えたりしても、本文は動かない */
+.section:not(.here) .hearPick{display:none}
+@media(hover:hover){.section:hover .hearPick{display:inline-flex}}
+#reader:is(.noHear,.picking) .hearPick{display:none}
+.section .hearPick{position:absolute;top:100%;left:4px;z-index:1}
+.transport .hearPick button{min-height:24px;padding:1px 7px;font-size:11px}
+#speed{width:auto;min-height:36px;padding:4px 28px 4px 12px;font-size:13px;background-position:right 10px center}
 #audioNote{margin:0 0 12px;font-size:13px}
 #audioNote:empty{display:none}
 #audioNote.error{color:var(--red)}
 #relink{margin-bottom:18px}
 .section{display:grid;grid-template-columns:112px 1fr;gap:20px;padding:16px 0;margin-left:calc(-1*var(--pad))}
 .playing .transport time{font-weight:700;color:var(--ink)}
-.transport{margin-left:-11px;display:grid;grid-template-columns:28px 1fr;align-items:center;align-content:start;gap:2px calc(var(--pad) - 17px)}
+.transport{position:relative;align-self:start;margin-left:-11px;display:grid;grid-template-columns:28px 1fr;align-items:center;align-content:start;gap:2px calc(var(--pad) - 17px)}
 .transport button{min-height:28px;padding:0;background:none;border-radius:50%;color:var(--dim)}
 .transport button:hover:not(:disabled){background:none;color:var(--ink)}
 .playing .transport button{color:var(--ink)}
@@ -767,6 +777,8 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  #dock .voice{flex-basis:calc(100% - 60px)}
  #dockPicks{flex:1 0 100%}
  #dockPicks select{flex:1}
+ .section .hearPick{top:50%;left:auto;right:0;translate:0 -50%}  /* 時刻の右 */
+ .transport .hearPick button{min-height:32px;padding:2px 10px;font-size:13px}
  .section{grid-template-columns:1fr;gap:4px;padding-block:14px}
  /* 本文の下に並べ、話者の名前に重ねない */
  .edit{display:flex;flex-direction:column}
@@ -774,12 +786,13 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
  .edit>:is(.grow,.doubt){align-self:stretch}
  .joins{order:1;position:static;margin-top:8px;flex-wrap:wrap}
  .edit:has(textarea:focus) .speaker{max-width:100%}
- #noteActs button{flex:1;padding-inline:4px;gap:6px;white-space:nowrap}
+ #noteActs{flex-wrap:wrap}
+ #noteActs button{flex:1 0 auto;padding-inline:4px;gap:6px;white-space:nowrap}
  .transport time,#noteMeta,#noteSource,#noteEnd,#noteETA,#saved{font-size:14px}
  .edit{margin-left:var(--pad)}
 }
 @media(pointer:coarse){
- button,#filter,#previewSpeed,#hear,#speed,#useSaved,.row .controls button{min-height:44px}
+ button,#filter,#previewSpeed,#speed,#useSaved,.row .controls button{min-height:44px}
  #mute{display:none}/* 音量は本体のボタンで変える */
  .row .controls .icon{min-width:44px}
  .row .controls .icon{margin-right:-16px}

@@ -218,7 +218,7 @@ class Archive(unittest.TestCase):
             support.sign_in(p, url)
             p.click("#list .name")
             fields, names = p.locator("#sections textarea"), p.locator("#sections .speaker b")
-            p.locator("#sections .transport button:enabled").first.wait_for()
+            p.locator("#sections .transport > button:enabled").first.wait_for()
             count = fields.count()
             fields.first.fill("こちらで進めます。はい、分かりました。")
             first = names.first.text_content()
@@ -292,7 +292,7 @@ class Archive(unittest.TestCase):
             self.assertEqual(p.request.get(url_backup, headers=headers).status, 409)
             p.click("#list .name")
             row = p.locator("#sections .section").first
-            row.locator(".transport button:enabled").wait_for()
+            row.locator(".transport > button:enabled").wait_for()
 
             def seek(second):
                 p.locator("#dockSeek").evaluate(
@@ -349,7 +349,7 @@ class Archive(unittest.TestCase):
             p.evaluate("refresh()")
             p.wait_for_selector("#relink")
             p.set_input_files("#original", bundle)
-            p.locator("#sections .transport button:enabled").first.wait_for()
+            p.locator("#sections .transport > button:enabled").first.wait_for()
             self.assertAlmostEqual(
                 p.locator("#reviewAudio").evaluate("a=>a.duration"), 24, delta=0.1
             )
@@ -372,7 +372,7 @@ class Archive(unittest.TestCase):
             )
             self.assertTrue(p.is_visible("#relink"))
             self.assertTrue(
-                p.locator("#sections .transport button").first.is_disabled()
+                p.locator("#sections .transport > button").first.is_disabled()
             )
             requests = []
             p.on(
@@ -388,14 +388,14 @@ class Archive(unittest.TestCase):
             )
             p.locator("#audioNote", has_text="一致しません").wait_for()
             self.assertTrue(
-                p.locator("#sections .transport button").first.is_disabled()
+                p.locator("#sections .transport > button").first.is_disabled()
             )
             p.set_input_files(
                 "#original",
                 dict(name="改名.wav", mimeType="audio/wav", buffer=self.audio),
             )
             p.locator("#relink").wait_for(state="hidden")
-            self.assertTrue(p.locator("#sections .transport button").first.is_enabled())
+            self.assertTrue(p.locator("#sections .transport > button").first.is_enabled())
             self.assertTrue(
                 p.locator("#reviewAudio").evaluate('a=>a.src.startsWith("blob:")')
             )
@@ -418,7 +418,7 @@ class Archive(unittest.TestCase):
             p.set_input_files("#noteFile", bundle)
             p.click("#importApply")
             p.wait_for_selector("#reader[open]")
-            p.locator("#sections .transport button:enabled").first.wait_for()
+            p.locator("#sections .transport > button:enabled").first.wait_for()
             self.assertAlmostEqual(
                 p.locator("#reviewAudio").evaluate("a=>a.duration"), 24, delta=0.1
             )

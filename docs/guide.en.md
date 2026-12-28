@@ -66,7 +66,7 @@ If you close the browser page, open 「HereScribe」 again. Typing the URL direc
 
 Press Space to play or pause. While you are typing in the text, Space works as usual. Press Esc to stop typing, and Space plays again.
 
-Choose what you hear in the player bar.
+Choose what you hear in the player bar, or next to the time of the passage you are playing. The choice applies to every note.
 
 | Sound | What it is |
 |---|---|

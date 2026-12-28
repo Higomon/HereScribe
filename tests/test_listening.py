@@ -150,7 +150,7 @@ class HearScreen(test_redo.RedoScreen):
     def test_original_first_then_clear_from_the_same_place(self):
         p = self.open()
         p.wait_for_selector("#dockPlay", state="visible")
-        self.until(p, "document.querySelector('#hear').selectedOptions[0].textContent==='声を強調 0%'")
+        self.until(p, "document.querySelector('#hear .hearPick').textContent==='声を強調 0%原音'")
         self.assertEqual(listening.waiting, [self.job["id"]])
         src = "document.querySelector('#reviewAudio').src.split('/').at(-1)"
         self.assertEqual(p.evaluate(src), "audio")
@@ -161,10 +161,10 @@ class HearScreen(test_redo.RedoScreen):
         p.evaluate("refresh()")
         self.until(p, src + "==='clear'")
         self.until(p, "(a=>a.currentTime>=9&&a.currentTime<14&&!a.paused)(document.querySelector('#reviewAudio'))")
-        self.assertEqual(p.locator("#hear option").all_inner_texts(), ["声を強調", "原音"])
+        self.assertEqual(p.locator("#hear [aria-pressed=true]").inner_text(), "声を強調")
         self.shot(p, "hear-ready")
         p.keyboard.press("Space")
-        p.select_option("#hear", "raw")
+        p.click("#hear button:has-text('原音')")
         self.until(p, src + "==='audio'")
         self.until(p, "(a=>a.currentTime>=9&&a.paused)(document.querySelector('#reviewAudio'))")
         self.assertFalse(self.errors)
@@ -174,7 +174,7 @@ class HearScreen(test_redo.RedoScreen):
         p = self.open()
         p.wait_for_selector("#hear", state="visible")
         playing = "!document.querySelector('#reviewAudio').paused"
-        for name in ("#hear", "#speed"):
+        for name in ("#hear button >> nth=0", "#speed"):
             for tab in (False, True):  # 同じものを選び直すと change は起きず、選択欄が選ばれたまま残る
                 if tab:
                     p.keyboard.press("Tab")
@@ -186,11 +186,39 @@ class HearScreen(test_redo.RedoScreen):
                 self.until(p, "!(" + playing + ")")
         self.assertFalse(self.errors)
 
+    def test_choosing_beside_a_section(self):
+        self.ready()
+        p = self.open()
+        first, second = (p.locator(f".section:nth-child({n}) .hearPick") for n in (1, 2))
+        p.mouse.move(5, 5)
+        p.wait_for_selector("#hear", state="visible")
+        self.assertFalse(first.is_visible() or second.is_visible())
+        p.hover(".section:nth-child(2)")
+        top = "document.querySelector('.section:nth-child(3)').getBoundingClientRect().top"
+        self.assertTrue(second.is_visible())  # 押す前に分かる
+        before = p.evaluate(top)
+        p.click(".section:nth-child(1) .transport > button")
+        self.until(p, "!document.querySelector('#reviewAudio').paused")
+        p.mouse.move(5, 5)
+        self.assertTrue(first.is_visible())  # 聞いている区間には、出したままにする
+        self.assertFalse(second.is_visible())
+        self.assertEqual(p.evaluate(top), before)  # 出ても、本文は動かない
+        self.shot(p, "hear-section")
+        first.locator("text=原音").click()
+        self.until(p, "document.querySelector('#reviewAudio').src.endsWith('/audio')")
+        self.until(p, "!document.querySelector('#reviewAudio').paused")
+        self.assertEqual(p.locator("#hear [aria-pressed=true]").inner_text(), "原音")  # 下の帯とそろう
+        self.assertEqual(p.evaluate("localStorage.getItem('herescribe-hear')"), "raw")
+        p.keyboard.press("Space")
+        self.until(p, "document.querySelector('#reviewAudio').paused")
+        self.assertFalse(self.errors)
+
     def test_phone_and_no_model(self):
         self.ready()
         p = self.open(width=390, height=844)
         p.wait_for_selector("#hear", state="visible")
         self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
+        p.click(".section:nth-child(2) .transport > button")
         self.shot(p, "hear-phone")
         (self.folder / listening.MODEL).unlink()  # モデルがまだ届いていない
         p.evaluate("refresh()")

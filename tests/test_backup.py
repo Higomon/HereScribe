@@ -568,7 +568,7 @@ class Backup(unittest.TestCase):
             p.click("#menuClose")
             p.locator("#list .name").nth(1).wait_for()
             p.locator("#list .name").first.click()
-            p.locator("#sections .transport button:enabled").first.wait_for()
+            p.locator("#sections .transport > button:enabled").first.wait_for()
             b.close()
 
 

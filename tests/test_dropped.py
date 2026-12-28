@@ -109,13 +109,13 @@ class DroppedScreen(test_redo.RedoScreen):
 
     def test_space_plays_unless_typing(self):
         p = self.open()
-        p.wait_for_selector("#sections .transport button:enabled")
+        p.wait_for_selector("#sections .transport > button:enabled")
         playing = lambda on: p.wait_for_function("on=>document.querySelector('#reviewAudio').paused!==on", arg=on)
         p.keyboard.press("Space")
         playing(True)
         p.keyboard.press("Space")
         playing(False)
-        p.locator("#sections .transport button").nth(1).click()  # 押したばかりのボタンも、もう一度は押されない
+        p.locator("#sections .transport > button").nth(1).click()  # 押したばかりのボタンも、もう一度は押されない
         playing(True)
         p.keyboard.press("Space")
         playing(False)
@@ -162,7 +162,7 @@ class DroppedScreen(test_redo.RedoScreen):
         p.locator(".doubt").nth(1).scroll_into_view_if_needed()
         self.shot(p, "doubt-phone")
         self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
-        p.wait_for_selector("#sections .transport button:enabled")
+        p.wait_for_selector("#sections .transport > button:enabled")
         p.locator(".doubt").nth(1).locator("text=聞く").click()
         p.wait_for_timeout(500)
         self.assertTrue(26 <= p.evaluate("document.querySelector('#reviewAudio').currentTime") < 28)

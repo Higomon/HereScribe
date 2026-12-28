@@ -150,9 +150,9 @@ class Video(unittest.TestCase):
             self.assertEqual(
                 p.locator("#sections textarea").first.input_value(), "確認済み"
             )
-            p.locator("#sections .transport button:enabled").first.wait_for()
+            p.locator("#sections .transport > button:enabled").first.wait_for()
             self.assertGreater(p.locator("#reviewAudio").evaluate("a=>a.duration"), 2)
-            p.locator("#sections .transport button").first.click()
+            p.locator("#sections .transport > button").first.click()
             audio = p.locator("#reviewAudio")
             for _ in range(40):
                 if audio.evaluate("a=>a.currentTime>0"):
@@ -161,7 +161,7 @@ class Video(unittest.TestCase):
             self.assertGreater(audio.evaluate("a=>a.currentTime"), 0)
             p.reload()
             p.click("#list .name")
-            p.locator("#sections .transport button:enabled").first.wait_for()  # 開き直しても、音声が残る
+            p.locator("#sections .transport > button:enabled").first.wait_for()  # 開き直しても、音声が残る
             self.assertGreater(p.locator("#reviewAudio").evaluate("a=>a.duration"), 2)
             self.assertEqual(len(s.store.items), 1)
             b.close()
