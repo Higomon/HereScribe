@@ -71,13 +71,17 @@
 </p>
 
 <p>
-<img src="docs/images/ja-feature-4.png" width="408" alt="間違いは、そこだけやり直し。言葉を辞書に登録して再文字起こし。変わった箇所は色で表示"> &nbsp;
-<img src="docs/images/ja-feature-5.png" width="408" alt="書式は自由自在。議事録、報告書、カルテの下書き。自分のテンプレートも登録">
+<img src="docs/images/ja-feature-8.png" width="408" alt="小さな声も、聞き取りやすく。走行音などの雑音を抑え、声を強調。元の録音もそのまま聞ける"> &nbsp;
+<img src="docs/images/ja-feature-4.png" width="408" alt="間違いは、そこだけやり直し。言葉を辞書に登録して再文字起こし。変わった箇所は色で表示">
 </p>
 
 <p>
-<img src="docs/images/ja-feature-6.png" width="408" alt="丸ごとバックアップ。録音・文字・議事録を1つのファイルに。あとから読み込んで復元"> &nbsp;
-<img src="docs/images/ja-feature-7.png" width="408" alt="無料。利用者登録なし。月額料金なし。文字起こしの時間制限もなし">
+<img src="docs/images/ja-feature-5.png" width="408" alt="書式は自由自在。議事録、報告書、カルテの下書き。自分のテンプレートも登録"> &nbsp;
+<img src="docs/images/ja-feature-6.png" width="408" alt="丸ごとバックアップ。録音・文字・議事録を1つのファイルに。あとから読み込んで復元">
+</p>
+
+<p>
+<img src="docs/images/ja-feature-7.png" width="828" alt="無料。利用者登録なし。月額料金なし。文字起こしの時間制限もなし">
 </p>
 
 ## 実際の画面

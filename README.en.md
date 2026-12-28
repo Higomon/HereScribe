@@ -71,13 +71,17 @@ The recording goes to your computer, not to a company's server. [Tailscale](http
 </p>
 
 <p>
-<img src="docs/images/en-feature-4.png" width="408" alt="Redo only what is wrong. Add a word to your dictionary and redo that part. Changes are shown in color."> &nbsp;
-<img src="docs/images/en-feature-5.png" width="408" alt="Your own formats. Minutes, reports, clinic note drafts, or any template you write.">
+<img src="docs/images/en-feature-8.png" width="408" alt="Hear quiet voices clearly. Less background noise, louder speech. The original is one click away."> &nbsp;
+<img src="docs/images/en-feature-4.png" width="408" alt="Redo only what is wrong. Add a word to your dictionary and redo that part. Changes are shown in color.">
 </p>
 
 <p>
-<img src="docs/images/en-feature-6.png" width="408" alt="One-file backup. Save audio, transcript and documents together. Import them again anytime."> &nbsp;
-<img src="docs/images/en-feature-7.png" width="408" alt="Free. No sign-up, no monthly fee, no limit on transcription minutes.">
+<img src="docs/images/en-feature-5.png" width="408" alt="Your own formats. Minutes, reports, clinic note drafts, or any template you write."> &nbsp;
+<img src="docs/images/en-feature-6.png" width="408" alt="One-file backup. Save audio, transcript and documents together. Import them again anytime.">
+</p>
+
+<p>
+<img src="docs/images/en-feature-7.png" width="828" alt="Free. No sign-up, no monthly fee, no limit on transcription minutes.">
 </p>
 
 ## See it in action
