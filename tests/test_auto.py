@@ -1185,7 +1185,7 @@ class Auto(unittest.TestCase):
                 auto.automation.documents.set(rows)
 
     def test_sorting(self):
-        texts = ["見積もりの件", "お昼なに食べる", "うーん", "納期の確認", "答えのない発言"]
+        texts = ["見積もりの件", "お昼なに食べる", "それはどうかな", "納期の確認", "答えのない発言"]
         parts = [
             dict(label="0:00:00", start=i * 60 + (i > 2) * 3600, end=i * 60 + 50 + (i > 2) * 3600, text=t)
             for i, t in enumerate(texts)
@@ -1211,8 +1211,8 @@ class Auto(unittest.TestCase):
 
     def test_short_replies_follow_the_scene(self):
         """相づちは前後の場面に合わせる。前後が違うか、長く途切れていれば「要確認」。"""
-        def settled(marks, late=()):
-            parts = [dict(text="うん。", start=i * 60 + 3600 * sum(i >= n for n in late), end=i * 60 + 50 + 3600 * sum(i >= n for n in late)) for i in range(len(marks))]
+        def settled(marks, late=(), text="そうね。"):
+            parts = [dict(text=text, start=i * 60 + 3600 * sum(i >= n for n in late), end=i * 60 + 50 + 3600 * sum(i >= n for n in late)) for i in range(len(marks))]
             letters = {"B": "business", "P": "private", "U": "unsure", "N": None}
             return "".join(m[0].upper() for m in reports.settle(parts, [letters[m] for m in marks]))
 
@@ -1220,12 +1220,17 @@ class Auto(unittest.TestCase):
         self.assertEqual(settled("NBN"), "BBB")
         self.assertEqual(settled("BNUNB"), "BUUUB")  # はっきりしない発言の隣は、業務に入れない
         self.assertEqual(settled("PNUNP"), "PPUPP")
-        long = [dict(start=i, end=i + 1, text="あ" * 31) for i in range(3)]
+        long = [dict(start=i, end=i + 1, text="か" * 31) for i in range(3)]
         self.assertEqual(reports.settle(long, ["business", None, "business"])[1], "unsure")
         self.assertEqual(settled("BNP"), "BUP")
         self.assertEqual(settled("BNNP", late=(2,)), "BBPP")
         self.assertEqual(settled("BNP", late=(1, 2)), "BUP")
         self.assertEqual(settled("NN"), "UU")
+        # 相づちだけなら、AI が迷ったものも前後に合わせる。前後が分かれていれば、私用の側に入れる
+        self.assertEqual(settled("BNUNB", text="はい。あっ。"), "BBBBB")
+        self.assertEqual(settled("BUP", text="うん、うん。"), "BPP")
+        self.assertEqual(settled("UU", text="はい。"), "UU")
+        self.assertFalse(reports.filler("はい。お願いします。"))
         self.assertEqual(settled(""), "")
 
     def test_sorted_files_go_to_separate_folders(self):

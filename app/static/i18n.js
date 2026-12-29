@@ -198,9 +198,10 @@ const EN={
   'スマホ・PC':'Phone and PC',
   'スマホで読み取るQRコード':'QR code to scan with your phone',
   // ノート
-  '結論と要点を短く':'Conclusion and key points','決定事項・担当・期限':'Decisions, owners, deadlines','要望・回答・次回予定':'Requests, answers, next steps','目的・結果・今後の方針':'Purpose, results, next plans',
+  '結論と要点を短く':'Conclusion and key points','決定事項・担当・議題ごとの要点':'Decisions, owners, topics','要望・合意・持ち帰り':'Requests, agreements, tasks','目的・結果・今後の方針':'Purpose, results, next plans',
   'このノートは削除されました。':'This note was deleted.','生成':'Document: ','　／　話者 ':' / Speakers: ','人（推定）':' (estimated)','区間':' segments','　／　削除予定　':' / Deletes: ','ノート ':'note ',
-  ' 順番待ち':' waiting','を作成中 ':' in progress ','文書を作る':'Create document',
+  '順番待ち':'waiting','AI文書生成':'Create with AI','文字起こしから作る文書':'Create from transcript','を削除':': delete','を削除 ':' deleted','元に戻す':'Undo','　／　手直しあり':' / Edited by you','手直しした文書は置き換え':'Replaces the document you edited',
+  '仕分けを削除しますか？':'Delete the sorted parts?','「業務」「プライベート」「要確認」をまとめて削除。文字起こしは残る':'Deletes Business, Private and Unsure together. The transcript stays.','仕分け':'Sorted parts','別の画面で更新されました。コピーしてから開き直してください。':'This document was updated elsewhere. Copy your text, then reopen it.',
   '本文か仕分けの変更前に作成。再生成で反映できます。　':'Created before your latest edits or sorting. Create it again to include them. ',' 作成　':' created · ','　／　AIによる下書き':' / AI draft',
   'AIによる校正をしていない文字起こしです。':'This transcript has not been corrected by AI. ','区間は校正できず、認識結果をそのまま載せています。':' segments could not be corrected and are shown as recognized. ','AIによる文字起こしです。':'This transcript was made by AI. ',
   '人名・数字・決定事項は音声でご確認ください。':'Check names, numbers and decisions against the audio.',

@@ -29,7 +29,7 @@ The download is 10 to 30 GB. Depending on your connection, installation can take
 
 ### Mac
 
-1. Download and open [HereScribe for Mac](https://github.com/Higomon/HereScribe/releases/download/v0.1.28/HereScribe-Mac-0.1.28.dmg), then double-click **Install HereScribe**.
+1. Download and open [HereScribe for Mac](https://github.com/Higomon/HereScribe/releases/download/v0.1.29/HereScribe-Mac-0.1.29.dmg), then double-click **Install HereScribe**.
 2. If macOS displays a warning, click **Done**. Open **System Settings → Privacy & Security** and click **Open Anyway** near the bottom.
 3. Click **Open Anyway** again. HereScribe opens when installation finishes.
 
@@ -50,7 +50,7 @@ The warning appears because the developer isn't enrolled in Apple's paid develop
 
 ### Windows (experimental)
 
-1. Download and open [HereScribe for Windows](https://github.com/Higomon/HereScribe/releases/download/v0.1.28/HereScribe-Windows-0.1.28.exe).
+1. Download and open [HereScribe for Windows](https://github.com/Higomon/HereScribe/releases/download/v0.1.29/HereScribe-Windows-0.1.29.exe).
 2. If you see a blue warning screen, click **More info** and then **Run anyway**.
 3. Click **Install**. HereScribe opens when installation finishes.
 
@@ -66,6 +66,7 @@ Give Claude Code or Codex the URL of this page and ask it to install HereScribe.
 
 1. Drag an audio or video file onto the HereScribe page and click **Start transcription**.
 2. When the transcript is ready, play back any section to check names, numbers and decisions.
+3. Click **Create with AI** for minutes and other documents. Each one opens in its own tab next to the transcript. Click any text to correct it, or a time to hear that part of the recording. The **×** on a tab deletes the document, and **Undo** brings it back for a few seconds.
 
 To open HereScribe again, double-click **HereScribe** on your desktop. When a new version is available, click **Update** at the top of the page. Your notes and settings carry over.
 

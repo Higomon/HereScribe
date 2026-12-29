@@ -156,7 +156,7 @@ class Jobs(unittest.TestCase):
             dict(name="../file"),
             dict(name="名" * 41),
             dict(template=""),
-            dict(template="a" * 2001),
+            dict(template="a" * 4001),
         ]:
             with self.assertRaises(ValueError):
                 s.reports.settings({**config, **invalid})

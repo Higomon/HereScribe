@@ -222,6 +222,7 @@ An agent can do almost everything you can do in the app:
 |---|---|
 | Transcribing audio and video, progress, stopping and restarting | `transcribe`, `status`, `control_work` |
 | Creating documents, and saving transcripts and documents (only the business part, for example) | `create_document`, `save` |
+| Correcting a document, deleting a single document | `edit_document`, `delete_document` |
 | Separating speakers again, renaming speakers and notes, replacing words, rewriting, splitting and joining sections | `separate_speakers`, `rename_speaker`, `rename_note`, `replace_text`, `edit_section` |
 | Transcribing again and using the result, checking and adding speech that may be missing | `retranscribe`, `resolve_retranscription`, `possible_gaps` |
 | Saving audio (clear voice, or the stored original, which may be MP3 for WAV files and videos), saving and importing a single note, with or without its audio | `save_audio`, `save_note_file`, `import_note_file` |

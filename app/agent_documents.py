@@ -9,7 +9,7 @@ from pathlib import Path
 import formats
 import note_store
 import reports
-from agent_base import CONFIRM, KEY, Failed, agreed, ask, custom_kind, find, listing, local, own_formats, tool, view
+from agent_base import CONFIRM, KEY, Failed, absolute, agreed, ask, custom_kind, find, listing, local, own_formats, tool, view
 
 TOOLS = [
     tool(
@@ -21,7 +21,7 @@ TOOLS = [
             kind=dict(type="string", enum=[*reports.NAMES, "custom"], default="minutes"),
             instructions=dict(
                 type="string",
-                maxLength=2000,
+                maxLength=4000,
                 description="Format and contents. Required for custom unless name is one of custom_formats shown by "
                 "automation; replaces the default otherwise.",
             ),
@@ -30,6 +30,27 @@ TOOLS = [
             confirm=CONFIRM,
         ),
         ["id"],
+        destructive=True,
+    ),
+    tool(
+        "edit_document",
+        "Replace the text of a created document with a .txt file, for example after correcting a saved copy. "
+        "The transcript does not change. The business, private and unsure parts cannot be edited: edit the transcript instead.",
+        dict(
+            id=KEY,
+            kind=dict(type="string", maxLength=40, description="One of saved_kinds in status."),
+            file=dict(type="string", description="Absolute path of a UTF-8 .txt file."),
+            confirm=CONFIRM,
+        ),
+        ["id", "kind", "file"],
+        destructive=True,
+    ),
+    tool(
+        "delete_document",
+        "Delete one created document from a note. The transcript and the other documents stay. split also deletes the "
+        "business, private and unsure parts.",
+        dict(id=KEY, kind=dict(type="string", maxLength=40, description="One of saved_kinds in status."), confirm=CONFIRM),
+        ["id", "kind"],
         destructive=True,
     ),
     tool(
@@ -82,6 +103,40 @@ def create_document(cookie, id, kind="minutes", instructions=None, name=None, mo
         data["name"] = name
     ask(cookie, "POST", f"/jobs/{id}/minutes", data)
     return view(find(cookie, id))
+
+
+def made_document(cookie, id, kind):
+    """作ってある文書。仕分けた発言は、仕分けと一緒にしか扱えない。"""
+    made = find(cookie, id)["outputs"]
+    if kind in reports.PARTS:
+        raise Failed("business, private and unsure are parts of split. Use split to delete them, or edit the transcript.")
+    if kind not in made:
+        raise Failed(f"Not in this note: {kind}. It has: {', '.join(made) or 'no documents'}.")
+    return made[kind]
+
+
+def edit_document(cookie, id, kind, file, confirm=None):
+    made, path = made_document(cookie, id, kind), absolute(file)
+    if kind == reports.SPLIT:
+        raise Failed("split is made from the transcript. Edit the transcript instead.")
+    if path.suffix.lower() != ".txt" or not path.is_file() or path.stat().st_size > 1_000_000:
+        raise Failed("Give a .txt file of up to 1 MB.")
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, ValueError):
+        text = ""
+    if not text.strip():
+        raise Failed("Give a .txt file in UTF-8 that is not empty.")
+    agreed(confirm, "replace the text of this document", id, kind, made["mark"], text)
+    ask(cookie, "PUT", f"/jobs/{id}/{kind}", dict(text=text, mark=made["mark"]))
+    return dict(id=id, edited=kind)
+
+
+def delete_document(cookie, id, kind, confirm=None):
+    made = made_document(cookie, id, kind)
+    agreed(confirm, "delete the business, private and unsure parts" if kind == reports.SPLIT else "delete this document", id, kind, made["mark"])
+    ask(cookie, "DELETE", f"/jobs/{id}/{kind}")
+    return dict(id=id, deleted=kind)
 
 
 def business_only(j, kind, name):

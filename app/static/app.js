@@ -698,6 +698,7 @@ async function refresh(){
   loading=true;
   try{
     const {items:rows,usage,settings:next,download}=latest=await api('/jobs');
+    rows.forEach(hideLeaving);
     $('connection').textContent='';
     showAsking(latest.asking);
     showTwice(latest.twice?.[0],rows);

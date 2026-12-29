@@ -237,6 +237,7 @@ codex mcp add herescribe -- "$h\venv\Scripts\python.exe" -X utf8 -IB "$h\program
 |---|---|
 | 録音・動画の文字起こし、進み具合、停止とやり直し | `transcribe`、`status`、`control_work` |
 | 文書の作成、文字起こしと文書の保存（「業務」だけ、なども可） | `create_document`、`save` |
+| 文書の書き直し、文書 1 つだけの削除 | `edit_document`、`delete_document` |
 | 話者の分け直し、話者名と題名の変更、言葉の置き換え、区間の書き直し・分割・結合 | `separate_speakers`、`rename_speaker`、`rename_note`、`replace_text`、`edit_section` |
 | 再文字起こしと結果の採用、抜けの可能性がある所の確認と追加 | `retranscribe`、`resolve_retranscription`、`possible_gaps` |
 | 音声の保存（声を強調・元の音声。WAV と動画は MP3 になっていることがある）、ノート 1 件の保存とインポート（音声付き・ノートのみ） | `save_audio`、`save_note_file`、`import_note_file` |
@@ -273,7 +274,7 @@ MCP には、音声や本文を渡す道具がない。ただし、エージェ�
 
 - **AI は「設定」の「校正・文書のAI」で切り替える。** Mac に入っていないものは、選ぶと自動でダウンロードし、進み具合と残り時間を表示する。終わると、その AI に切り替わる。Ollama がなければ、一緒に入れる
 - 候補は「AI」の画面で足したり外したりできる。`~/Library/Application Support/HereScribe/llm.txt` を直接書き換えてもかまわない（1 行に 1 つ、Ollama のモデル名）。外しても、ダウンロード済みのモデルは消えない。消すときは `ollama rm モデル名` である
-- 録音 1 件だけ変えるときは、録音を選んだあとの「まとめるAI」で選ぶ。文書は「文書を作る」の画面で選べる
+- 録音 1 件だけ変えるときは、録音を選んだあとの「まとめるAI」で選ぶ。文書は「AI文書生成」の画面で選べる
 - モデルがないときは Whisper だけで文字にし、「未校正」と表示する。句読点が抜けることがあり、そのぶん話者の分け方も粗くなる
 - 使うのは同じ Mac の Ollama だけである。外部で動くクラウドモデルは一覧に出さず、実行もしない
 

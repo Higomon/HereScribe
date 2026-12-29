@@ -5,6 +5,7 @@
 
 import hashlib
 import json
+import time
 
 import dropped
 import formats
@@ -13,6 +14,7 @@ import note_archive
 import note_store
 import redo
 import reports
+import system
 
 DOUBTS, REDO = "doubts", "redo"
 
@@ -153,6 +155,42 @@ class Note:
             if not reports.is_report(kind) or not (self.folder / kind).is_file():
                 raise Gone
             return (self.folder / kind).read_bytes()
+
+    def edit_report(self, kind, text, mark):
+        """文書を手で直す。mark は、見ていた版。仕分けた発言は、本文の方を直す。"""
+        if kind == reports.SPLIT or kind in reports.PARTS or not isinstance(text, str) or not text.strip() or len(text) > 500_000:
+            raise ValueError
+        with jobs.lock:
+            self._alive()
+            record = self.j.get("records", {}).get(kind)
+            if not record or not (self.folder / kind).is_file():
+                raise Gone
+            if mark != jobs.report_mark(record) or jobs.busy(self.j) and jobs.output_name(self.j) == kind:
+                raise Stale
+            pending = self.folder / "report.tmp"
+            pending.write_text(text)
+            system.swap(pending, self.folder / kind)
+            record = dict(record, edited=time.time())
+            jobs.update(self.j, records={**self.j["records"], kind: record})
+            return jobs.report_mark(record)
+
+    def remove_report(self, kind):
+        """文書を消す。仕分けは、分けた発言と一緒に消す。"""
+        if kind in reports.PARTS:
+            raise ValueError
+        with jobs.lock:
+            self._alive()
+            if kind not in self.j.get("records", {}):
+                raise Gone
+            if jobs.busy(self.j):
+                raise Stale
+            kinds = (kind, *reports.PARTS) if kind == reports.SPLIT else (kind,)
+            sources = dict(self.j.get("sources", {}))
+            if jobs.source_of(self.j, kind) == "business":  # 作り直すときも、私用の発言を混ぜない
+                sources[kind] = dict(kind=kind, source="business", name=self.j["records"][kind]["name"])
+            jobs.update(self.j, records={k: r for k, r in self.j["records"].items() if k not in kinds}, sources=sources)
+            for k in kinds:
+                (self.folder / k).unlink(missing_ok=True)
 
     def archive(self, version):
         """書き出すファイル。version は、画面が見ている版。"""

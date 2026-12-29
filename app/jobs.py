@@ -393,6 +393,11 @@ def source_of(j, kind, name=None):
     return record["source"]
 
 
+def report_mark(record):
+    """文書の版。作り直すと / の前が、手で直すと後ろが変わる。"""
+    return f"{record['finished']}/{record.get('edited') or 0}"
+
+
 def outdated(j, kind, record):
     """作ったあとで、本文か、もとにした仕分けが変わったか。"""
     if record["version"] != j.get("version", "0"):
@@ -634,6 +639,8 @@ def info(j):
                 model=record["model"],
                 stale=outdated(j, kind, record),
                 finished=record["finished"],
+                edited=record.get("edited"),
+                mark=report_mark(record),
                 asked=record.get("asked", record["finished"]),
                 source=source_of(j, kind),
             )

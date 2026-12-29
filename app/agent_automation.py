@@ -43,7 +43,7 @@ TOOLS = [
                         name=dict(type="string", maxLength=40, description="Title. Required for custom."),
                         instructions=dict(
                             type="string",
-                            maxLength=2000,
+                            maxLength=4000,
                             description="Format and contents, or the criteria for split. Required for custom.",
                         ),
                     ),

@@ -318,6 +318,8 @@ def fuse_prompt(cands, before, after, extra=""):
 # Whisper が無音の区間に書く、動画の終わりの決まり文句。
 PHANTOMS = re.compile(
     r"(?:(?:ご視聴|ご覧いただき)(?:いただき)?(?:、)?(?:誠に)?ありがとうございま(?:した|す)"
+    r"|(?:最後まで)?(?:ご)?視聴(?:して|し)(?:くださって|いただき)(?:、)?(?:誠に)?ありがとうございま(?:した|す)"
+    r"|また次(?:回)?の動画でお?会いしましょう|また次(?:回)?の動画でお?会いましょう"
     r"|(?:チャンネル登録|高評価)[^。]{0,20}お願い(?:いた)?します"
     r"|(?:thank you|thanks) (?:so much |very much )?for watching)[。.!！]*\s*",
     re.I,
@@ -437,7 +439,10 @@ def correct(recognized, model, progress, glossary=None, around=None):
         lost.append(dropped.find(chunk["cands"], text, language) if model and text else [])
     return dict(
         recognized,
-        chunks=[dict(start=c["start"], end=c["end"], text=t, gaps=g) for c, t, g in zip(chunks, texts, lost)],
+        chunks=[
+            dict(start=c["start"], end=c["end"], text=t, gaps=g, invented="" if c["cands"].get("wl") else raw["cands"].get("wl", ""))
+            for c, t, g, raw in zip(chunks, texts, lost, recognized["chunks"])
+        ],
         model=model,
         uncorrected=kept,
     )

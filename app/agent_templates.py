@@ -10,7 +10,7 @@ import reports
 from agent_base import CONFIRM, TERMS, Failed, agreed, ask, custom_kind, local, own_formats, request, terms_in, tool, write_new
 
 NAME = dict(type="string", maxLength=40)
-TEXT = dict(type="string", maxLength=2000)
+TEXT = dict(type="string", maxLength=4000)
 LANGUAGE = dict(type="string", enum=["ja", "en"], default="ja", description="Language of the recordings a standard template is used for.")
 
 TOOLS = [
@@ -85,7 +85,7 @@ def put_template(cookie, **data):
     if status == 409:
         raise Failed("A template with this name already exists.")
     if status != 200:
-        raise Failed("The template could not be saved. Check the name (up to 40 characters) and instructions (up to 2000).")
+        raise Failed("The template could not be saved. Check the name (up to 40 characters) and instructions (up to 4000).")
 
 
 def save_template(cookie, name=None, kind=None, new_name=None, instructions=None, language="ja", confirm=None):

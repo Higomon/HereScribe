@@ -1,8 +1,8 @@
 'use strict';
 let note=null;  // 開いているノート（NoteSession）。閉じれば null
 const formatHints=()=>({
-  summary:t('結論と要点を短く'),minutes:t('決定事項・担当・期限'),
-  meeting:t('要望・回答・次回予定'),report:t('目的・結果・今後の方針'),
+  summary:t('結論と要点を短く'),minutes:t('決定事項・担当・議題ごとの要点'),
+  meeting:t('要望・合意・持ち帰り'),report:t('目的・結果・今後の方針'),
   actions:t('次にすること・担当・期限'),split:t('業務・私用・要確認に分ける'),
   workday:t('業務の概要・振り返り・ToDo'),homeday:t('私用の概要・振り返り・ToDo')
 });
@@ -62,50 +62,66 @@ function updateTabs(){
   $('noteETA').hidden=!$('noteETA').textContent;
   $('makeMinutes').disabled=busy;
   $('voicesOpen').hidden=n.page!=='text'||!j.hasAudio||!!j.imported;$('voicesOpen').disabled=busy;
-  $('makeMinutes').textContent=busy&&!redoing(j)?(say(j.reportTitle)||t('文書'))+(j.state==='queued'?t(' 順番待ち'):t('を作成中 ')+(j.percent||0)+'%'):t('文書を作る');
   syncRedo();
   if(n.sound!==undefined)syncHear();
   // 読む文書 → 仕分けた発言の順。仕分けの一覧は、発言の画面の中で開く。
   // 仕分けたら、発言がなくても 3 つとも出す。録音ごとにタブの数が変わると、何が起きたか分からない。
-  const made=j.outputs||{},split=made.split;
-  const tabs=Object.entries(made).filter(([id])=>id!=='split'&&!(split&&PARTS.includes(id)))
+  const made=j.outputs||{},split=!n.dropped?.keys.includes('split')&&made.split;
+  const making=busy&&j.kind==='minutes'?j.reportKind:'',gone=n.dropped?.keys||[];
+  const tabs=Object.entries(made).filter(([id])=>id!=='split'&&!(split&&PARTS.includes(id))&&!gone.includes(id))
     .map(([id,v])=>[id,say(v.name||n.templateNames[id])]);
   if(split)PARTS.forEach((id,i)=>tabs.push([id,say(PART_NAMES[i])]));
+  if(making&&!tabs.some(([id])=>id===making)&&!(making==='split'&&split))tabs.push([making,say(j.reportTitle)||t('文書')]);
   $('splitList').hidden=!split||!PARTS.includes(n.page);
   if(split&&n.split!==split.finished){n.split=split.finished;$('splitList').open=false;$('splitText').textContent=''}
   const tag=JSON.stringify(tabs);
   if(tag!==n.tabTag){
     $('documentTabs').replaceChildren(...tabs.map(([id,name])=>{
-      const btn=node('button','',name);
-      btn.id=id+'Tab';btn.onclick=()=>selectTab(id);
-      return btn;
+      const tab=node('span','tab'),btn=node('button','',name),drop=node('button','tabDrop');
+      btn.id=id+'Tab';btn.dataset.name=name;btn.onclick=()=>switchTab(id);
+      drop.innerHTML='<svg class="i" aria-hidden="true"><use href="#close"/></svg>';
+      drop.title=name+t('を削除');drop.setAttribute('aria-label',drop.title);drop.onclick=()=>dropDocument(id);
+      tab.append(btn,drop);
+      return tab;
     }));
     n.tabTag=tag;
   }
   $('textTab').setAttribute('aria-pressed',n.page==='text');
-  for(const [id] of tabs)$(id+'Tab').setAttribute('aria-pressed',n.page===id);
+  for(const [id,name] of tabs){
+    const btn=$(id+'Tab');
+    btn.setAttribute('aria-pressed',n.page===id);
+    btn.disabled=!made[id]&&!(split&&PARTS.includes(id));
+    btn.textContent=name+(id===making?' '+(j.state==='queued'?t('順番待ち'):(j.percent||0)+'%'):'');
+    btn.nextElementSibling.hidden=n.page!==id||busy;
+  }
   const out=j.outputs?.[n.page];
   if(out){
     $('minutesState').textContent=(out.stale?t('本文か仕分けの変更前に作成。再生成で反映できます。　'):'')+
-      dateText(out.finished)+t(' 作成　')+out.model+t('　／　AIによる下書き');
-    if(n.loaded!==out.finished)showReport(n,n.page,out.finished);
+      dateText(out.finished)+t(' 作成　')+out.model+t('　／　AIによる下書き')+(out.edited?t('　／　手直しあり'):'');
+    // 直している間は、読み直してカーソルを飛ばさない。作り直されたときは、新しい文書に替える
+    if(n.loaded!==out.mark&&!(n.doc?.key===n.page&&n.doc.held&&n.doc.mark.split('/')[0]===out.mark.split('/')[0]))showReport(n,n.page,out.mark);
   }else if(split&&PARTS.includes(n.page)){
-    n.loaded=null;n.reportText='';
+    n.loaded=null;n.reportText='';n.doc=null;
     $('minutesState').textContent='';$('minutesText').textContent=t('発言なし');
   }
 }
-async function showReport(n,key,finished){
-  n.loaded=finished;n.reportText='';
+async function showReport(n,key,mark){
+  n.loaded=mark;n.reportText='';n.doc=null;
   $('copyText').disabled=true;
   $('minutesText').textContent='';
   try{
     const text=await api(noteUrl(n)+'/'+key);
-    if(note===n&&n.page===key&&n.loaded===finished){
+    if(note===n&&n.page===key&&n.loaded===mark){
       n.reportText=text;
       $('copyText').disabled=false;
       $('minutesText').textContent=text;
+      if(!splitKeys.includes(key)){n.doc=new NoteDocument(n,key,text,mark);n.doc.draw()}  // 仕分けた発言は、文字起こしの方で直す
     }
   }catch(e){if(note===n&&n.page===key){n.loaded=null;$('minutesText').textContent=problem(e)}}
+}
+async function switchTab(key){
+  const n=note;
+  if(await saveDocument(n)&&n===note)selectTab(key);
 }
 function selectTab(key){
   if(!note)return;
@@ -114,7 +130,7 @@ function selectTab(key){
   note.page=key;pickSections(false);
   $('copyError').textContent='';
   $('copyText').disabled=key!=='text';
-  note.loaded=null;
+  note.loaded=null;note.hearing=null;
   $('minutesPane').hidden=key==='text';
   $('listen').hidden=$('noteActs').hidden=key!=='text';
   updateTabs();
@@ -146,6 +162,7 @@ class NoteSession{
   // 残っている修正を保存する。戻り値は、全部保存できたか。
   async flush(){
     clearTimeout(this.timer);
+    if(!await saveDocument(this))return false;
     if(this.saving)await this.saving;
     if(!this.open||this.blocked)return false;
     if(!this.dirty.size)return true;
@@ -176,6 +193,7 @@ class NoteSession{
   retry(){this.blocked=false;return this.flush()}
 }
 async function openNote(job){
+  hideLeaving(job);
   const data=await api('/jobs/'+job.id+'/note');
   if(note)return;
   note=new NoteSession(data,job);
@@ -360,11 +378,12 @@ async function closeNote(automatic=false){
   if(n!==note||n.reshaping)return false;
   if(!saved||n.dirty.size){
     if(automatic){
-      if(n.page!=='text')selectTab('text');
+      if(n.page!=='text'&&!n.doc?.dirty)selectTab('text');
       return false;
     }
     if(!confirm(t('未保存の修正を破棄して閉じますか？')))return false;
   }
+  commitDrop(true);
   for(const id of ['saveBox','speakerBox','glossary','formatBox','voicesBox','redoBox','reader'])$(id).close();
   return true;
 }
@@ -928,7 +947,7 @@ function chooseFormat(kind){
   const name=formatLabel(now);
   $('generate').textContent=lang==='en'?'Create '+(now.own?name:name.toLowerCase()):name+'を作る';
   $('reportInfo').className='';
-  $('reportInfo').textContent=onlyBusiness(n,now)?t('業務の発言だけから作り、作成済みの文書を置き換え'):n.job.outputs?.[madeAs(n,now)]||['workday','homeday'].includes(kind)&&n.job.outputs?.split?.stale?t('作成済みの文書は置き換え'):'';
+  $('reportInfo').textContent=onlyBusiness(n,now)?t('業務の発言だけから作り、作成済みの文書を置き換え'):n.job.outputs?.[madeAs(n,now)]?.edited?t('手直しした文書は置き換え'):n.job.outputs?.[madeAs(n,now)]||['workday','homeday'].includes(kind)&&n.job.outputs?.split?.stale?t('作成済みの文書は置き換え'):'';
 }
 function showKinds(kind){
   const add=button(t('テンプレートを追加'),'plusIcon','',()=>editFormat(null,noteLanguage(),showKinds,true));
@@ -951,6 +970,7 @@ function showModels(){
 }
 async function openFormats(){
   const n=note;
+  await commitDrop();
   try{await loadFormats()}catch(e){return message(problem(e))}
   if(n!==note)return;
   $('model').value=settings?.defaultModel||settings?.models[0]||'';
@@ -1170,13 +1190,13 @@ function setupNotes(){
     for(const id of ['noteMeta','minutesText','instruction','minutesState'])$(id).textContent='';
     $('instruction').value='';
   };
-  $('retry').onclick=()=>{note.retry()};
-  window.addEventListener('beforeunload',e=>{if(note?.dirty.size){e.preventDefault();e.returnValue=true}});
+  $('retry').onclick=()=>{note.doc?.blocked?note.doc.retry():note.retry()};
+  window.addEventListener('beforeunload',e=>{if(note?.dirty.size||note?.doc?.dirty){e.preventDefault();e.returnValue=true}});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&note)note.flush()});
   $('sections').addEventListener('focusout',e=>{if(note&&e.target.tagName==='TEXTAREA')note.flush()});
   $('original').onchange=e=>relinkAudio(e.target.files[0]);
   $('relink').onclick=()=>$('original').click();
-  setupDock();setupRedo();
+  setupDock();setupRedo();setupDocuments();
   $('doubtMore').onclick=()=>{note.allDoubts=true;countDoubts()};
   let count=2;
   const counts=[2,3,4,5,6,7,8].map(k=>{
@@ -1211,7 +1231,7 @@ function setupNotes(){
     $('copyError').textContent='';
     copyResult($('copyText'),currentText(note));
   };
-  $('textTab').onclick=()=>selectTab('text');
+  $('textTab').onclick=()=>switchTab('text');
   $('splitList').ontoggle=showSplit;
   $('makeMinutes').onclick=openFormats;
   $('formatOpen').onclick=()=>editFormat(note.kind,noteLanguage(),kind=>showKinds(kind),true);

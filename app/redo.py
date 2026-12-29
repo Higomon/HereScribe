@@ -18,6 +18,10 @@ def squeeze(text):
     return re.sub(r"\s+", "", text)
 
 
+def bare(text):
+    return re.sub(r"[\W_]+", "", text)
+
+
 def request(folder, payload):
     """やり直す区間と、そのときの本文。別の画面で本文が変わっていれば None。"""
     note = note_store.read(folder)
@@ -102,8 +106,9 @@ def around(parts, sections, a, b):
     return split(a, 0)[0][-AROUND:], split(b, 1)[1][:AROUND]
 
 
-def pick(ask, blocks, found, chunks, sections):
-    """区切りごとの新しい文から、選んだ区間の案を作る。"""
+def pick(ask, blocks, found, chunks, sections, invented=None):
+    """区切りごとの新しい文から、選んだ区間の案を作る。invented は、AI の作り話として外した文（区切りごと）。"""
+    unsaid = {i: "" for i in ask["chosen"]}
     fresh = {i: "" for i in ask["chosen"]}
     for k, new in found.items():
         a, b = chunks[k]
@@ -113,12 +118,13 @@ def pick(ask, blocks, found, chunks, sections):
         for n, i in enumerate(inside):
             if i not in fresh:
                 continue
+            unsaid[i] += (invented or {}).get(k, "") + "\n"
             start = edges[n][1] if i - 1 in fresh and sections[i][0] > a else edges[n][0]
             fresh[i] = note_store.glue(fresh[i], new[start : edges[len(inside) + n][1]].strip())
     rows = []
     for i, new in fresh.items():
         p = ask["parts"][i]
-        new = new and settle(p["text"], new)
+        new = new and settle(p["text"], new, unsaid[i])
         same, twins = squeeze(new) == squeeze(p["text"]), alike(ask["parts"], p["start"], p["original"])
         rows.append(
             dict(
@@ -159,17 +165,18 @@ def matches(rows, parts):
     return {n: i for n, i in found.items() if list(found.values()).count(i) == 1}
 
 
-def settle(before, after):
+def settle(before, after, unsaid=""):
     """句読点と改行だけの違いは、元のままにする。言葉の違いだけを見てもらうため。
 
     文がまるごと減る違いも採らない。1 つの AI しか聞き取れなかった文は、やり直すと落ちることがある。
+    ただし、作り話として外した文（unsaid）は、消えるままにする。
     """
-    out = ""
+    out, unsaid = "", bare(unsaid)
     for tag, i, j, k, m in SequenceMatcher(None, before, after, autojunk=False).get_opcodes():
         old, new = before[i:j], after[k:m]
         number = before[max(0, i - 1) : i].isdigit() and before[j : j + 1].isdigit()  # 3.5 と 35 は別の数
         mark = tag != "equal" and not number and not (old + new).strip("、。，．,. \n")
-        lost = tag == "delete" and len(squeeze(old)) >= 8 and END.search(old)
+        lost = tag == "delete" and len(squeeze(old)) >= 8 and END.search(old) and bare(old) not in unsaid
         out += old if mark or lost else new
     return out
 
@@ -210,4 +217,5 @@ def run(folder, meta, recognize, correct):
     result = correct(recognize(pieces), [around(ask["parts"], sections, *chunks[k]) for k in wanted])
     shape = asr.paragraphs_en if meta.get("language") == "en" else asr.paragraphs
     found = {k: "\n".join(shape(c["text"])) if c["text"] else "" for k, c in zip(wanted, result["chunks"])}
-    return pick(ask, blocks, found, chunks, sections)
+    invented = {k: c.get("invented", "") for k, c in zip(wanted, result["chunks"])}
+    return pick(ask, blocks, found, chunks, sections, invented)

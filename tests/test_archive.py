@@ -401,7 +401,7 @@ class Archive(unittest.TestCase):
             )
             self.assertEqual(requests, [])
 
-            self.assertEqual(p.locator("#documentTabs button").count(), 2)
+            self.assertEqual(p.locator("#documentTabs button:not(.tabDrop)").count(), 2)
             p.click("#minutesTab")
             p.locator("#minutesText", has_text="決定事項").wait_for(state="visible")
             p.click("#saveMenu")

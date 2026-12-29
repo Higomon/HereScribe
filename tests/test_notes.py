@@ -57,6 +57,20 @@ class Notes(unittest.TestCase):
             with self.assertRaises(ValueError):
                 reports.settings(config)
 
+    def test_times_go_to_the_end_of_an_item(self):
+        for text, fixed in (
+            ("- Write [0:00:27] | Owner: Sam | Due: Friday [0:00:36]", "- Write | Owner: Sam | Due: Friday [0:00:27] [0:00:36]"),
+            ("・原稿 [0:03:00]｜担当：未定｜期限：未定 [0:03:00]", "・原稿｜担当：未定｜期限：未定 [0:03:00]"),
+            ("・そのまま [0:01:00]\n表 [0:01:00] | 列", "・そのまま [0:01:00]\n表 [0:01:00] | 列"),
+        ):
+            self.assertEqual(reports.times_last(text), fixed)
+
+    def test_the_supplied_templates_are_accepted(self):
+        for rows in (reports.DEFAULTS, reports.DEFAULTS_EN):
+            for kind, template in rows.items():
+                with self.subTest(kind):
+                    self.assertEqual(reports.settings(dict(model=support.MODEL, kind=kind, template=template))["template"], template)
+
     def test_cited_times_must_exist_in_the_record(self):
         body = "[0:00:05] 話者1：\nあ\n\n[0:01:20] 話者2：\nい\n"
         text = "・a（[0:00:05]）\n・b [0:09:09]\n[0:01:20]｜c\n・d 〔0:00:05〕。"

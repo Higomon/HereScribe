@@ -30,7 +30,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Mac
 
-1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.28/HereScribe-Mac-0.1.28.dmg)
+1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.29/HereScribe-Mac-0.1.29.dmg)
 2. ダウンロードした「HereScribe-Mac」を開き、「Install HereScribe」をダブルクリック
 3. 警告が出たら「完了」を選択。「システム設定」→「プライバシーとセキュリティ」→画面下部の「このまま開く」
 4. もう一度「このまま開く」を選択。導入後に自動で起動
@@ -52,7 +52,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Windows（試験版）
 
-1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.28/HereScribe-Windows-0.1.28.exe)し、「HereScribe-Windows」を開く
+1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.29/HereScribe-Windows-0.1.29.exe)し、「HereScribe-Windows」を開く
 2. 青い警告が出たら「詳細情報」→「実行」
 3. 「始める」を選択。導入後に自動で起動
 
@@ -68,6 +68,10 @@ Claude CodeやCodexにこのページのURLを渡し、「これをインスト�
 
 1. HereScribeの画面に音声や動画のファイルをドラッグして「文字起こしを開始」を選択
 2. 完了後、発言ごとに録音を聞き直し、名前・数字・決定事項を確認
+3. 議事録などは「AI文書生成」で作成。文字起こしの隣にタブで追加
+    - 文を押すと、その場で修正
+    - 時刻を押すと、その発言の録音を再生
+    - タブの「×」で削除。直後なら「元に戻す」で復元
 
 - **次回から**はデスクトップの「HereScribe」をダブルクリック
 - **新しい版**のお知らせが出たら、画面上部の「更新」を選択。ノートと設定はそのまま

@@ -59,6 +59,7 @@ PAGES = {
     "/app.js": "app.js",
     "/i18n.js": "i18n.js",
     "/notes.js": "notes.js",
+    "/documents.js": "documents.js",
     "/redo.js": "redo.js",
     "/formats.js": "formats.js",
     "/backup.js": "backup.js",
@@ -803,7 +804,7 @@ class Handler(BaseHTTPRequestHandler):
         if not j:
             return self.reply(404, {})
         try:
-            return self.note(method, j, op) if op in NOTE_OPS or reports.is_report(op) and method == "GET" else self.work(method, j, op)
+            return self.note(method, j, op) if op in NOTE_OPS or reports.is_report(op) and method in ("GET", "PUT", "DELETE") else self.work(method, j, op)
         except note_service.Gone:
             return self.reply(404, {})
         except note_service.Stale:
@@ -870,6 +871,12 @@ class Handler(BaseHTTPRequestHandler):
             if reports.is_report(op):
                 return self.reply(200, note.report(op), "text/plain; charset=utf-8")
             return self.reply(404, {})
+        if method == "PUT" and reports.is_report(op):
+            data = self.body(4_000_000)
+            return self.reply(200, dict(mark=note.edit_report(op, data.get("text"), data.get("mark"))))
+        if method == "DELETE" and reports.is_report(op):
+            note.remove_report(op)
+            return self.reply(200, {})
         if method == "PUT" and op == "note":
             return self.reply(200, note.edit(self.body(4_000_000)))
         if method == "POST" and op == "name":

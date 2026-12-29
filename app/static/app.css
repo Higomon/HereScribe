@@ -393,13 +393,17 @@ html:has(#reader[open]){overflow:hidden}
 /* 文書の切り替え。開いているものに蛍光ペンを引く */
 .tabs{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;margin:20px 0 16px}
 .tabSet{display:flex;gap:2px;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:3px;border-radius:var(--r-s);background:var(--soft)}
-.tabSet:has(#documentTabs:empty){display:none}
 #documentTabs{display:contents}
-.tabSet button{flex:none;min-height:38px;padding:4px 14px;background:none;border-radius:calc(var(--r-s) - 2px);font-size:15px;color:var(--dim)}
+.tab{display:flex;flex:none;align-items:center;border-radius:calc(var(--r-s) - 2px)}
+.tabSet button{flex:none;min-height:38px;padding:4px 14px;background:none;border-radius:calc(var(--r-s) - 2px);font-size:15px;color:var(--dim);font-variant-numeric:tabular-nums}
 .tabSet button:hover{background:none;color:var(--ink)}
-.tabSet button[aria-pressed=true]{color:var(--ink);background:var(--bg);box-shadow:0 1px 3px rgb(0 0 0/.16)}
-@media(prefers-color-scheme:dark){.tabSet button[aria-pressed=true]{background:var(--edge);box-shadow:none}}
-#makeMinutes{margin-left:auto;min-height:44px;font-size:15px;padding-inline:20px;max-width:100%}
+.tabSet button[aria-pressed=true]{color:var(--ink)}
+#textTab[aria-pressed=true],.tab:has([aria-pressed=true]){background:var(--bg);box-shadow:0 1px 3px rgb(0 0 0/.16)}
+@media(prefers-color-scheme:dark){#textTab[aria-pressed=true],.tab:has([aria-pressed=true]){background:var(--edge);box-shadow:none}}
+.tab button:not([hidden])+.tabDrop:not([hidden]){width:36px;padding:0;margin-left:-8px}
+.tabDrop .i{width:12px;height:12px}
+#makeMinutes{min-height:44px;font-size:15px;padding-inline:15px 19px}
+#makeMinutes .i{width:17px;height:17px;stroke-width:2.6}
 /* 本文の直し方は、隠さずに並べる */
 #noteActs{display:flex;gap:8px;margin-bottom:18px}
 #noteActs button{min-height:44px;padding-inline:16px;font-size:15px}
@@ -541,6 +545,30 @@ html:has(#reader[open]){overflow:hidden}
 #minutesActions{padding:22px 0 12px}
 #minutesActions p{margin:0;font-size:13px}
 #minutesText{max-width:40em;font-size:16px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}
+#minutesText:has(.docLine){max-width:none;line-height:1.75}
+.docLine h3,h3.docLine{margin:36px 0 10px;font-size:20px;line-height:1.4}
+h4.docLine{margin:24px 0 8px;font-size:16px;line-height:1.5}
+.docLine:first-child{margin-top:4px}
+.docLine.item{display:flex;align-items:baseline;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+.docLine.more{padding:0 0 9px 34px;margin-top:-6px;font-size:14px;color:var(--dim)}
+.docLine.line{padding:3px 0}
+.docMark{flex:none;min-width:26px;font-variant-numeric:tabular-nums}
+.docWords{flex:1;min-width:0}
+.docWords span{border-radius:4px;outline:0;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.docWords span:hover{background:var(--soft)}
+.docWords span:focus{background:var(--soft);box-shadow:0 0 0 3px var(--soft)}
+.docWords span:empty::before{content:"\200b"}
+.docWords:has(.docSide)>:first-child{display:block;width:fit-content;max-width:100%}
+.docSide{margin-right:20px;font-size:14px;color:var(--dim)}
+.docTime{flex:none;gap:5px;min-height:30px;padding:0 11px 0 9px;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--dim)}
+.docTime .i{width:10px;height:10px}
+.docTime.on{background:var(--pen);color:var(--pen-ink)}
+.docTime:disabled{opacity:1;padding-inline:0;background:none}
+.docTime:disabled .i{display:none}
+#undoBar{position:fixed;z-index:5;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:calc(100% - 2*var(--side));
+ padding:6px 6px 6px 20px;border-radius:var(--r-l);background:var(--fill);color:var(--on);font-size:15px;box-shadow:var(--float)}
+#undoText{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#undoDrop{flex:none;min-height:40px;background:var(--pen);color:var(--pen-ink)}
 
 /* 話者・文書 */
 #speakerChoices{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;margin-top:14px;overflow:auto}

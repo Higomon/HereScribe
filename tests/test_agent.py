@@ -143,6 +143,25 @@ class Notes(Base):
         self.assertEqual(self.good("status", id=self.key)["out_of_date"], ["summary"])
         self.agree("create_document", id=self.key, kind="summary")
 
+    def test_documents_can_be_corrected_and_deleted(self):
+        rows = dict(summary="古い要約", split="仕分け", business="業務", private="私用", unsure="迷い")
+        for kind, text in rows.items():
+            (self.folder / kind).write_text(text)
+        jobs.update(self.job, records={k: dict(name=k, model="m", version="0", finished=1) for k in rows})
+        file = self.out.parent / "直した要約.txt"
+        file.write_text("新しい要約\n", encoding="utf-8")
+        self.bad("edit_document", id=self.key, kind="minutes", file=str(file))  # 作っていない
+        self.bad("edit_document", id=self.key, kind="summary", file=str(file.with_suffix(".md")))
+        for kind in ("split", "business"):
+            self.bad("edit_document", id=self.key, kind=kind, file=str(file))
+        self.agree("edit_document", id=self.key, kind="summary", file=str(file))
+        self.assertEqual((self.folder / "summary").read_text().strip(), "新しい要約")
+        self.bad("delete_document", id=self.key, kind="private")  # 仕分けと一緒にしか消せない
+        self.agree("delete_document", id=self.key, kind="summary")
+        self.agree("delete_document", id=self.key, kind="split")
+        self.assertFalse(jobs.info(self.job)["outputs"])
+        self.assertTrue((self.folder / "result").exists())
+
     def test_speakers(self):
         self.assertEqual(self.good("rename_speaker", id=self.key, current_name="話者1", new_name="司会")["changed_sections"], 2)
         self.good("rename_speaker", id=self.key, at_seconds=13, new_name="客")

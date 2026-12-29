@@ -742,7 +742,7 @@ class Screen(unittest.TestCase):
 
     def test_split_list_opens_inside_its_parts(self):
         p = self.page
-        made = lambda name: dict(name=name, model="m", stale=False, finished=1798000000)
+        made = lambda name: dict(name=name, model="m", stale=False, finished=1798000000, mark="1/0")
         outputs = dict(split=made("業務とプライベートの仕分け"), private=made("プライベート"), summary=made("要約"))
         self.jobs.append(
             dict(id="2" * 32, name="1日の録音.m4a", state="done", kind="speech", hasText=True, outputs={})
@@ -756,12 +756,12 @@ class Screen(unittest.TestCase):
         p.evaluate("refresh()")
         p.locator("#j-" + "2" * 32 + " button.name").click()
         p.wait_for_selector("#reader[open]")
-        self.assertTrue(p.is_hidden(".tabSet"))  # 切り替える相手がない
+        self.assertEqual(p.locator(".tabSet button:visible").all_inner_texts(), ["文字起こし"])
         self.jobs[-1]["outputs"] = outputs
         p.evaluate("refresh()")
         p.wait_for_selector("#privateTab")
         self.assertEqual(
-            p.locator(".tabSet button").all_inner_texts(), ["文字起こし", "要約", "業務", "プライベート", "要確認"]
+            p.locator(".tabSet button:not(.tabDrop)").all_inner_texts(), ["文字起こし", "要約", "業務", "プライベート", "要確認"]
         )
         p.click("#businessTab")
         self.assertEqual(p.inner_text("#minutesText"), "発言なし")  # 発言がなくても、タブの数は変わらない

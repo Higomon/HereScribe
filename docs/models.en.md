@@ -49,6 +49,6 @@ On the computer that processes your recordings, open **Settings → AI for text*
 You can also choose a model for a particular task.
 
 - **For one recording**, choose a model under **Merging AI** before you start transcription.
-- **For one document**, choose a model under **AI** when you create the document.
+- **For one document**, click **Create with AI** and choose a model under **AI**.
 
 HereScribe blocks Ollama cloud models to keep your recordings and text on your computer.

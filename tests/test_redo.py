@@ -109,6 +109,10 @@ class Redo(unittest.TestCase):
         kept = redo.settle("連敗が止まりました。公式の通過です。", "公式の通貨です。")
         self.assertEqual(kept, "連敗が止まりました。公式の通貨です。")  # 今ある文は消えない
         self.assertEqual(redo.settle("えっと、公式です。", "公式です。"), "公式です。")
+        # 作り話として外した文は、守らずに消す。ほかの文は、これまでどおり守る
+        made = "このように、空を見ています。空を見ています。"
+        self.assertEqual(redo.settle("はい。このように、空を見ています。", "はい。", made), "はい。")
+        self.assertEqual(redo.settle("はい。次は、病院に行きます。", "はい。", made), "はい。次は、病院に行きます。")
         self.ask(1)
         self.assertFalse(self.run_with("始めますレセプ氏です、はいどうぞ")[0][0]["diff"])
 
