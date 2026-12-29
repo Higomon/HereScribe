@@ -27,7 +27,7 @@ import signature
 import switch
 import system
 
-VERSION = "0.1.29"
+VERSION = "0.1.30"
 REPO = "Higomon/HereScribe"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 FEED = os.environ.get("HERESCRIBE_FEED") or (f"{PAGE}/download/" if REPO else "")  # 環境変数は試験用。署名は同じように確かめる

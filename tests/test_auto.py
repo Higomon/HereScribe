@@ -458,6 +458,12 @@ class Auto(unittest.TestCase):
         first, left = file.read_bytes().split(b"\r\n", 1)
         self.assertLess(abs(time.mktime(time.strptime(first.decode(), "TIME:%H:%M %Y/%m/%d")) - time.time()), 130)
         self.assertEqual(left, rest)
+        due, = auto.automation.recorders.adjusted.values()
+        self.assertLessEqual(due - time.monotonic(), 60)  # 分が変わったら書き直す
+        file.write_bytes(b"TIME:19:03 2020/12/25\r\n" + rest)
+        with patch.dict(auto.automation.recorders.adjusted, {k: 0 for k in auto.automation.recorders.adjusted}):
+            auto.automation.recorders.watch()
+        self.assertNotIn(b"2020/12/25", file.read_bytes())
         file.write_bytes(b"TIME:2020-12-25\r\n")  # 知らない形には書かない
         auto.automation.recorders.adjusted.clear()
         auto.automation.recorders.watch()

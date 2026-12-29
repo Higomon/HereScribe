@@ -27,7 +27,7 @@ WAITING = "空き容量が足りません。空きしだい、続きをインポ
 CONFIRM = 30  # 識別子を調べ直す間隔（秒）
 GLANCE = 5  # 画面に出す一覧を、読み直さずに使う秒数
 SHORT = 3  # 録音がこの秒数より短ければ、電源の入れ切りなどとみなして取り込まない
-ADJUST = 600  # つないでいる間、時刻を書き直す間隔。抜いたときのずれは、これより小さい
+MINUTE = 60  # つないでいる間、分が変わるたびに時刻を書き直す。抜いたときの遅れを 1 分ほどに抑える
 CLOCK = 3600  # 時計のずれとして見のがす秒数
 MAX_ROWS = 300
 
@@ -293,7 +293,7 @@ class RecorderMonitor(taking.Collector):
             if not self.connected(recorder, path):
                 continue
             if time.monotonic() >= self.adjusted.get(path, 0):
-                self.adjusted[path] = time.monotonic() + ADJUST
+                self.adjusted[path] = time.monotonic() + MINUTE - time.time() % MINUTE
                 try:
                     recorder_clock.adjust(path)
                 except OSError:  # 抜かれたか、書き込めない。次の回に試す
