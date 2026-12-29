@@ -6,7 +6,7 @@
 """
 
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, ExitStack
 from difflib import SequenceMatcher
 import json
 import os
@@ -134,17 +134,24 @@ def score(rows, truth, case="hour"):
                 matched_by_dB=per_level)
 
 
+@contextmanager
 def comparison(mode):
     """実験用の差し替えはこのプロセス内だけ。通常の処理には設定を追加しない。"""
     def vote_only(pending, folder, language):
         for chunk in pending.values():
             chunk["weak"] = True
 
-    if mode == "before":
-        return patch.object(asr, "review_phantoms", lambda *_: None)
-    if mode == "vote":
-        return patch.object(asr, "retry_louder", vote_only)
-    return nullcontext()
+    with ExitStack() as stack:
+        if mode == "firered":
+            from fire_vad import Detector
+            Detector(asr.config.MODELS / "FireRedVAD")
+        else:
+            stack.enter_context(patch.object(asr, "review_speech", lambda *_: None))
+        if mode == "before":
+            stack.enter_context(patch.object(asr, "review_phantoms", lambda *_: None))
+        if mode == "vote":
+            stack.enter_context(patch.object(asr, "retry_louder", vote_only))
+        yield
 
 
 def run(folder, model, enhanced, case="hour", mode="full"):
@@ -174,6 +181,7 @@ def run(folder, model, enhanced, case="hour", mode="full"):
     print(json.dumps(dict(
         case=case, mode=mode, enhanced=enhanced, model=model, duration=r["duration"], sentence_count=len(truth), periods=periods,
         asr_seconds=round(sum(c["end"] - c["start"] for c in r["chunks"]), 2),
+        restored=sum(bool(c.get("confirmed_by_firered")) for c in r["chunks"]),
         retries=sum("retry" in c for c in r["chunks"]), chunks=len(r["chunks"]), flags=sum(len(c["gaps"]) for c in q["chunks"]),
         whisper=score([dict(c, text=c["cands"]["wl"]) for c in r["chunks"]], truth, case),
         corrected=score(q["chunks"], truth, case), elapsed=round(time.monotonic() - start, 1),
@@ -184,7 +192,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True)
     parser.add_argument("--case", choices=CASES, default="hour")
-    parser.add_argument("--mode", choices=("before", "vote", "full"), default="full")
+    parser.add_argument("--mode", choices=("before", "vote", "full", "firered"), default="full")
     parser.add_argument("--enhanced", action="store_true")
     args = parser.parse_args()
     os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1")

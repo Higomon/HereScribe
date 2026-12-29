@@ -108,8 +108,24 @@ def fetch_hub(name, owner, revision, files):
         fetch(f"{SITE}{owner}/{name}/resolve/{revision}/{file}", folder / file, sha)
 
 
+def fetch_firered(folder):
+    """発声の再確認を試す場合だけ使う。通常の導入には含めない。"""
+    import fire_vad
+
+    folder.mkdir(parents=True, exist_ok=True)
+    sources = {
+        fire_vad.MODEL: "twmht/FireRedVAD-VAD-onnx/resolve/6601a300be0badbeaf6d150f2ffe6f53343ce479/fireredvad_vad.onnx",
+        fire_vad.STATS: "FireRedTeam/FireRedVAD/resolve/7990aaccc6b7aec1e527743bd30201f2c4a03b8c/VAD/cmvn.ark",
+    }
+    for name, source in sources.items():
+        fetch(SITE + source, folder / name, fire_vad.SHA[name])
+
+
 def main():
     os.umask(0o077)
+    if sys.argv[1:] == ["--firered-only"]:
+        fetch_firered(config.MODELS / "FireRedVAD")
+        return
     hub = HUB_WINDOWS if system.WINDOWS else HUB
     ready = config.MODELS / "ready"
     config.MODELS.mkdir(mode=system.PRIVATE, parents=True, exist_ok=True)

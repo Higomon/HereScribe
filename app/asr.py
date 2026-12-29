@@ -315,6 +315,8 @@ def recognize(src, work, engines, progress, language="ja", parts=None):
                 "続く場合は install.sh をもう一度実行してください。"
             )
         review_phantoms(chunks, missed, folder, language)
+        if language == "ja" and {"wl", "qa", "pk"}.issubset(missed):
+            review_speech(chunks, missed, folder, config.MODELS / "FireRedVAD")
     finally:
         for wav in folder.glob("*.wav"):
             wav.unlink()
@@ -464,6 +466,41 @@ def review_phantoms(chunks, missed, folder, language):
         except (PipelineError, OSError) as exc:
             # 追加の処理だけが失敗したら、最初の認識結果は使える。
             print("再判定を省略:", type(exc).__name__, file=sys.stderr, flush=True)
+
+
+def review_speech(chunks, missed, folder, models):
+    """任意の追加モデル。照合で全候補が消えたときだけ、元の音で発声を再確認する。"""
+    if not models.is_dir():
+        return
+    detector = None
+    restored = []
+    try:
+        for i, chunk in enumerate(chunks):
+            if not chunk.get("weak") or any(candidates(chunk).values()):
+                continue
+            key = f"{i:05d}"
+            if any(key in errors for errors in missed.values()):
+                continue
+            # 咳払いなどに複数の認識器が短い返事を付ける。短い返事は従来どおり一致を求める。
+            first = candidates(dict(cands=chunk["cands"]))
+            if sum(len(dropped.plain(text)[0]) >= 3 for text in first.values()) < 2:
+                continue
+            if detector is None:
+                from fire_vad import Detector
+
+                detector = Detector(models)
+            with wave.open(str(folder / f"{key}.wav"), "rb") as src:
+                audio = np.frombuffer(src.readframes(src.getnframes()), dtype="<i2")
+            if detector.speech(audio):
+                restored.append(chunk)
+    except Exception as exc:
+        # 任意のモデルや実行環境の不具合で文字起こしを止めない。
+        print("発声の再確認を省略:", type(exc).__name__, file=sys.stderr, flush=True)
+        return
+    for chunk in restored:
+        chunk.pop("retry", None)
+        chunk["weak"] = False
+        chunk["confirmed_by_firered"] = True
 
 
 def retry_louder(pending, folder, language):

@@ -14,6 +14,7 @@ from . import support
 import asr
 import asr_engine
 import audio_files
+import fire_vad
 import worker
 import diarize
 import ollama
@@ -292,6 +293,41 @@ class Engines(unittest.TestCase):
             retry.assert_not_called()
             asr.review_phantoms(rows, {"wl": set(), "qa": {"00005"}, "pk": set()}, self.dir, "ja")
             retry.assert_called_once_with({"00000": rows[0]}, self.dir, "ja")
+
+    def test_firered_needs_continuous_speech_and_verified_models(self):
+        self.assertTrue(fire_vad.continuous(np.ones(90)))
+        self.assertFalse(fire_vad.continuous(np.r_[np.ones(60), np.zeros(30), np.ones(60)]))
+        self.assertFalse(fire_vad.continuous(np.ones(79)))
+        self.assertFalse(fire_vad.continuous(np.full(120, 0.3)))
+        with self.assertRaises(ValueError):
+            fire_vad.Detector(self.dir)
+
+    def test_firered_only_reviews_rejected_candidates(self):
+        first = dict(wl="ご視聴ありがとうございました。", qa="来週の予定", pk="水曜日")
+        def rejected():
+            return dict(cands=first, weak=True, retry=dict(wl="", qa="火曜", pk="水曜"))
+
+        rows = [
+            rejected(), rejected(), rejected(), dict(cands=first), dict(cands=dict(first, pk="来週の予定"), weak=True),
+            dict(cands=dict(first, pk="はい。"), weak=True),
+        ]
+        errors = dict(wl=set(), qa={"00002"}, pk=set())
+        for i in range(2):
+            with wave.open(str(self.dir / f"{i:05d}.wav"), "wb") as f:
+                f.setparams((1, 2, R, 0, "NONE", ""))
+                f.writeframes(bytes(R * 2))
+        with patch.object(fire_vad, "Detector") as detector:
+            asr.review_speech(rows, errors, self.dir, self.dir / "missing")
+            detector.assert_not_called()
+            detector.return_value.speech.side_effect = [True, RuntimeError()]
+            asr.review_speech(rows, errors, self.dir, self.dir)
+            self.assertEqual(rows[:3], [rejected()] * 3)
+            detector.return_value.speech.side_effect = [True, False]
+            asr.review_speech(rows, errors, self.dir, self.dir)
+        self.assertNotIn("retry", rows[0])
+        self.assertEqual(asr.candidates(rows[0]), dict(first, wl=""))
+        self.assertEqual(rows[1:3], [rejected()] * 2)
+        self.assertEqual([i for i, row in enumerate(rows) if row.get("confirmed_by_firered")], [0])
 
     def test_retry_keeps_indices_and_requires_agreement(self):
         # 選択区間をやり直すときも、元の時刻と順序を維持する。
