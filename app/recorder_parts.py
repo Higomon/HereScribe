@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 
 import audio_files
 import config
@@ -22,6 +23,7 @@ GAP = 5  # 秒。ファイル名の時刻は秒までで、書き込みにも少
 SHORTEST = 600  # 分割の区切りは 10 分以上
 SLACK = 0.02  # 設定の長さとのずれ。時計や、大きさで分けることによる
 STEP = 300  # 設定が分からない機種では、5 分の倍数を区切りとみなす
+WORKPLACE = re.compile(r"\.working-[a-z0-9_]{8}")
 PART = re.compile(rb"^PART:(\d+)", re.M)
 
 
@@ -86,19 +88,97 @@ def chains(rows, mount):
     return sorted(out, key=lambda group: group[0][3])
 
 
+def room(group):
+    """手元に写し、つなぎ、ノートに入れるだけの空きがあるか。"""
+    return jobs.available() >= 3 * sum(row[2] for row in group)
+
+
+def listing(paths):
+    """つなぐ順番を ffmpeg に渡す一覧。"""
+    quoted = (str(p).replace("'", "'\\''") for p in paths)
+    return "".join(f"file '{p}'\n" for p in quoted)
+
+
+@contextlib.contextmanager
+def workplace():
+    """使い終わったら消す、作業用のフォルダ。消せずに残ったものは、次の起動で消す。"""
+    folder = Path(tempfile.mkdtemp(prefix=".working-", dir=jobs.store.root))
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def clear():
+    """前の起動で消せずに残った、作業用のフォルダを消す。"""
+    for left in jobs.store.root.glob(".working-*"):
+        if WORKPLACE.fullmatch(left.name):
+            shutil.rmtree(left, ignore_errors=True)
+
+
+def sounds(source):
+    """音の部分だけの指紋。入れ物の見出しは含まない。MP3 のつなぎ目では時刻の注意が出るので、-xerror は付けない。"""
+    command = [config.FFMPEG, "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", *source]
+    command += ["-map", "0:a:0", "-c", "copy", "-f", "hash", "-hash", "sha256", "pipe:1"]
+    return subprocess.run(
+        command, check=True, timeout=audio_files.ENCODE_TIMEOUT, stdin=subprocess.DEVNULL, capture_output=True, **system.APART
+    ).stdout
+
+
+def faithful(path, paths):
+    """joined() でつないだ 1 本に、もとの音がそのまま入っているか。"""
+    try:
+        if (path.parent / "list").read_text(encoding="utf-8") != listing(paths):
+            return False
+        parts = ["-format_whitelist", "concat," + config.FORMATS, "-f", "concat", "-safe", "0", "-i", str(path.parent / "list")]
+        return bool(sounds(["-i", str(path)]) == sounds(parts))
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+@contextlib.contextmanager
+def gathered(group, tell=None):
+    """ひと続きの録音を、手元に写す。(写した並び, 指紋を返す関数)。使い終わったら消す。
+
+    読み出しが毎秒 1 MB に満たない機種がある。指紋と結合のために 2 回読まないよう、写しながら指紋を取る。
+    指紋は、原本を消してよいかの照合に使う。写しか原本が途中で変わっていれば、渡さない（消さない）。
+    """
+    looks = {row[0]: audio_files.identity(row[1]) for row in group}
+    rows, prints = [], {}
+    # 写している間は、更新のために終わらせない。
+    with jobs.receiving.reserve(1, jobs.available), workplace() as folder:
+        for mark, path, size, made in group:
+            copy = folder / path.name
+            try:
+                with path.open("rb") as f, copy.open("xb") as out:
+                    prints[mark] = audio_files.copy_sound(f, out, size, tell=tell, stop=jobs.shutdown)
+                whole = prints[mark] and audio_files.fingerprint(copy, jobs.shutdown) == prints[mark]
+            except ValueError:  # 途中で終わっている
+                whole = False
+            info = path.stat()
+            if not whole or (info.st_size, info.st_mtime_ns) != looks[mark][2:4]:
+                raise OSError("写しが原本と合いません")
+            rows.append((mark, copy, size, made))
+
+        def sure():
+            try:
+                same = all(audio_files.fingerprint(row[1], jobs.shutdown) == prints[row[0]] for row in rows)
+                return prints if same and all(audio_files.identity(row[1]) == looks[row[0]] for row in group) else {}
+            except (OSError, ValueError):  # 抜かれた。ノートはできているので、消さないだけでよい
+                return {}
+
+        yield rows, sure
+
+
 @contextlib.contextmanager
 def joined(paths):
     """つないだ 1 本。音は変えない。使い終わったら消す。"""
-    folder = jobs.store.root / "joining"
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(mode=system.PRIVATE)
-    try:
-        listing, out = folder / "list", folder / paths[0].name
-        quoted = (str(p).replace("'", "'\\''") for p in paths)
-        listing.write_text("".join(f"file '{p}'\n" for p in quoted), encoding="utf-8", newline="\n")
+    with workplace() as folder:
+        order, out = folder / "list", folder / paths[0].name
+        order.write_text(listing(paths), encoding="utf-8", newline="\n")
         command = [config.FFMPEG, "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file"]
         command += ["-format_whitelist", "concat," + config.FORMATS]
-        command += ["-f", "concat", "-safe", "0", "-i", str(listing), "-map", "0:a:0", "-c", "copy"]
+        command += ["-f", "concat", "-safe", "0", "-i", str(order), "-map", "0:a:0", "-c", "copy"]
         command += ["-map_metadata", "-1", "-fflags", "+bitexact"]
         command += ["-rf64", "auto"] if out.suffix.lower() == ".wav" else []
         subprocess.run(
@@ -113,5 +193,3 @@ def joined(paths):
         if abs((audio_files.duration(out) or 0) - sum(lengths)) > len(paths):
             raise ValueError("長さが合いません")
         yield out
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)

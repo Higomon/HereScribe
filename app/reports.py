@@ -208,7 +208,7 @@ DEFAULTS = {
 
 【メモ】
 ・〔覚えておくこと〕 〔録音の時刻〕""",
-    "split": "業務：仕事の打ち合わせ、取引先や同僚との仕事の話、仕事の電話や独り言。プライベート：家族や友人との会話、買い物、食事中の雑談、趣味、健康、家計。",
+    "split": "業務：仕事の打ち合わせ、取引先や同僚との会話、仕事の電話、仕事中の独り言、AIやパソコンに向かって仕事の指示や相談をしている声。\nプライベート：家族や友人との会話（仕事が話題になっても）、家事、買い物、食事中の雑談、趣味、健康、家計。",
 }
 SYSTEM = (
     "あなたは、記録を文書にまとめる担当者です。【発言資料】だけをもとに、指定された様式の文書を日本語で書きます。\n"
@@ -405,7 +405,7 @@ NEXT ACTIONS
 
 NOTES
 - <Worth remembering> <recording time>""",
-    "split": "Business: work meetings, work talk with clients or colleagues, work calls and notes to self about work. Private: talk with family or friends, shopping, small talk over meals, hobbies, health, household finances.",
+    "split": "Business: work meetings, talk with clients or colleagues, work calls, talking to yourself while working, and giving work instructions to an AI or a computer.\nPrivate: talk with family or friends (even when it is about work), housework, shopping, small talk over meals, hobbies, health, household finances.",
 }
 SYSTEM_EN = (
     "You turn records into documents. Using only the [Source], write a document in English in the given layout.\n"
@@ -600,19 +600,28 @@ def left_out(language="ja"):
     return "\n※ 仕分けで「要確認」になった発言は、含めていません。\n"
 
 
+BRIEF = 30  # この文字数までなら、中身のない短い発言とみてよい
 GAP = 300  # この秒数より長く発言が途切れたら、別の場面とみなす
 WINDOW = 5000  # 一度に見せる文字数
 SHOWN = 1500  # 1 つの番号で見せる文字数
-MARKS = {"B": "business", "P": "private", "U": "unsure"}
+MARKS = {"B": "business", "P": "private", "U": "unsure", "N": None}  # N は、それだけでは分からない短い発言
 SORT = dict(
-    ja="1日の録音の文字起こしを、発言のまとまりごとに業務とプライベートに分ける。\n分ける基準：\n{rule}\n\n"
-    "直前のまとまりの判定：{last}\n\n【発言】\n{body}\n【発言終わり】\n\n"
-    "番号ごとに「番号:記号」を1行ずつ、全部の番号について出力。記号は B（業務）、P（プライベート）、"
-    "U（どちらとも言い切れない、両方が混ざる、聞き取れない）。迷ったら U。説明は書かない。",
-    en="Sort the transcript of a full-day recording into business and private, block by block.\nCriteria:\n{rule}\n\n"
-    "Result for the previous block: {last}\n\n[Blocks]\n{body}\n[End of blocks]\n\n"
-    'Output one line "number:mark" for every number. Marks: B (business), P (private), U (cannot tell, mixed, or '
-    "unintelligible). When in doubt, use U. No explanations.",
+    ja="1日の録音の文字起こしを、業務とプライベートに分ける。\n分ける基準：\n{rule}\n\n"
+    "分け方：\n"
+    "・1つの発言だけで決めず、前後の発言から、誰と何をしている場面かをつかんで決める\n"
+    "・場面が続いている間は、同じ記号にする\n"
+    "・相づち、独り言の切れ端、聞き取れない発言のように、中身がないものは N\n"
+    "・1つの発言の中で業務とプライベートの両方を話しているもの、中身はあるのにどちらとも決められないものは U\n\n"
+    "直前の場面：{last}\n\n【発言】番号. [時刻] 話者：中身\n{body}\n【発言終わり】\n\n"
+    "番号ごとに「番号:記号」を1行ずつ、全部の番号について出力。記号は B（業務）、P（プライベート）、U、N。説明は書かない。",
+    en="Sort the transcript of a full-day recording into business and private.\nCriteria:\n{rule}\n\n"
+    "How to sort:\n"
+    "- Do not judge a line on its own. Work out from the lines around it who is there and what they are doing\n"
+    "- Keep the same mark for as long as the scene continues\n"
+    "- Use N for lines with no content of their own, such as brief responses, fragments and unintelligible speech\n"
+    "- Use U for a line that contains both business and private talk, or that has content but cannot be placed\n\n"
+    "Scene just before: {last}\n\n[Lines] number. [time] speaker: content\n{body}\n[End of lines]\n\n"
+    'Output one line "number:mark" for every number. Marks: B (business), P (private), U, N. No explanations.',
 )
 
 
@@ -637,17 +646,51 @@ def sort_parts(parts, config, progress, language="ja"):
     result, last = ["unsure"] * len(pieces), "-"
     for first, group, gap in windows([p for _, p in pieces]):
         progress("業務とプライベートを仕分け中", int(95 * first / len(pieces)))
-        body = "\n".join(f"{n}. {p['text']}" for n, p in enumerate(group, 1))
-        prompt = SORT[language].replace("{rule}", config["template"]).replace("{last}", last)
-        text, _ = ollama.generate(config["model"], prompt.replace("{body}", body))
-        for n, mark in re.findall(r"^\W*(\d+)\s*[:：]\s*([BPU])\b", text, re.M):
+        body = "\n".join(line(n, p) for n, p in enumerate(group, 1))
+        fill = dict(rule=config["template"], last=last, body=body)
+        text, _ = ollama.generate(config["model"], re.sub(r"\{(rule|last|body)\}", lambda m: fill[m[1]], SORT[language]))
+        answers = {}
+        for n, mark in re.findall(r"^\W*(\d+)\s*[:：]\s*([BPUN])\b", text, re.M):
             if 1 <= int(n) <= len(group):
-                result[first + int(n) - 1] = MARKS[mark]
-        last = "-" if gap else {v: k for k, v in MARKS.items()}[result[first + len(group) - 1]]
+                answers.setdefault(int(n), set()).add(MARKS[mark])
+        for n, given in answers.items():
+            result[first + n - 1] = given.pop() if len(given) == 1 else "unsure"  # 答えが食い違うものは決めない
+        known = [m for m in result[first : first + len(group)] if m in ("business", "private")]
+        last = "-" if gap or not known else {v: k for k, v in MARKS.items()}[known[-1]]
     found = [set() for _ in parts]
     for (i, _), mark in zip(pieces, result):
         found[i].add(mark)
-    return [marks.pop() if len(marks) == 1 else "unsure" for marks in found]  # 1 つの発言に両方があれば、分けられない
+    # 1 つの発言に両方があれば、分けられない
+    return settle(parts, [marks.pop() if len(marks) == 1 else "private" if marks == {"private", None} else "unsure" for marks in found])
+
+
+def line(number, part):
+    who = f" {part['speaker']}：" if part.get("speaker") else " "
+    return f"{number}. [{clock(part['start'])}]{who}{part['text']}"
+
+
+def settle(parts, marks):
+    """中身のない発言（None）を、同じ場面の前後の判定に合わせる。
+
+    私的な会話を業務に入れないことを優先する。業務に入れるのは、前後に「プライベート」も「要確認」もない、短い発言だけ。
+    """
+    marks = list(marks)
+    apart = lambda i: parts[i]["start"] - (parts[i - 1].get("end") or parts[i - 1]["start"]) > GAP
+    start = 0
+    while start < len(marks):
+        end = start + 1
+        if marks[start] is None:
+            while end < len(marks) and marks[end] is None and not apart(end):
+                end += 1
+            sides = {marks[start - 1]} if start and not apart(start) else set()
+            sides |= {marks[end]} if end < len(marks) and not apart(end) else set()
+            for i in range(start, end):
+                if "private" in sides and "business" not in sides:
+                    marks[i] = "private"
+                else:
+                    marks[i] = "business" if sides == {"business"} and len(parts[i]["text"]) <= BRIEF else "unsure"
+        start = end
+    return marks
 
 
 def clock(seconds):

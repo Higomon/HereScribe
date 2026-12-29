@@ -17,15 +17,15 @@
 
 ## ダウンロード
 
-- [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.27/HereScribe-Mac-0.1.27.dmg) — Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）
-- [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.27/HereScribe-Windows-0.1.27.exe)（試験版） — NVIDIA製のグラフィックボード、専用メモリ8GB以上
+- [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.28/HereScribe-Mac-0.1.28.dmg) — Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）
+- [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.28/HereScribe-Windows-0.1.28.exe)（試験版） — NVIDIA製のグラフィックボード、専用メモリ8GB以上
 
 ### 入れ方
 
 <details>
 <summary><b>Macに入れる手順</b></summary>
 
-1. [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.27/HereScribe-Mac-0.1.27.dmg)
+1. [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.28/HereScribe-Mac-0.1.28.dmg)
 2. 「ダウンロード」フォルダに入った **HereScribe-Mac** をダブルクリック
 3. 出てきた **Install HereScribe** をダブルクリック
 4. 警告が出たら「完了」を押し、「システム設定」→「プライバシーとセキュリティ」の下のほうにある「このまま開く」を押す。もう一度聞かれたら、同じく「このまま開く」
@@ -36,7 +36,7 @@
 <details>
 <summary><b>Windows（試験版）に入れる手順</b></summary>
 
-1. [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.27/HereScribe-Windows-0.1.27.exe)
+1. [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.28/HereScribe-Windows-0.1.28.exe)
 2. 「ダウンロード」フォルダに入った **HereScribe-Windows** をダブルクリック
 3. 青い警告が出たら「詳細情報」→「実行」を押す
 4. 「始める」を押して待つ。終わると画面が開く

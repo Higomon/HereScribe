@@ -93,6 +93,22 @@ class Pieces(unittest.TestCase):
         for cands in (dict(wl=said), dict(wl=said, qa=said), dict(wl="ご協力ありがとうございました", qa="")):
             self.assertEqual(asr.drop_phantoms(cands), cands)
 
+    def test_sentences_repeated_by_whisper_alone_are_dropped(self):
+        """声のほとんどない所で、Whisper が書き続けた文は使わない。"""
+        made = "このように、" + "私は彼らを見つけました。" * 6
+        for wl in (made, "このように、" * 9, "このように、" + "私はあなたを愛しています。" * 3, "you can see that " * 5):
+            self.assertEqual(asr.drop_repeats(dict(wl=wl, qa="はい。", pk="うん。"))["wl"], "", wl)
+        for cands in (
+            dict(wl="このように、契約は自動更新しません。以上です。", qa="以上です。", pk="以上です。"),
+            dict(wl="止まって！" * 3, qa="はい。", pk=""),
+            dict(wl="行ってらっしゃい。" * 4, qa="行ってらっしゃい。行ってらっしゃい。", pk="行って"),
+            dict(wl="このように、進めます。", qa="このように進めます。", pk=""),
+            dict(wl="はい。はい。はい。明日の会議は10時からです。", qa="", pk="会議は10時"),
+            dict(wl=made, qa="", pk=""),  # 比べる相手がなければ、消さない
+            dict(wl=made),
+        ):
+            self.assertEqual(asr.drop_repeats(cands), cands)
+
     def test_paragraphs_keep_every_character(self):
         text = "あ" * 100 + "。" + "い" * 100 + "？" + "う" * 30
         parts = asr.paragraphs(text)

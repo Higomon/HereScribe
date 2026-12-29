@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import statistics
 import subprocess
 import sys
 import threading
@@ -33,6 +34,7 @@ import titles
 from audio_files import FORMATS, VIDEO_FORMATS, expected_sound, is_video  # VIDEO_FORMATS は taking.py も使う
 from system import terminate
 
+PACED = 300  # この秒数より短い録音は、準備の時間が目立つので、速さの実績に使わない
 FREE_FLOOR = config.values["min_free_gb"] * 10**9
 BUSY = ("queued", "running", "stopping", "restarting")
 KEY = re.compile("[a-f0-9]{32}")
@@ -158,6 +160,8 @@ def finish(j):
     records = dict(j.get("records", {}))
     if j["kind"] == "speech":
         changes["transcribed"] = finished
+        if j["id"] in began:
+            changes["took"] = system.uptime() - began[j["id"]]
         with contextlib.suppress(OSError, ValueError):
             quality = json.loads((folder / "quality").read_text())
             if isinstance(quality, list):  # 以前の版
@@ -638,12 +642,31 @@ def info(j):
             view["stage"], view["percent"], view["eta"] = json.loads(
                 (folder / "progress").read_text()
             )
+    if j["kind"] == "speech" and j["state"] in ("queued", "running") and not view.get("eta") and (rate := pace(j)):
+        view["expected"] = rate * j["duration"]
+        if j["state"] == "running" and j.get("started"):  # 進みから計算できるまでは、これまでの速さから
+            view["eta"] = j["started"] + view["expected"]
     if j["state"] == "queued":
         view["ahead"] = sum(
             k["state"] == "running" or (k["state"] == "queued" and k["order"] < j["order"])
             for k in store.all()
         )
     return view
+
+
+def pace(j):
+    """録音 1 秒あたりの処理時間。この PC で、校正の有無と言語が同じだった、最近の実績の中央。なければ None。"""
+    if not j.get("duration"):
+        return None
+    used = lambda k: k["quality"].get("model") if k.get("quality") else k.get("corrector")  # 校正できずに終わることもある
+    wanted, rows = (language(j), j.get("corrector")), []
+    for k in store.living():
+        took = k.get("took")
+        if not took and k["kind"] == "speech" and k["state"] == "done" and k.get("started"):  # 前の版で文字起こししたもの
+            took = k["finished"] - k["started"]
+        if took and took > 0 and (k.get("duration") or 0) >= PACED and (language(k), used(k)) == wanted:
+            rows.append((k.get("transcribed") or k["created"], took / k["duration"]))
+    return statistics.median(rate for _, rate in sorted(rows)[-5:]) if rows else None
 
 
 def same_recording(path, size):

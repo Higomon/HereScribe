@@ -332,6 +332,26 @@ def drop_phantoms(cands):
     return dict(cands, wl=PHANTOMS.sub("", cands["wl"]).strip())
 
 
+# Whisper は、声のほとんどない区間で、同じ文を延々と繰り返す。日本語では「このように、」で始まることが多い。
+REPEAT = re.compile(r"(.{4,80}?)\1{4,}", re.S)
+OPENED = re.compile(r"(.{4,80}?)\1{2,}", re.S)  # この書き出しなら、少ない繰り返しでも疑う
+
+
+def drop_repeats(cands):
+    """繰り返しを Whisper だけが書いたときは、Whisper の候補を外す。ほかの認識器も同じ言葉を聞いていれば、実際の発言として残す。"""
+    text, others = cands.get("wl", ""), [v for k, v in cands.items() if k != "wl"]
+    if not text or not any(others):
+        return cands
+    loops = list((OPENED if text.lstrip().startswith("このように、") else REPEAT).finditer(text))
+    if not loops or sum(len(m[0]) for m in loops) * 2 < len(text):
+        return cands
+    said = [m[1] for m in loops]
+    plain = lambda s: dropped.plain(s)[0]
+    if any(dropped.held(plain(s), plain(v)) >= 0.5 for s in said for v in others if plain(s) and plain(v)):
+        return cands
+    return dict(cands, wl="")
+
+
 # 終わりのあいさつは、実際に言うことも多い。Whisper だけが書いたときは本文に入れず、抜けの印で確かめてもらう。
 THANKS = re.compile(r"(?:どうも)?(?:ありがとうございま(?:した|す)|\bthank you(?: very much| so much)?)[。.!！]*\s*$", re.I)
 
@@ -380,7 +400,7 @@ def correct(recognized, model, progress, glossary=None, around=None):
     around（前後の文の一覧）が無ければ、隣の区間の認識結果を前後の文として見せる。
     """
     chunks = [
-        dict(c, cands=drop_phantoms({k: cut_loops(v) for k, v in c["cands"].items()}))
+        dict(c, cands=drop_phantoms({k: cut_loops(v) for k, v in drop_repeats(c["cands"]).items()}))
         for c in recognized["chunks"]
     ]
     base = [next((v for v in c["cands"].values() if v), "") for c in chunks]

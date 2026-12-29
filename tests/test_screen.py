@@ -3,6 +3,7 @@
 import os
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -106,6 +107,21 @@ class Screen(unittest.TestCase):
         p.evaluate("showCapacity(99e9);updateStart()")
         self.assertTrue(p.is_disabled("#start"))
         self.assertIn("99 GB", p.inner_text("#capacity"))
+
+    def test_joined_recording_shows_its_length_while_working(self):
+        """処理中でも、分かれた録音を 1 本にしたことが分かる。"""
+        p = self.page
+        base = dict(name="R20261226-222341.WAV", kind="speech", hasText=False, created=1.798e9, duration=36532, parts=11)
+        self.jobs[:] = [dict(base, id="3" * 32, state="queued", ahead=1, expected=5900, name="next.wav"), dict(base, id="1" * 32, state="running", percent=5, eta=time.time() + 5900), dict(base, id="2" * 32, state="done", hasText=True, parts=0, duration=100)]
+        p.evaluate("refresh()")
+        p.wait_for_selector(f"#j-{'1' * 32} .info:has-text('長さ 10:08:52　11本の録音を結合')")
+        self.assertIn("残り約1時間38分", p.inner_text(f"#j-{'1' * 32}"))
+        self.assertIn("処理の目安 約1時間38分", p.inner_text(f"#j-{'3' * 32}"))
+        self.assertNotIn("長さ", p.inner_text(f"#j-{'2' * 32} .info"))
+        plugged = [dict(id="A", name="NO NAME", here=True, last=None, problem="", done=0, all=11, at=3, made=0, percent=35, minutes=12, free=57e9, bytes=58e9)]
+        p.evaluate("r=>{document.querySelector('#devices')?.removeAttribute('hidden');showPlugged(r)}", plugged)
+        self.assertIn("インポート中 3／11件　35%　残り約12分", p.text_content("#plugged"))
+        self.shot("joined")
 
     def test_several_recordings_at_once(self):
         p, made = self.page, []

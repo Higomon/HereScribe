@@ -22,6 +22,7 @@ from exporting import ResultExporter
 from inbox import InboxMonitor
 import jobs
 import recorder_clock
+import recorder_parts
 from recorder_erase import RecorderEraser
 from recorder_watch import RecorderMonitor
 import system
@@ -61,6 +62,7 @@ class Automation:
                 jobs.shutdown.wait(pause)
 
         self.load()
+        recorder_parts.clear()
         for step in (
             (self.recorders.watch, POLL),
             (self.inbox.watch, INBOX_POLL),

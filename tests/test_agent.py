@@ -322,6 +322,18 @@ class Notes(Base):
         self.agree("create_document", id=self.key, kind="custom", name="日報", instructions="要点")
         self.assertEqual(self.job["report"]["source"], "business")
 
+    def test_time_is_estimated_from_past_recordings(self):
+        """進みから計算できるまでは、この PC の実績から終わりの時刻を出す。"""
+        jobs.update(self.job, duration=1000, took=160, corrector="m")
+        _, made = jobs.register("next.wav", 1, corrector="m")
+        new = jobs.store.get(made["id"])
+        jobs.update(new, state="queued", duration=36000, order=time.time())
+        self.assertAlmostEqual(jobs.info(new)["expected"], 5760)
+        jobs.update(new, state="running", started=100)
+        self.assertAlmostEqual(jobs.info(new)["eta"], 5860)
+        jobs.update(new, corrector=None)  # 校正の有無が違えば、速さも違う
+        self.assertNotIn("expected", jobs.info(new))
+
     def test_every_part_of_a_long_talk_is_sorted(self):
         import reports
 

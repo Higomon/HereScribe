@@ -1,11 +1,13 @@
 """自動の取り込みと保存。レコーダーは一時フォルダで代用する。"""
 
+import contextlib
 import json
 import os
 from pathlib import Path
 import shutil
-import time
 import subprocess
+import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import wave
@@ -15,6 +17,7 @@ import airdrop
 import audio_files
 import audio_place
 import auto
+import config
 import exporting
 import formats
 import inbox as inbox_module
@@ -222,11 +225,12 @@ class Auto(unittest.TestCase):
         for name in ("a.wav", "b.wav"):
             sound(self.recorder / name)
         seen, take = [], taking.take_group
-        with patch.object(taking, "take_group", lambda *a: (seen.append(state()[0][1:]), take(*a))[1]):
+        with patch.object(taking, "take_group", lambda *a, **k: (seen.append(state()[0][1:]), take(*a, **k))[1]):
             for path in list(watcher.mounted):
                 watcher.forget(path)
             watcher.watch()
         self.assertEqual(seen, [(0, 2, 0), (1, 2, 1)])
+        self.assertEqual([(r["total"], r["imported"], r["left"]) for r in watcher.shown()], [(2, 2, 0)])
         self.assertEqual(state(), [("IC RECORDER", 2, 2, 2)])
         with patch.object(system, "volumes", lambda: set()):  # 外した
             watcher.watch()
@@ -279,12 +283,12 @@ class Auto(unittest.TestCase):
         url = support.serve(self)
         with support.sync_playwright() as w:
             browser = w.chromium.launch(channel="chrome")
-            for language, words in (("ja", ("録音を確認中", "インポート中 2／5件", "5件をインポート済み", "新しい録音なし", "つなぎ直してください")),
-                                    ("en", ("checking", "importing 2 / 5", "5 imported", "no new recordings", "Reconnect"))):
+            for language, words in (("ja", ("録音を確認中", "インポート中 2／5件", "インポート済み 13件　未インポート 2件", "録音なし", "つなぎ直してください")),
+                                    ("en", ("checking", "importing 2 / 5", "Imported: 13　Not imported: 2", "No recordings", "Reconnect"))):
                 rows[:] = [dict(base), dict(id="B", name="NO NAME 2", here=False, last=1798400000)]
                 p = browser.new_page(viewport=dict(width=1100, height=800), locale=language)
                 p.goto(url + "/#" + support.server.entry)
-                steps = ({}, dict(done=1, all=5), dict(done=5, made=5), dict(made=0, all=0, done=0), dict(problem="レコーダーを読めません。つなぎ直してください。"))
+                steps = ({}, dict(done=1, all=5), dict(done=5, made=5, total=15, imported=13, left=2), dict(made=0, all=0, done=0, total=0), dict(problem="レコーダーを読めません。つなぎ直してください。"))
                 for k, (step, word) in enumerate(zip(steps, words)):
                     rows[0].update(step)
                     p.evaluate("refresh()")
@@ -543,7 +547,7 @@ class Auto(unittest.TestCase):
             data = w.readframes(w.getnframes())
         self.assertEqual(data, b"".join(bytes([n + 1, 0]) * (8000 * s) for n, s in enumerate((660, 660, 90))))
         self.assertEqual({r["state"] for r in auto.automation.recorders.recorded()}, {"done"})
-        self.assertFalse((jobs.store.root / "joining").exists())
+        self.assertFalse(list(jobs.store.root.glob(".working*")))
         auto.automation.recorders.remove(ID)  # 登録し直しても、同じ録音は増えない
         auto.automation.recorders.add(ID, True)
         auto.automation.switch("erase", True)
@@ -602,6 +606,173 @@ class Auto(unittest.TestCase):
         self.assertTrue(auto.automation.recorders.fetch(short["id"]))
         auto.automation.recorders.watch()
         self.assertEqual(sorted(round(j["duration"]) for j in jobs.store.items.values()), [1, 4])
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_slow_recorder_is_read_once(self):
+        """分かれた録音は、レコーダーから 1 回だけ読み、進みを画面に出す。"""
+        self.parts(("090000", 600), ("091000", 40))
+        auto.automation.recorders.watch()
+        auto.automation.recorders.add(ID, False)
+        copy, seen, monitor = recorder_parts.audio_files.copy_sound, [], auto.automation.recorders
+
+        def slow(f, out, size, **more):
+            if self.recorder in Path(f.name).parents:
+                seen.append(Path(f.name).name)
+            made = copy(f, out, size, **more)
+            if more.get("tell"):
+                seen.append(monitor.shown()[0])
+            return made
+
+        with patch.object(recorder_parts.audio_files, "copy_sound", slow):
+            monitor.fetch(next(r["id"] for r in monitor.recorded()))
+            monitor.watch()
+        self.assertEqual([x for x in seen if isinstance(x, str)], ["R20260613-090000.WAV", "R20260613-091000.WAV"])
+        self.assertEqual([(x["at"], x["all"], x["percent"]) for x in seen if isinstance(x, dict)], [(2, 2, 93), (2, 2, 100)])
+        self.assertNotIn("percent", monitor.shown()[0])
+        self.assertFalse(list(jobs.store.root.glob(".working*")))
+        (j,) = jobs.store.items.values()
+        self.assertEqual(j["parts"], 2)
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_damaged_copy_never_erases_the_original(self):
+        """手元の写しが壊れたら、原本を消してよい印を付けない。"""
+        self.parts(("090000", 600), ("091000", 40))
+        monitor, join, damage = auto.automation.recorders, recorder_parts.joined, [True]
+        auto.automation.settings.save(erase=True)
+        monitor.watch()
+
+        def broken(paths):
+            if damage:
+                with open(paths[-1], "r+b") as f:
+                    f.seek(1000)
+                    f.write(b"\0" * 1000)
+            return join(paths)
+
+        with patch.object(recorder_parts, "joined", broken):
+            monitor.add(ID, True)
+            monitor.watch()
+        (source,) = auto.automation.settings["recorders"]
+        self.assertEqual([e.get("fingerprint") for e in source["log"].values()], [None, None])  # 照合できないので、消されない
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_recording_chosen_during_an_import_is_not_erased(self):
+        """取り込んでいる間に選ばれた、前から入っていた録音も、消さない印のまま次の回に取り込む。"""
+        sound(self.recorder / "old.wav")
+        monitor, copy = auto.automation.recorders, recorder_parts.audio_files.copy_sound
+        auto.automation.settings.save(erase=True)
+        monitor.watch()
+        monitor.add(ID, False)
+        self.parts(("090000", 600), ("091000", 40))
+        old, chosen = monitor.recorded(), []
+
+        def choose(f, out, size, **more):
+            if more.get("tell") and not chosen:
+                chosen.append(next(r["id"] for r in monitor.recorded() if r["name"] == "old.wav"))
+                self.assertTrue(monitor.fetch(chosen[0]))
+            return copy(f, out, size, **more)
+
+        with patch.object(recorder_parts.audio_files, "copy_sound", choose):
+            monitor.watch()
+        monitor.watch()
+        (source,) = auto.automation.settings["recorders"]
+        self.assertTrue(source["log"][chosen[0]]["job"])
+        self.assertFalse(source["log"][chosen[0]].get("erase"))
+        self.assertEqual(source["asked"], [])
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_failure_after_joining_does_not_import_twice(self):
+        self.parts(("090000", 600), ("091000", 40))
+        monitor, change, broken = auto.automation.recorders, jobs.store.change, [True]
+
+        def full(j, **changes):
+            if broken and "plan" in changes:
+                broken.clear()
+                raise OSError(28, "full")
+            return change(j, **changes)
+
+        monitor.watch()
+        monitor.add(ID, True)
+        with patch.object(jobs.store, "change", full):
+            monitor.watch()
+            monitor.retry[ID] = 0
+            monitor.watch()
+        (j,) = jobs.store.items.values()
+        self.assertEqual((round(j["duration"]), j["parts"]), (640, 2))
+
+    def test_working_folder_is_never_watched_and_only_ours_is_cleared(self):
+        root = jobs.store.root
+        for name in ("joining-archive", ".working-memo"):  # 利用者が作ったもの
+            (root / name).mkdir()
+        with recorder_parts.workplace() as place:
+            sound(place / "a.wav")
+            self.assertEqual([r for r in taking.recordings(root) if "working" in str(r[1])], [])
+            recorder_parts.clear()
+            self.assertFalse(place.exists())
+        self.assertTrue((root / "joining-archive").exists() and (root / ".working-memo").exists())
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_joined_file_must_hold_the_same_sound(self):
+        """つないだ 1 本が壊れていれば、ノートにはしても、原本を消す照合の指紋は控えない。"""
+        self.parts(("090000", 600), ("091000", 40))
+        monitor, join = auto.automation.recorders, recorder_parts.joined
+
+        @contextlib.contextmanager
+        def broken(paths):
+            with join(paths) as path:
+                self.assertTrue(recorder_parts.faithful(path, paths))
+                with open(path, "r+b") as f:
+                    f.seek(-1000, 2)
+                    f.write(b"\7" * 1000)
+                yield path
+
+        monitor.watch()
+        with patch.object(recorder_parts, "joined", broken):
+            monitor.add(ID, True)
+            monitor.watch()
+        (source,) = auto.automation.settings["recorders"]
+        self.assertEqual([e.get("fingerprint") for e in source["log"].values()], [None, None])
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_joined_sound_is_confirmed_for_each_format(self):
+        """つないだ音がもとのままだと確かめられないと、原本を消せない。"""
+        for kind, options in (("mp3", ("-ar", "44100")), ("mp3", ("-ar", "32000")), ("wav", ()), ("wav", ("-c:a", "adpcm_ima_wav"))):
+            with self.subTest(kind=kind, options=options), tempfile.TemporaryDirectory() as d:
+                paths = [Path(d, f"{n}.{kind}") for n in range(2)]
+                for n, path in enumerate(paths):
+                    subprocess.run([config.FFMPEG, "-v", "error", "-f", "lavfi", "-i", f"sine=frequency={300 + 200 * n}:duration={9 - n}", *options, str(path)], check=True, stdin=subprocess.DEVNULL)
+                with recorder_parts.joined(paths) as path:
+                    self.assertTrue(recorder_parts.faithful(path, paths))
+                    self.assertFalse(recorder_parts.faithful(path, paths[::-1]))
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_chosen_recording_stays_protected_when_it_is_missing_once(self):
+        old = self.recorder / "old.wav"
+        sound(old)
+        monitor = auto.automation.recorders
+        auto.automation.settings.save(erase=True)
+        monitor.watch()
+        monitor.add(ID, False)
+        monitor.fetch(monitor.recorded()[0]["id"])
+        old.rename(self.root / "away.wav")
+        monitor.watch()
+        (self.root / "away.wav").rename(old)
+        self.reconnect()
+        (source,) = auto.automation.settings["recorders"]
+        (entry,) = source["log"].values()
+        self.assertTrue(entry["job"])
+        self.assertFalse(entry.get("erase"))
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_unreadable_part_does_not_stop_the_rest(self):
+        self.parts(("090000", 600), ("091000", 40), ("150000", 5))
+        monitor, copy = auto.automation.recorders, recorder_parts.audio_files.copy_sound
+        broken = lambda f, out, size, **more: copy(f, out, size + ("090000" in str(f.name) if hasattr(f, "name") else 0), **more)
+        monitor.watch()
+        monitor.add(ID, True)
+        with patch.object(recorder_parts.audio_files, "copy_sound", broken):
+            monitor.watch()
+        self.assertEqual([round(j["duration"]) for j in jobs.store.items.values()], [5])
+        self.assertTrue(monitor.problem)
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_choosing_one_part_takes_the_whole(self):
@@ -1037,6 +1208,25 @@ class Auto(unittest.TestCase):
         far = [dict(label="", start=s, end=s + 5, text="x") for s in (0, 7200)]
         rows = reports.split_files(far, ["private"] * 2)["split"]  # 長い無音はまたがない
         self.assertIn("00:00:00–00:00:05  プライベート\n02:00:00–02:00:05", rows)
+
+    def test_short_replies_follow_the_scene(self):
+        """相づちは前後の場面に合わせる。前後が違うか、長く途切れていれば「要確認」。"""
+        def settled(marks, late=()):
+            parts = [dict(text="うん。", start=i * 60 + 3600 * sum(i >= n for n in late), end=i * 60 + 50 + 3600 * sum(i >= n for n in late)) for i in range(len(marks))]
+            letters = {"B": "business", "P": "private", "U": "unsure", "N": None}
+            return "".join(m[0].upper() for m in reports.settle(parts, [letters[m] for m in marks]))
+
+        self.assertEqual(settled("BNNB"), "BBBB")
+        self.assertEqual(settled("NBN"), "BBB")
+        self.assertEqual(settled("BNUNB"), "BUUUB")  # はっきりしない発言の隣は、業務に入れない
+        self.assertEqual(settled("PNUNP"), "PPUPP")
+        long = [dict(start=i, end=i + 1, text="あ" * 31) for i in range(3)]
+        self.assertEqual(reports.settle(long, ["business", None, "business"])[1], "unsure")
+        self.assertEqual(settled("BNP"), "BUP")
+        self.assertEqual(settled("BNNP", late=(2,)), "BBPP")
+        self.assertEqual(settled("BNP", late=(1, 2)), "BUP")
+        self.assertEqual(settled("NN"), "UU")
+        self.assertEqual(settled(""), "")
 
     def test_sorted_files_go_to_separate_folders(self):
         auto.automation.exporter.set_folder(str(self.root / "out"))

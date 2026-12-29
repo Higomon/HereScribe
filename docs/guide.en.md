@@ -168,7 +168,7 @@ Set this up in **Settings → Automation → Transcribe recordings**, in order: 
 - **Notification**: when automatically imported recordings are finished, an email is sent through Gmail. It needs a Google app password. Choose a template and edit the subject and body; fields such as `{count}`, `{date}` and `{files}` are inserted with buttons. Audio and transcripts are never sent. Off by default
 - **Save transcripts as files**: finished transcripts and documents are saved to a folder as text
 
-**Business/private split** separates a day-long recording into business, private and unsure files, and the other documents created automatically then use only the business part, also when you make them again. The private digest is the exception: it uses only the private part. The AI makes mistakes: check the business file for private talk before sharing it.
+**Business/private split** separates a day-long recording into business, private and unsure files, and the other documents created automatically then use only the business part, also when you make them again. The private digest is the exception: it uses only the private part. Brief replies with no content of their own follow the lines around them. By default, talk with family counts as private even when it is about work; you can edit the criteria with the pencil icon. The AI makes mistakes: check the business file for private talk before sharing it.
 
 ## Using it from an AI agent (MCP)
 

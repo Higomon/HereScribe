@@ -4,6 +4,8 @@
 """
 
 import contextlib
+import errno
+import itertools
 import shutil
 import subprocess
 import sys
@@ -20,6 +22,7 @@ import titles
 
 RETRY = 60  # 空き不足などのときに、もう一度試すまでの秒数
 TWINS = "同じ番号の機器が2台あり、見分けられません。1台だけを接続してください。"
+UNREADABLE = "レコーダーを読めません。つなぎ直してください。"
 WAITING = "空き容量が足りません。空きしだい、続きをインポートします。"
 CONFIRM = 30  # 識別子を調べ直す間隔（秒）
 GLANCE = 5  # 画面に出す一覧を、読み直さずに使う秒数
@@ -37,6 +40,14 @@ def dated(source, mark, name, made):
     when, now = titles.recorded(name) or made, time.time()
     older = when < source.get("last", 0) - CLOCK and mark not in source.get("asked", ())
     return (now, True) if when > now + CLOCK or older else (when, False)
+
+
+def status(mark, entry, seen):
+    """取り込んだかどうか。最初の画面の件数と、一覧で同じ見分け方をする。"""
+    if entry:
+        return "done" if entry["job"] else "short" if entry.get("short") else "failed"
+    # 登録の前から入っていた録音か、記録を付ける前の版で取り込んだ録音は new。同じ録音のノートがあれば、インポートのときに中身で気づく
+    return "new" if mark in seen else "waiting"
 
 
 def takeable(row):
@@ -65,7 +76,9 @@ class RecorderMonitor(taking.Collector):
         self.asked = {}  # 場所 → 識別子を最後に調べた時刻
         self.adjusted = {}  # 場所 → 次に時刻を合わせる時刻
         self.retry = {}  # 識別子 → 次に調べる時刻
-        self.steps = {}  # 識別子 → [済んだ数, 全部の数, 新しくノートにした数]。いまつないでいる間のこと
+        self.steps = {}  # 識別子 → [済んだファイルの数, 全部の数, 新しくノートにした数, 済んだ大きさ, 全部の大きさ]。いまつないでいる間のこと
+        self.reading = {}  # 識別子 → 読み出しの進み（files は読み終えた数、percent、minutes、joining はつないでいる数）
+        self.held = {}  # 識別子 → 中にある録音の印。調べたときのもの
         self.glances = {}  # 場所 → (見た時刻, 中の録音)。画面に出すときだけ使う
 
     def refresh_mounts(self):
@@ -96,7 +109,8 @@ class RecorderMonitor(taking.Collector):
         return fresh
 
     def forget(self, path):
-        self.steps.pop(self.mounted.get(path), None)
+        for kept in (self.steps, self.reading, self.held):
+            kept.pop(self.mounted.get(path), None)
         for kept in (self.mounted, self.stamps, self.asked, self.adjusted, self.glances):
             kept.pop(path, None)
 
@@ -120,16 +134,22 @@ class RecorderMonitor(taking.Collector):
     def shown(self):
         """最初の画面に出す、登録済みのレコーダー。つながっていなければ here は False。
 
-        done と all は取り込みの進み。まだ中を調べていなければ all は None。made はつないでから取り込んだ数。
+        total は中にある録音の数、imported と left はインポート済みとまだの数（短すぎるもの、読めないものは、どちらにも入れない）。done と all は取り込みの進み、at はいま何本目か。まだ中を調べていなければ all は None。made はつないでから取り込んだ数。
         """
         with self.settings.lock:
             there = self.places()
             rows = []
             for r in self.settings["recorders"]:
-                path, (done, count, made) = there.get(r["id"]), self.steps.get(r["id"], (0, None, 0))
+                path, (done, count, made, *_) = there.get(r["id"]), self.steps.get(r["id"], (0, None, 0))
                 row = dict(id=r["id"], name=r["name"], here=bool(path), last=r.get("last"), problem=self.troubles.get(r["id"], ""))
                 if path:
-                    row.update(done=done, all=count, made=made, )
+                    row.update(done=done, all=count, made=made)
+                    held, log, seen = self.held.get(r["id"], ()), r.get("log", {}), set(r["seen"])
+                    states = [status(m, log.get(m), seen) for m in held]
+                    row.update(total=len(held), imported=states.count("done"), left=states.count("new") + states.count("waiting"))
+                    if done < (count or 0):
+                        now = self.reading.get(r["id"], {})
+                        row.update({k: v for k, v in now.items() if k != "files"}, at=min(count, done + now.get("files", 0) + 1))
                     with contextlib.suppress(OSError):
                         size = shutil.disk_usage(path)
                         row.update(free=size.free, bytes=size.total)
@@ -176,12 +196,14 @@ class RecorderMonitor(taking.Collector):
                 continue
             with self.settings.lock:
                 self.retry.pop(recorder["id"], None)
+                self.troubles.pop(recorder["id"], None)  # やり直している間は、進みを出す
             try:
                 left, problem = self.take_new(recorder, path), ""
             except PermissionError:
                 left, problem = True, system.DENIED
-            except OSError:  # 読んでいる途中で抜かれた
-                left, problem = path.exists(), ""
+            except OSError as exc:  # 読んでいる途中で抜かれたか、読めない
+                left = path.exists()
+                problem = UNREADABLE if left and exc.errno != errno.ENOSPC else ""
             with self.settings.lock:
                 self.troubles[recorder["id"]] = problem or (WAITING if left else "")
                 if left:
@@ -193,24 +215,56 @@ class RecorderMonitor(taking.Collector):
         """新しい録音を取り込む。残りがあれば True。"""
         with self.settings.lock:
             seen = set(source["seen"])
-        rows = [row for row in taking.recordings(folder) if row[0] not in seen]
+        there = taking.recordings(folder)
+        rows = [row for row in there if row[0] not in seen]
         groups = recorder_parts.chains(rows, folder)
         with self.settings.lock:
-            self.steps[source["id"]] = [0, len(groups), self.steps.get(source["id"], [0, 0, 0])[2]]
-        left = self.collect(source, folder, groups)
+            self.held[source["id"]] = {row[0] for row in there}
+            made = self.steps.get(source["id"], [0, 0, 0])[2]
+            self.steps[source["id"]] = [0, len(rows), made, 0, sum(row[2] for row in rows)]
+        try:
+            left = self.collect(source, folder, groups)
+        finally:
+            self.reading.pop(source["id"], None)
         with self.settings.lock:
             if left is False and self.settings.in_use(source):
-                source.update(last=time.time(), asked=[])
+                done = set(source["seen"])
+                asked = [m for m in source.get("asked", []) if m not in done]  # この間に選ばれたものは、次の回に取り込む
+                source.update(last=time.time(), asked=asked)
                 self.settings.save()
         return left
 
     def accept(self, source, group):
         mark, path, _, made = group[0]
+        if jobs.gate.closed:  # 更新の前。読んでも受け付けられない
+            return taking.Taken(taking.LATER), {}
         if too_short(source, group):
             return taking.Taken(taking.REFUSED), dict(short=True)
-        with recorder_erase.originals(group) as fingerprints:
-            done = taking.take_group(group, self.settings, *dated(source, mark, path.name, made))
-        return done, dict(fingerprints=fingerprints)
+        when = dated(source, mark, path.name, made)
+        if len(group) == 1:
+            return taking.take_group(group, self.settings, *when, tell=self.teller(source, group)), {}
+        if not recorder_parts.room(group):
+            return taking.Taken(taking.LATER), {}
+        with recorder_parts.gathered(group, self.teller(source, group)) as (rows, prints):
+            self.reading[source["id"]] = dict(self.reading.get(source["id"], {}), joining=len(group))
+            done = taking.take_group(rows, self.settings, *when)
+            return done, dict(fingerprints=prints() if done.whole else {})
+
+    def teller(self, source, group):
+        """読み出しの進みを控える関数。割合と残り時間は、いまつないでいる間に取り込む全部に対するもの。"""
+        read, began, ends = 0, system.uptime(), list(itertools.accumulate(row[2] for row in group))
+
+        def tell(size):
+            nonlocal read
+            read += size
+            step = self.steps.get(source["id"])
+            if not step or not self.settings.in_use(source):
+                return
+            spent, over = system.uptime() - began, step[3] + read
+            left = spent * (step[4] - over) / read if read and spent > 3 else 0
+            self.reading[source["id"]] = dict(files=min(len(group) - 1, sum(end <= read for end in ends)), percent=min(100, int(100 * over / step[4])), minutes=round(left / 60))
+
+        return tell
 
     def note(self, source, group, done, about):
         for mark, _, _, made in group:
@@ -218,12 +272,15 @@ class RecorderMonitor(taking.Collector):
             chosen = mark in source.get("asked", [])  # 画面で選んで取り込んだもの。前から入っていた録音なので、消さない
             self.eraser.remember(entry, mark, about.get("fingerprints", {}), chosen)
             source.setdefault("log", {})[mark] = entry
+        marks = {row[0] for row in group}
+        source["asked"] = [m for m in source.get("asked", []) if m not in marks]
 
     def after(self, source, group, done):
         if step := self.steps.get(source["id"]):
-            step[0] += 1
-            step[1] = max(step[:2])  # つなげずに 1 本ずつ取り込むと、増える
+            step[0] += len(group)
             step[2] += done.outcome == taking.CREATED
+            step[3] += sum(row[2] for row in group)
+        self.reading.pop(source["id"], None)
 
     def set_clocks(self):
         """つながっているレコーダーの時刻を合わせる。"""
@@ -265,6 +322,8 @@ class RecorderMonitor(taking.Collector):
             left = [r for r in self.settings["recorders"] if r["id"] != key]
             found = len(left) < len(self.settings["recorders"])
             self.settings.save(recorders=left)
+            for kept in (self.steps, self.reading, self.held):
+                kept.pop(key, None)
             return found
 
     def inside(self, path):
@@ -298,19 +357,14 @@ class RecorderMonitor(taking.Collector):
                 row, entry = there.get(mark), log.get(mark)
                 name = row[1].name if row else ""
                 if entry:
-                    status = "done" if entry["job"] else "short" if entry.get("short") else "failed"
                     name = name or notes.get(entry["job"], "")
-                elif mark not in seen:
-                    status = "waiting"
-                else:  # 登録の前から入っていた録音か、記録を付ける前の版で取り込んだ録音
-                    status = "new"  # 同じ録音のノートがあれば、インポートのときに中身で気づく
                 rows.append(
                     dict(
                         recorder=key,
                         id=mark,
                         name=name,
                         made=entry["made"] if entry else row[3],
-                        state=status,
+                        state=status(mark, entry, seen),
                         here=bool(row),
                         deleted=bool(entry and entry["job"] and entry["job"] not in notes),
                     )

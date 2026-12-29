@@ -437,9 +437,11 @@ function save(name,data){
   link.href=URL.createObjectURL(data instanceof Blob?data:new Blob(['\uFEFF',data],{type:'text/plain;charset=utf-8'}));
   link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
 }
+const spell=minutes=>minutes<60?minutes+t('分'):Math.floor(minutes/60)+(minutes%60?t('時間')+minutes%60+t('分'):t('時間').trimEnd());
 function completionParts(j){
+  if(j.state==='queued'&&j.expected)return [t('処理の目安 約')+spell(Math.max(1,Math.round(j.expected/60)))];
   if(j.state!=='running')return [];
-  if(!j.eta)return j.percent===0||j.percent==null?[t('終了時刻を計算中')]:[];
+  if(!j.eta)return j.kind==='speech'||j.percent===0||j.percent==null?[t('終了時刻を計算中')]:[];
   const now=new Date(),remain=j.eta-now.getTime()/1000;
   if(remain<=0)return [t('終了時刻を再計算中')];
   const end=new Date(j.eta*1000),tomorrow=new Date(now);
@@ -448,8 +450,7 @@ function completionParts(j){
     t('明日 '):(end.getMonth()+1)+'/'+end.getDate()+' ';
   const when=clock(j.eta)+(remain<60?':'+String(end.getSeconds()).padStart(2,'0'):'');
   const minutes=Math.round(remain/60);
-  const left=remain<60?Math.ceil(remain)+t('秒'):minutes<60?minutes+t('分'):
-    Math.floor(minutes/60)+t('時間')+(minutes%60?minutes%60+t('分'):'');
+  const left=remain<60?Math.ceil(remain)+t('秒'):spell(minutes);
   return [t('残り約')+left,day+when+t(' 終了予定')];
 }
 function completion(j){
@@ -505,7 +506,7 @@ function render(j,box){
   const expiry=[j.audioExpires?t('音声 ')+formatDate(j.audioExpires):'',j.hasText&&j.expires?t('ノート ')+formatDate(j.expires):''].filter(Boolean).join(' ／ ');
   const made=new Date(j.created*1000),days=Math.round((new Date().setHours(0,0,0,0)-new Date(made).setHours(0,0,0,0))/864e5);
   const accepted=(days===0?t('今日'):days===1?t('昨日'):made.toLocaleDateString(locale,{year:made.getFullYear()===new Date().getFullYear()?undefined:'numeric',month:'short',day:'numeric'}))+' '+clock(j.created);
-  const timing=accepted+(j.from?'　'+j.from:'')+(expiry?t('　削除予定　')+expiry:'');
+  const timing=accepted+(j.from?'　'+j.from:'')+(j.duration&&j.state!=='done'?t('　長さ ')+timestamp(j.duration):'')+(j.parts>1?'　'+j.parts+t('本の録音を結合'):'')+(expiry?t('　削除予定　')+expiry:'');
   left.append(node('div','info',timing));
   async function control(action){await api(path+'/'+action,'POST');refresh()}
   if(!pinned&&['queued','running'].includes(j.state)){
@@ -614,7 +615,7 @@ function showPlugged(rows){
   box.replaceChildren(...rows.map(r=>{
     const b=node('button','');
     const text=r.problem?say(r.problem):!r.here?(r.last?t('最後の接続 ')+new Date(r.last*1000).toLocaleDateString(locale,{month:'numeric',day:'numeric'}):''):
-      r.all===null?t('録音を確認中'):r.done<r.all?t('インポート中 ')+(r.done+1)+(lang==='en'?' / ':'／')+r.all+t('件'):r.made?r.made+t('件をインポート済み'):t('新しい録音なし');
+      r.all===null?t('録音を確認中'):r.done<r.all?r.joining?r.joining+t('本の録音を結合中'):t('インポート中 ')+(r.at||r.done+1)+(lang==='en'?' / ':'／')+r.all+t('件')+(r.percent==null?'':'　'+r.percent+'%')+(r.minutes?'　'+t('残り約')+spell(r.minutes):''):r.total?t('インポート済み ')+r.imported+t('件')+'　'+t('未インポート ')+r.left+t('件'):t('録音なし');
     b.className='device'+(r.here?'':' away');
     b.innerHTML='<span class="deviceName"><svg class="i" aria-hidden="true"><use href="#recorderIcon"/></svg><b></b><svg class="i go" aria-hidden="true"><use href="#chev"/></svg></span><span class="deviceLeft"></span><span class="deviceBar" aria-hidden="true"><i></i></span><span class="deviceNote"><small></small></span>';
     b.querySelector('.i').dataset.tip=t('ICレコーダー');b.querySelector('b').textContent=r.name;

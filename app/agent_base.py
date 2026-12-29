@@ -92,6 +92,8 @@ def find(cookie, key):
 def view(j):
     """進み具合。ファイル名も個人の情報になりうるので返さない。"""
     out = dict(id=j["id"], state=j["state"], received=moment(j["created"]), work=dict(minutes="document", voices="speakers", redo="partial transcript").get(j["kind"], "transcript"))
+    if j.get("parts"):
+        out["joined_files"] = j["parts"]  # レコーダーが分けて保存した録音を、1 つにした数
     if j.get("extracting"):
         out["state"] = "extracting audio"
     for name in ("percent", "ahead", "duration", "error"):
@@ -99,8 +101,10 @@ def view(j):
             out[name] = j[name]
     if j.get("videoError"):
         out["error"] = "Could not extract audio from the video."
-    if j.get("eta") and j["state"] == "running":
-        out["seconds_left"] = max(0, round(j["eta"] - time.time()))
+    if j.get("eta") and j["state"] == "running" and j["eta"] > time.time():  # 過ぎていれば、まだ分からない
+        out["seconds_left"] = round(j["eta"] - time.time())
+    if j.get("expected") and j["state"] == "queued":
+        out["expected_processing_seconds"] = round(j["expected"])  # 順番を待つ時間は含まない
     if j.get("recorded"):
         out["recorded_estimate" if j.get("guess") else "recorded"] = moment(j["recorded"])
     out["language"] = j.get("language")

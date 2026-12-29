@@ -1,5 +1,6 @@
 """見つけた録音を、受け付けに回す。レコーダーと、見張るフォルダで同じように使う。もとの録音は読むだけ。"""
 
+import errno
 import hashlib
 import os
 from pathlib import Path
@@ -8,12 +9,25 @@ import subprocess
 import sys
 from typing import NamedTuple
 
+import audio_files
 import audio_place
 import dictionary
 import jobs
 import ollama
 import recorder_parts
 import system
+
+class Counted:
+    """読んだ大きさを知らせながら読む。"""
+
+    def __init__(self, stream, tell):
+        self.stream, self.tell = stream, tell
+
+    def read(self, size):
+        block = self.stream.read(size)
+        self.tell(len(block))
+        return block
+
 
 SOUND = jobs.FORMATS - {kind[1:] for kind in jobs.VIDEO_FORMATS}  # レコーダーからは音声だけ
 MAX_FILES = 50_000
@@ -24,6 +38,7 @@ class Taken(NamedTuple):
 
     outcome: str
     job: str = ""
+    whole: bool = False  # つないだ録音が、そのままノートに入ったと確かめられたか
 
 
 CREATED, SAME, MUSIC, REFUSED, LATER, APART = "created", "same", "music", "refused", "later", "apart"
@@ -56,11 +71,13 @@ def recordings(mount, kinds=SOUND):
     return [row[1:] for row in sorted(found)]
 
 
-def take(path, size, settings, recorded=None, guess=False, again=False, inside=False):
+def take(path, size, settings, recorded=None, guess=False, again=False, inside=False, tell=None):
     """1 件を受け付けに回す。中身が同じ録音のノートがあれば、again でないかぎり新しく作らない。"""
     same = None if again else jobs.same_recording(path, size)
     if same:
         return Taken(SAME, same["id"])
+    if jobs.shutdown.is_set():  # 照合の途中でやめている
+        return Taken(LATER)
     with jobs.lock:
         status, made = jobs.register(
             path.name,
@@ -78,7 +95,7 @@ def take(path, size, settings, recorded=None, guess=False, again=False, inside=F
     if status != 201:
         return Taken(REFUSED)
     with path.open("rb") as f:
-        status = jobs.upload(j, f, size, inside)
+        status = jobs.upload(j, Counted(f, tell) if tell else f, size, inside)
     if status == 200:
         with jobs.lock, settings.lock:
             jobs.store.change(j, plan=settings["documents"], notify=True)  # 終わったら mail.py が知らせる
@@ -87,27 +104,41 @@ def take(path, size, settings, recorded=None, guess=False, again=False, inside=F
     return Taken(REFUSED if path.exists() else LATER)
 
 
-def take_group(group, settings, *when):
+def take_group(group, settings, *when, tell=None):
     """ひと続きの録音を 1 つのノートにする。つなげなければ、別々に取り込めるよう APART を返す。"""
     paths, size = [row[1] for row in group], sum(row[2] for row in group)
     if len(group) == 1:
-        return take(paths[0], size, settings, *when)
+        return take(paths[0], size, settings, *when, tell=tell)
     if shutil.disk_usage(jobs.store.root).free < 2 * size + jobs.FREE_FLOOR:
         return Taken(LATER)
+    made = False
     try:
         with recorder_parts.joined(paths) as path:
+            made, look = True, audio_files.fingerprint(path)
+            # 見出しの長さが実際より短いと、後ろが捨てられる。大きさでも確かめる
+            whole = path.stat().st_size >= size * 0.98 and recorder_parts.faithful(path, paths)
             done = take(path, path.stat().st_size, settings, *when)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        if not all(p.exists() for p in paths):  # 途中で抜かれた
+        if made:  # つなげたあとの失敗。別々に取り込むと、二重になる
+            raise
+        if not all(p.exists() for p in paths) or shutil.disk_usage(jobs.store.root).free < size:  # 途中で抜かれたか、空きが足りない
             return Taken(LATER)
         print("録音をつなげません:", type(exc).__name__, file=sys.stderr, flush=True)
         return Taken(APART)
+    kept = None
     if done.job:
         with jobs.lock:
             j = jobs.store.get(done.job)
             if j:
                 jobs.update(j, parts=len(group))
-    return done
+                whole = whole and look in (j.get("audioFingerprint"), j.get("extractedFingerprint"))
+                kept = audio_place.find(j, jobs.directory(j))
+    if whole and kept:  # 書いたものを読み直して確かめる
+        try:
+            whole = audio_files.fingerprint(kept) == look
+        except (OSError, ValueError):
+            whole = False
+    return done._replace(whole=bool(whole and kept))
 
 
 class Collector:
@@ -125,6 +156,7 @@ class Collector:
 
     def collect(self, source, folder, groups):
         """古い順に取り込む。残りがあれば True、済めば False。途中で外されたら、そこでやめて None。"""
+        trouble = None
         while groups:
             group = groups.pop(0)
             with self.settings.lock:
@@ -138,6 +170,13 @@ class Collector:
                 done, about = self.accept(source, group)
             except ValueError:  # 受け付けられない名前
                 done, about = Taken(REFUSED), {}
+            except PermissionError:
+                raise
+            except OSError as exc:
+                if exc.errno == errno.ENOSPC or not group[0][1].exists():
+                    raise
+                trouble = exc  # 読めない録音があっても、ほかは取り込む
+                continue
             if done.outcome == LATER:
                 return True
             if done.outcome == APART:
@@ -149,6 +188,8 @@ class Collector:
                 self.settings.save()
                 self.taken += done.outcome == CREATED
                 self.after(source, group, done)
+        if trouble:
+            raise trouble
         return False
 
     def after(self, source, group, done):

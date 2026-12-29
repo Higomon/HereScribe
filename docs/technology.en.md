@@ -68,6 +68,7 @@ The LLM's answer is not simply trusted:
 | Possible error | Safeguard |
 |---|---|
 | Phrases Whisper writes during silence, such as "Thanks for watching" | Removed when only Whisper produced them |
+| Whisper repeating the same sentence over and over where there is almost no speech | Its result for that part is dropped unless another recognizer heard the same words |
 | Endless repetition | Long runs of five or more repeats are cut to one |
 | Invented text | An answer longer than 1.5 times the longest candidate plus 40 characters is rejected, and Whisper's text is used |
 | Lost speech | The check described below |

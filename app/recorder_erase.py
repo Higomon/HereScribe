@@ -1,6 +1,5 @@
 """レコーダーの原本は、取り込んだ音声と照合してから消す。"""
 
-import contextlib
 import subprocess
 import time
 
@@ -11,18 +10,6 @@ import taking
 
 NO_ERASE = "レコーダーの録音を削除できません。書き込み禁止になっていないか確かめてください。"
 RETRY = 60  # 消せなかったとき、もう一度試すまでの秒数
-
-
-@contextlib.contextmanager
-def originals(group):
-    """結合後の音声とは指紋が違うので、原本ごとに控える。"""
-    fingerprints = {}
-    if len(group) > 1:
-        identities = {m: audio_files.identity(p) for m, p, _, _ in group}
-        fingerprints = {m: audio_files.fingerprint(p, jobs.shutdown) for m, p, _, _ in group}
-    yield fingerprints
-    if fingerprints and any(audio_files.identity(p) != identities[m] for m, p, _, _ in group):
-        fingerprints.clear()  # 結合中に変わった原本は消さない
 
 
 def safe(j):
@@ -117,6 +104,7 @@ class RecorderEraser:
                                     or copy != audio_files.identity(kept) or original != audio_files.identity(path)):
                                 continue
                             path.unlink()
+                            recorders.held.get(recorder["id"], set()).discard(mark)
                         recorders.glances.pop(mount, None)
                     gone.append(mark)
                 if recorders.troubles.get(recorder["id"]) == NO_ERASE:
