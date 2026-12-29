@@ -75,6 +75,8 @@ The recording goes to your computer, not to a company's server. Only your phone 
 <img src="docs/images/en-feature-4.png" width="408" alt="Redo only what is wrong. Add a word to your dictionary and redo that part. Changes are shown in color.">
 </p>
 
+If HereScribe gets a person’s name, company name or technical term wrong, add the correct spelling to the glossary. **[Transcribe just those sections again](docs/guide.en.md#when-names-or-technical-terms-are-wrong)**, compare the two versions and choose which changes to keep.
+
 <p>
 <img src="docs/images/en-feature-5.png" width="408" alt="Your own formats. Minutes, reports, clinic note drafts, or any template you write."> &nbsp;
 <img src="docs/images/en-feature-6.png" width="408" alt="One-file backup. Save audio, transcript and documents together. Import them again anytime.">
