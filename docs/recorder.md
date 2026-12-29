@@ -1,6 +1,6 @@
-# QZT社の小型ICレコーダーの使い方
+# ICレコーダーの例
 
-[READMEに戻る](../README.md#使い方) ・ [製品ページ（Amazon）](https://www.amazon.co.jp/dp/B0H14DMMRG)
+[READMEに戻る](../README.md#使い方) ・ [QZT社の小型ICレコーダー（Amazon）](https://www.amazon.co.jp/dp/B0H14DMMRG)
 
 ## 初めて使うとき
 
