@@ -102,6 +102,24 @@ class Parts(unittest.TestCase):
         block = [[1, 1, 1, 0, 0]] * 3 + [[0, 0, 0, 1, 1]] * 2
         self.assertEqual(kwargs["attention_mask"][0, 0].int().tolist(), block)
 
+    @unittest.skipUnless(sys.platform == "darwin", "Mac だけ")
+    def test_a_busy_disk_keeps_its_id(self):
+        """ディスクが読み書きで混んでいて diskutil が答えなくても、一度見分けた機器は見失わない。"""
+        import system_mac
+
+        name = system_mac.volume_uuid("/")
+        self.assertRegex(name, r"^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$")
+        self.assertEqual(system_mac.volume_uuid("/ありません"), "")
+        with patch.dict(system_mac.external, clear=True):
+            with patch.object(system_mac, "volume", side_effect=OSError):
+                self.assertEqual(system_mac.volume_id("/"), "")  # まだ外付けか分からない
+            with patch.object(system_mac, "volume", return_value=dict(Internal=False, VolumeUUID=name)):
+                self.assertEqual(system_mac.volume_id("/"), name)
+            with patch.object(system_mac, "volume", side_effect=OSError):
+                self.assertEqual(system_mac.volume_id("/"), name)
+                with patch.object(system_mac, "volume_uuid", return_value="別の機器"):
+                    self.assertEqual(system_mac.volume_id("/"), "")
+
     @unittest.skipIf(system.WINDOWS, "Mac だけ")
     def test_mac_lists_mounted_volumes(self):
         import system_mac

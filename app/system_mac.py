@@ -12,9 +12,11 @@ import pwd
 import re
 import signal
 import socket
+import struct
 import subprocess
 import threading
 import time
+import uuid
 
 HOME = Path.home() / "Library/Application Support/HereScribe"
 CURL = "/usr/bin/curl"
@@ -314,13 +316,35 @@ def volume(mount):
     return {} if info.get("Error") else info
 
 
+def volume_uuid(mount):
+    """diskutil と同じ識別子を、すぐに読む。ディスクが読み書きで混んでいると、diskutil は何十秒も答えない。なければ空。"""
+    want = struct.pack("=2H5I", 5, 0, 0, 0x80000000 | 0x00040000, 0, 0, 0)  # ATTR_VOL_INFO | ATTR_VOL_UUID
+    found = ctypes.create_string_buffer(64)
+    libc = ctypes.CDLL(None)
+    libc.getattrlist.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_ulong]
+    if libc.getattrlist(os.fsencode(mount), want, found, len(found), 0) or struct.unpack_from("=I", found)[0] != 20:
+        return ""
+    value = found.raw[4:20]
+    return str(uuid.UUID(bytes=value)).upper() if any(value) else ""
+
+
+external = {}  # (場所, 識別子, 印) → 外付けか。つないでいる間は変わらないので、diskutil には 1 回だけ聞く
+
+
 def volume_id(mount):
     """外付けのボリュームの識別子。内蔵のディスクやネットワークの場所は空。"""
     try:
+        name = volume_uuid(mount)
+        key = (str(mount), name, volume_stamp(mount))
+        if name and key in external:
+            return name if external[key] else ""
         info = volume(mount)
     except OSError:
         return ""
-    return "" if info.get("Internal", True) else str(info.get("VolumeUUID") or "")
+    outside, known = not info.get("Internal", True), str(info.get("VolumeUUID") or "")
+    if name and name == known:
+        external[key] = outside
+    return known if outside else ""
 
 
 def volume_stamp(mount):
@@ -361,7 +385,7 @@ def disk_id(path):
             if not known or known[0] != stamp or known[1] < now - 5:
                 name = ""  # 答えがないときも、少しの間は聞き直さない
                 with contextlib.suppress(OSError):
-                    name = str(volume(mount).get("VolumeUUID") or share(mount))
+                    name = volume_uuid(mount) or str(volume(mount).get("VolumeUUID") or share(mount))
                 known = disks[mount] = (stamp, time.monotonic(), name)
     if not known[2]:
         raise OSError("ディスクを見分けられません")
