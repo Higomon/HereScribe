@@ -200,7 +200,9 @@ class Auto(unittest.TestCase):
         rows = {r["name"]: r for r in auto.automation.recorders.listed()["rows"]}
         self.assertEqual({n: r["state"] for n, r in rows.items()}, {
             "old1.wav": "new", "old2.wav": "new", "next.wav": "done", "broken.wav": "failed"})
+        self.assertEqual(auto.automation.recorders.shown()[0]["counts"], {"done": 1, "new": 2, "failed": 1})
         self.assertTrue(auto.automation.recorders.fetch(rows["old1.wav"]["id"]))  # 1 件だけ選ぶ
+        self.assertEqual(auto.automation.recorders.shown()[0]["counts"], {"done": 1, "new": 1, "waiting": 1, "failed": 1})
         auto.automation.recorders.watch()
         self.assertEqual(self.names(), ["next.wav", "old1.wav"])
         self.assertFalse(auto.automation.recorders.fetch(rows["old1.wav"]["id"]))  # 二度は取り込まない
@@ -209,8 +211,68 @@ class Auto(unittest.TestCase):
         self.assertEqual(self.names(), ["next.wav", "old1.wav", "old2.wav"])
         self.assertFalse(auto.automation.recorders.fetch())
         self.assertEqual(auto.automation.recorders.listed()["new"], 0)
+        self.assertEqual(auto.automation.recorders.shown()[0]["counts"], {"done": 3, "failed": 1})
         for name in rows:
             self.assertNotIn(name, auto.automation.settings.path.read_text())
+
+    @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
+    def test_clear_history_keeps_audio_notes_and_skips_reconnect(self):
+        monitor = auto.automation.recorders
+        sound(self.recorder / "old.wav")
+        monitor.watch()
+        monitor.add(ID, False)
+        auto.automation.switch("erase", True)
+        sound(self.recorder / "first.wav")
+        sound(self.recorder / "second.wav")
+        self.reconnect()
+        first = next(r for r in monitor.recorded() if r["name"] == "first.wav")
+        notes = set(jobs.store.items)
+        self.assertEqual(len(notes), 2)
+        self.assertTrue(monitor.clear_history([first["history"]]))
+        self.assertEqual(monitor.shown()[0]["counts"], {"manual": 1, "new": 1, "done": 1})
+        self.assertEqual(monitor.listed()["history"], 1)
+        self.assertEqual(set(jobs.store.items), notes)
+        self.assertTrue((self.recorder / "first.wav").is_file())
+        # 再起動してつなぎ直しても、まだのものを一括で選んでも、消した分は取り込まない。
+        auto.automation.settings.load()
+        with patch.object(monitor, "accept", side_effect=AssertionError):
+            self.reconnect()
+        self.assertTrue(monitor.fetch())
+        monitor.watch()
+        self.assertIn(("first.wav", "manual"), self.shown())
+        self.assertFalse(monitor.fetch())
+        self.assertTrue(monitor.fetch(first["id"], ID))
+        monitor.watch()
+        self.assertEqual(monitor.shown()[0]["counts"], {"done": 3})
+        entry = auto.automation.settings["recorders"][0]["log"][first["id"]]
+        self.assertFalse(entry.get("erase"))
+        self.assertEqual(len(jobs.store.items), 3)  # 同じ録音は元のノートにつながる
+        self.assertFalse(monitor.clear_history([first["history"]]))  # 取り込み直す前の確認は無効
+
+    def test_clear_history_is_atomic_even_when_disconnected(self):
+        settings, monitor = auto.automation.settings, auto.automation.recorders
+        def recorder(key):
+            return dict(id=key, name=key, seen=["same"], log={"same": dict(job="gone", made=1)})
+
+        a, b = recorder("A"), recorder("B")
+        settings.save(recorders=[a, b])
+        ids = {r["recorder"]: r["history"] for r in monitor.recorded()}
+        self.assertNotEqual(ids["A"], ids["B"])
+        for invalid in (None, [], "all", [None]):
+            with self.assertRaises(ValueError):
+                monitor.clear_history(invalid)
+        with patch.object(settings, "save", side_effect=OSError):
+            with self.assertRaises(OSError):
+                monitor.clear_history(list(ids.values()))
+        self.assertEqual([a, b], [recorder("A"), recorder("B")])
+        self.assertTrue(monitor.clear_history([ids["A"]]))
+        self.assertFalse(monitor.clear_history(list(ids.values())))  # 片方は確認中に消えた
+        self.assertEqual(monitor.listed()["history"], 1)
+        self.assertEqual(b, recorder("B"))
+        self.assertTrue(monitor.clear_history([ids["B"]]))
+        settings.load()
+        self.assertEqual(monitor.recorded(), [])
+        self.assertEqual(len(settings["recorders"]), 2)
 
     @unittest.skipUnless(support.HAS_FFMPEG, "ffmpeg が必要")
     def test_plugged_recorder_is_shown(self):
@@ -283,16 +345,28 @@ class Auto(unittest.TestCase):
         url = support.serve(self)
         with support.sync_playwright() as w:
             browser = w.chromium.launch(channel="chrome")
-            for language, words in (("ja", ("録音を確認中", "インポート中 2／5件", "インポート済み 13件　未インポート 2件", "録音なし", "つなぎ直してください")),
-                                    ("en", ("checking", "importing 2 / 5", "Imported: 13　Not imported: 2", "No recordings", "Reconnect"))):
+            for language in ("ja", "en"):
                 rows[:] = [dict(base), dict(id="B", name="NO NAME 2", here=False, last=1798400000)]
                 p = browser.new_page(viewport=dict(width=1100, height=800), locale=language)
                 p.goto(url + "/#" + support.server.entry)
-                steps = ({}, dict(done=1, all=5), dict(done=5, made=5, total=15, imported=13, left=2), dict(made=0, all=0, done=0, total=0), dict(problem="レコーダーを読めません。つなぎ直してください。"))
-                for k, (step, word) in enumerate(zip(steps, words)):
+                steps = (
+                    ({}, "録音を確認中", "checking"),
+                    (dict(done=1, all=5), "インポート中 2／5件", "importing 2 / 5"),
+                    (dict(done=5, made=5, total=18, counts={"done": 16, "new": 2}),
+                     ["インポート済み 16件", "登録前の録音 2件"], ["Imported: 16", "Before registration: 2"]),
+                    (dict(total=6, counts=dict(waiting=1, failed=2, short=3)),
+                     ["インポート待ち 1件", "読み取り不可 2件", "3秒未満 3件"], ["Waiting: 1", "Unreadable: 2", "Under 3 seconds: 3"]),
+                    (dict(made=0, all=0, done=0, total=0, counts={}), "録音なし", "No recordings"),
+                    (dict(problem="レコーダーを読めません。つなぎ直してください。"), "つなぎ直してください", "Reconnect"),
+                )
+                for k, (step, ja, en) in enumerate(steps):
                     rows[0].update(step)
                     p.evaluate("refresh()")
-                    p.locator("#plugged button", has_text=word).wait_for()
+                    card = p.locator("#plugged button").first
+                    expected = ja if language == "ja" else en
+                    card.locator(".deviceNote", has_text=expected[0] if isinstance(expected, list) else expected).wait_for()
+                    if isinstance(expected, list):
+                        self.assertEqual(card.locator(".deviceNote small").all_text_contents(), expected)
                     if os.environ.get("SHOTS"):
                         p.screenshot(path=f"{os.environ['SHOTS']}/plugged-{language}-{k}.png")
                 p.click("#plugged button >> nth=0")
@@ -609,6 +683,7 @@ class Auto(unittest.TestCase):
         self.assertEqual([round(j["duration"]) for j in jobs.store.items.values()], [4])
         (short,) = [r for r in auto.automation.recorders.recorded() if r["state"] == "short"]
         self.assertFalse(auto.automation.recorders.fetch())
+        self.assertEqual(auto.automation.recorders.shown()[0]["counts"], {"done": 1, "short": 1})
         self.assertTrue(auto.automation.recorders.fetch(short["id"]))
         auto.automation.recorders.watch()
         self.assertEqual(sorted(round(j["duration"]) for j in jobs.store.items.values()), [1, 4])

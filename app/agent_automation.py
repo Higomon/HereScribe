@@ -83,10 +83,11 @@ TOOLS = [
     tool(
         "recorder_recordings",
         "List the recordings of registered voice recorders by date, newest first, and whether they are imported. "
-        "File names are not shown. new means it was on the recorder before registration and is not imported yet.",
+        "File names are not shown. new means present before registration. manual means the history was cleared. "
+        "Only rows with a history_id have import history.",
         dict(
             recorder=RECORDER,
-            state=dict(type="string", enum=["new", "waiting", "done", "failed", "short"]),
+            state=dict(type="string", enum=["new", "manual", "waiting", "done", "failed", "short"]),
             skip=dict(type="integer", minimum=0, maximum=100000, default=0, description="Leave out this many, to see the next ones."),
         ),
         read_only=True,
@@ -94,9 +95,22 @@ TOOLS = [
     tool(
         "import_recordings",
         "Import and transcribe recordings that are on a connected recorder. Give ids from recorder_recordings, or "
-        "all_new for every one not imported yet. One whose note was deleted (note_deleted) can be imported again by its id. "
+        "all_new for recordings from before registration. Use individual ids for manual or note_deleted recordings. "
         "Recordings imported this way are never deleted from the recorder.",
         dict(recorder=RECORDER, ids=dict(type="array", maxItems=100, items=dict(type="string", maxLength=128)), all_new=SWITCH),
+    ),
+    tool(
+        "clear_import_history",
+        "Clear selected recorder import history or all history in scope. Recorders stay registered. Audio and notes "
+        "stay. Cleared recordings will be available for manual import only. Requires confirmation.",
+        dict(
+            recorder=RECORDER,
+            history_ids=dict(type="array", maxItems=1000, items=dict(type="string", pattern="^[a-f0-9]{24}$"),
+                             description="Selected history_id values from recorder_recordings."),
+            all_history=dict(type="boolean", description="All history for the given recorder, or all recorders if omitted."),
+            confirm=CONFIRM,
+        ),
+        destructive=True,
     ),
     tool(
         "answer_waiting_audio",
@@ -234,7 +248,8 @@ def recorder_recordings(cookie, recorder=None, state=None, skip=0):
     found = json.loads(ask(cookie, "GET", f"/recorded/{recorder or '-'}/whole"))
     rows = [r for r in found["rows"] if state in (None, r["state"])]
     shown = [
-        dict(id=r["id"], recorder=r["recorder"], recorded=moment(r["made"]), state=r["state"], on_recorder=r["here"], note_deleted=r["deleted"])
+        dict(id=r["id"], recorder=r["recorder"], recorded=moment(r["made"]), state=r["state"], on_recorder=r["here"],
+             note_deleted=r["deleted"], history_id=r.get("history"))
         for r in rows[skip : skip + MAX_LISTED]
     ]
     return dict(
@@ -242,6 +257,20 @@ def recorder_recordings(cookie, recorder=None, state=None, skip=0):
         next_skip=skip + MAX_LISTED if len(rows) > skip + MAX_LISTED else None,
         new=found["new"],
     )
+
+
+def clear_import_history(cookie, recorder=None, history_ids=None, all_history=False, confirm=None):
+    if (history_ids is not None) == all_history or history_ids == []:
+        raise Failed("Give either history_ids or all_history.")
+    found = json.loads(ask(cookie, "GET", f"/recorded/{recorder or '-'}/whole"))
+    available = {r["history"] for r in found["rows"] if r.get("history")}
+    ids = sorted(available if all_history else set(history_ids))
+    if not ids or not available.issuperset(ids):
+        raise Failed("No matching import history. Check recorder_recordings.")
+    agreed(confirm, f"permanently clear {len(ids)} recorder import history entries, keeping audio and notes. "
+           "Cleared recordings will only be imported manually", recorder, ids)
+    ask(cookie, "POST", "/auto", dict(action="clearHistory", ids=ids))
+    return dict(cleared=len(ids))
 
 
 def import_recordings(cookie, recorder=None, ids=(), all_new=False):

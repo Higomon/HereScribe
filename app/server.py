@@ -570,6 +570,8 @@ class Handler(BaseHTTPRequestHandler):
             done = auto.automation.recorders.remove(data.get("id"), data.get("name"))
         elif action == "rename":
             done = auto.automation.recorders.rename(data.get("id"), data.get("name"))
+        elif action == "clearHistory":
+            done = auto.automation.recorders.clear_history(data.get("ids"))
         elif action == "fetch":
             mark = data.get("id")
             only = data.get("recorder")

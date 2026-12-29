@@ -644,6 +644,25 @@ class Settings(Base):
         self.assertTrue(self.agree("configure_automation", erase_from_recorder=True)["erase_from_recorder"])
         self.assertFalse(self.good("configure_automation", erase_from_recorder=False)["erase_from_recorder"])
 
+    def test_clear_import_history(self):
+        name = "clear_import_history"
+        log = {"a": dict(job="one", made=1), "b": dict(job="two", made=2)}
+        source = dict(id="A", name="Recorder", seen=list(log), log=log)
+        auto.automation.settings.save(recorders=[source])
+        rows = self.good("recorder_recordings")["recordings"]
+        one = [rows[0]["history_id"]]
+        self.bad(name)
+        self.bad(name, history_ids=[], all_history=True)
+        self.bad(name, history_ids=one, all_history=True)
+        self.bad(name, recorder="B", history_ids=one)
+        code = re.search(r"confirm (\w{8})", self.bad(name, all_history=True))[1]
+        self.assertEqual(len(source["log"]), 2)
+        self.assertEqual(self.agree(name, history_ids=one), {"cleared": 1})
+        self.assertIn("has changed", self.bad(name, all_history=True, confirm=code))
+        self.assertEqual(len(source["log"]), 1)
+        self.assertEqual(self.agree(name, recorder="A", all_history=True), {"cleared": 1})
+        self.assertFalse(self.good("recorder_recordings")["recordings"])
+
     def test_documents_are_all_or_nothing(self):
         custom = lambda name: dict(kind="custom", name=name, instructions="短く")
         self.bad("configure_automation", language="en", documents=[custom("日報"), dict(kind="custom", name="週報")])

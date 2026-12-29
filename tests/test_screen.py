@@ -914,14 +914,15 @@ class Screen(unittest.TestCase):
         def auto(route):
             if route.request.method == "POST":
                 asked.append(route.request.post_data_json)
-                rows[2]["state"] = "done"
+                if asked[-1]["action"] == "fetch":
+                    rows[2]["state"] = "done"
             route.fulfill(json=state)
 
         p.route("**/auto", auto)
         p.route(re.compile(r"/recorded(/|$)"), lambda r: r.fulfill(json=dict(rows=rows, total=12, new=sum(x["state"] == "new" for x in rows))))
         p.click("#menuOpen")
         p.click("#flowOpen")
-        p.wait_for_function("document.querySelector('#nowRecorded').textContent==='未インポート 2件'")
+        p.wait_for_function("document.querySelector('#nowRecorded').textContent==='登録前の録音 2件'")
         self.assertTrue(p.is_enabled("#documentsOpen"))
         self.shot("flow-2-ready")
         p.click("#autoErase")  # 元に戻せないので、オンにする前に確かめる
@@ -935,11 +936,11 @@ class Screen(unittest.TestCase):
             p.click("#yes")
         p.wait_for_function("document.querySelector('#autoErase').checked")
         self.assertEqual(asked.pop(), dict(action="erase", on=True))
-        rows[2]["state"] = "new"
         p.click("#recordedOpen")
         p.wait_for_selector("#recordedMore")
         self.shot("recorder")
         self.assertEqual(p.locator("#recordedList li").count(), 8)
+        self.assertEqual(p.inner_text("#recordedList").count("登録前の録音"), 2)
         self.assertIn("ノートは削除済み", p.inner_text("#recordedList"))
         p.wait_for_function("document.querySelectorAll('#recordedList button').length===4")
         p.click("#recordedAll")
@@ -954,6 +955,58 @@ class Screen(unittest.TestCase):
         self.assertTrue(p.is_hidden("#recordedMore"))
         p.click("#recordedClose")
         p.click("#flowClose")
+
+    def test_select_and_clear_recorder_history(self):
+        p, asked = self.page, []
+        devices = [dict(id="A", name="IC RECORDER", connected=True)]
+        state = dict(folder="", inbox="", synced=False, language="ja", problems={}, found=[], documents=[], recorders=devices)
+        rows = [dict(id=str(i), recorder="A", name=f"REC{i:02}.wav", made=1.798e9 - i * 60, here=True,
+                     deleted=i == 1, state="done", history=f"{i:024x}") for i in range(10)]
+        rows[0].update(state="new", history=None)
+
+        def auto(route):
+            if route.request.method == "POST":
+                data = route.request.post_data_json
+                asked.append(data)
+                for row in rows:
+                    if row["history"] in data["ids"]:
+                        row.update(state="manual", history=None, deleted=False)
+            route.fulfill(json=state)
+
+        def recorded(route):
+            shown = rows if route.request.url.endswith("/whole") else rows[:8]
+            route.fulfill(json=dict(rows=shown, total=len(rows), new=1, history=sum(bool(r["history"]) for r in rows)))
+
+        p.route("**/auto", auto)
+        p.route(re.compile(r"/recorded(/|$)"), recorded)
+        p.click("#menuOpen")
+        p.click("#flowOpen")
+        p.click("#recordedOpen")
+        p.click("#historyOpen")
+        p.wait_for_selector("#historyList input")
+        self.assertEqual(p.locator("#historyList input").count(), 9)
+        self.assertTrue(p.is_disabled("#historyClear"))
+        p.locator("#historyList label").first.click()
+        self.assertTrue(p.eval_on_selector("#historyAll", "el=>el.indeterminate"))
+        self.shot("history")
+        p.click("#historyClear")
+        self.assertIn("1件", p.inner_text("#target"))
+        self.assertIn("音声とノートは残ります", p.inner_text("#explain"))
+        p.click("#cancel")
+        self.assertEqual(asked, [])
+        p.click("#historyClear")
+        p.click("#yes")
+        p.locator("#recordedList small", has_text="手動インポート").first.wait_for()
+        self.assertEqual(asked, [dict(action="clearHistory", ids=[f"{1:024x}"])])
+        p.click("#historyOpen")
+        p.check("#historyAll")
+        p.click("#historyClear")
+        self.assertIn("8件", p.inner_text("#target"))
+        p.click("#yes")
+        p.wait_for_selector("#historyBox", state="hidden")
+        p.wait_for_selector("#historyOpen", state="hidden")
+        self.assertEqual(asked[-1], dict(action="clearHistory", ids=[f"{i:024x}" for i in range(2, 10)]))
+        self.assertIn("登録前の録音", p.inner_text("#recordedList"))
 
     def test_note_is_renamed_in_place(self):
         p, sent = self.page, []

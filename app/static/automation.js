@@ -20,6 +20,9 @@ function showFlow(r){
   $('flowNext').classList.toggle('off',!ready);
   for(const x of $('flowNext').querySelectorAll('button,select,input'))x.disabled=!ready;
 }
+function recorderCount(label,count){
+  return label+(lang==='en'?': ':' ')+count+t('件');
+}
 let showRecorder;
 function setupAuto(){
   const boxes=['flow','recorded','inbox','documents','folder'].map(k=>$(k+'Box')),languages=[...document.querySelectorAll('.autoLanguage')];
@@ -39,6 +42,12 @@ function setupAuto(){
   let shown='',documents='',recorded='',whole=false,only=null;  // only は、1 台だけの録音を見ているとき
   // レコーダーの録音と、取り込んだかどうか。初めは新しいものだけを出す。
   const FEW=8,recordedAt=s=>new Date(s*1000).toLocaleString(locale,{hourCycle:'h23',year:new Date(s*1000).getFullYear()===new Date().getFullYear()?undefined:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  const detail=d=>d.state==='new'?t('登録前の録音'):d.state==='manual'?t('手動インポート'):d.state==='failed'?t('読み取り不可'):d.state==='short'?t('3秒未満'):d.deleted?t('ノートは削除済み'):'';
+  const recordingText=(d,names,tag)=>{
+    const text=node(tag,''),when=recordedAt(d.made);
+    text.append(node('b','',d.name||when),node('small','',[names.get(d.recorder),d.name?when:'',detail(d)].filter(Boolean).join(' ・ ')));
+    return text;
+  };
   const showRecorded=async r=>{
     const list=r.recorders.length?await api('/recorded'+($('recordedBox').open?'/'+(only?only.id:'-')+(whole?'/whole':''):'')):{rows:[],total:0,new:0};
     const tag=JSON.stringify([list,whole]);
@@ -46,23 +55,77 @@ function setupAuto(){
     recorded=tag;
     const names=r.recorders.length>1&&!only?new Map(r.recorders.map(x=>[x.id,x.name])):new Map();
     $('recordedTitle').textContent=only?r.recorders.find(x=>x.id===only.id)?.name||only.name:t('レコーダーの録音');
-    $('recordedOpen').hidden=!list.total;$('nowRecorded').textContent=list.new?t('未インポート ')+list.new+t('件'):list.total+t('件');
+    $('recordedOpen').hidden=!list.total;$('nowRecorded').textContent=list.new?recorderCount(t('登録前の録音'),list.new):list.total+t('件');
+    $('historyOpen').hidden=!list.history;
+    $('historyOpen').onclick=()=>openHistory(new Map(r.recorders.map(x=>[x.id,x.name])));
     if(!list.total)$('recordedList').replaceChildren(node('li','',t('録音なし')));
     else $('recordedList').replaceChildren(...list.rows.slice(0,whole?undefined:FEW).map(d=>{
-      const li=node('li',''),text=node('div',''),when=recordedAt(d.made);
-      text.append(node('b','',d.name||when),node('small','',[names.get(d.recorder),d.name?when:'',d.state==='failed'?t('読み取り不可'):d.state==='short'?t('3秒未満'):d.deleted?t('ノートは削除済み'):''].filter(Boolean).join(' ・ ')));
-      li.append(text);
-      if(d.here&&(d.deleted||['new','failed','short'].includes(d.state))){
+      const li=node('li','');
+      li.append(recordingText(d,names,'div'));
+      if(d.here&&(d.deleted||['new','manual','failed','short'].includes(d.state))){
         const b=button(t('インポート'),'','',()=>act({action:'fetch',id:d.id,recorder:d.recorder}));
-        b.setAttribute('aria-label',(d.name||when)+' '+b.textContent);li.append(b);
+        b.setAttribute('aria-label',(d.name||recordedAt(d.made))+' '+b.textContent);li.append(b);
       }else if(!['failed','short'].includes(d.state))li.append(node('span','state',d.state==='waiting'?t('インポート待ち'):t('インポート済み')));
       return li;
     }));
-    $('recordedAll').hidden=list.new<2;$('recordedAll').textContent=t('残りをすべてインポート')+' '+list.new+t('件');
+    $('recordedAll').hidden=list.new<2;$('recordedAll').textContent=t('登録前の録音をすべてインポート')+' '+list.new+t('件');
     $('recordedAll').onclick=()=>promptAction(t('すべてインポートしますか？'),list.new+t('件'),t('順番に文字起こし。件数が多いと時間がかかる'),t('インポート'),()=>act({action:'fetch',recorder:only?.id}),true);
     $('recordedMore').hidden=whole||list.rows.length<=FEW;$('recordedMore').textContent=t('すべて表示')+' '+list.total+t('件');
   };
   $('recordedMore').onclick=()=>{whole=true;show()};
+  // 選択中に増えた履歴を巻き込まないよう、開いた時点の全件を使う。
+  const history=$('historyBox'),all=$('historyAll'),clear=$('historyClear'),list=$('historyList');
+  const selected=()=>Array.from(list.querySelectorAll('input:checked'),c=>c.value);
+  const countHistory=()=>{
+    const n=selected().length;
+    all.checked=n>0&&n===list.childElementCount;
+    all.indeterminate=n>0&&!all.checked;
+    clear.disabled=!n;
+    clear.textContent=n?recorderCount(t('履歴をクリア'),n):t('クリアする履歴を選択');
+  };
+  list.onchange=countHistory;
+  all.onchange=()=>{
+    for(const c of list.querySelectorAll('input'))c.checked=all.checked;
+    countHistory();
+  };
+  let historyRequest=0;
+  const openHistory=async names=>{
+    const request=++historyRequest;
+    $('historyPick').hidden=true;
+    $('historyState').textContent=t('録音を確認中');
+    history.showModal();
+    try{
+      const data=await api('/recorded/'+(only?.id||'-')+'/whole');
+      if(request!==historyRequest||!history.open)return;
+      const rows=data.rows.filter(d=>d.history);
+      $('historyState').textContent=rows.length?t('音声とノートは残る'):t('履歴なし');
+      $('historyTotal').textContent=rows.length+t('件');
+      list.replaceChildren(...rows.map(d=>{
+        const line=node('label','choice'),check=node('input','');
+        check.type='checkbox';check.value=d.history;
+        line.append(recordingText(d,names,'span'),check);
+        return line;
+      }));
+      countHistory();
+      $('historyPick').hidden=!rows.length;
+    }catch(e){if(request===historyRequest)$('historyState').textContent=problem(e)}
+  };
+  $('historyClose').onclick=()=>history.close();
+  history.addEventListener('close',()=>list.replaceChildren());
+  clear.onclick=async()=>{
+    const ids=selected();
+    if(!ids.length)return;
+    const details=t('音声とノートは残ります。次につないでも自動では取り込みません。消した履歴は元に戻せません。');
+    if(!await confirmAction(t('インポート履歴をクリアしますか？'),recorderCount(t('インポート履歴'),ids.length),details,t('履歴をクリア')))return;
+    clear.disabled=true;
+    try{
+      await api('/auto','POST',JSON.stringify({action:'clearHistory',ids}));
+      history.close();show();refresh();
+    }catch(e){
+      if(e.code===409){history.close();show()}
+      message(problem(e));
+    }finally{countHistory()}
+  };
   // 名前を押すと中身を直し、右のスイッチで自動作成を切り替える。
   let chosen=[];
   const setDocuments=kinds=>act({action:'documents',documents:kinds.map(kind=>({kind}))});

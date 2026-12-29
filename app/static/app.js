@@ -606,6 +606,18 @@ function showRoom(box,free,all,none){
   box.replaceChildren(node('small','',t('空き ')),free);
   if(all)box.append(node('small','',(lang==='en'?' / ':'／')+all));
 }
+function recorderStatus(r){
+  if(r.problem)return [say(r.problem)];
+  if(!r.here)return r.last?[t('最後の接続 ')+new Date(r.last*1000).toLocaleDateString(locale,{month:'numeric',day:'numeric'})]:[];
+  if(r.all===null)return [t('録音を確認中')];
+  if(r.done<r.all){
+    if(r.joining)return [r.joining+t('本の録音を結合中')];
+    return [t('インポート中 ')+(r.at||r.done+1)+(lang==='en'?' / ':'／')+r.all+t('件')+(r.percent==null?'':'　'+r.percent+'%')+(r.minutes?'　'+t('残り約')+spell(r.minutes):'')];
+  }
+  if(!r.total)return [t('録音なし')];
+  const labels={done:t('インポート済み'),new:t('登録前の録音'),manual:t('手動インポート'),waiting:t('インポート待ち'),failed:t('読み取り不可'),short:t('3秒未満')};
+  return Object.keys(labels).filter(k=>r.counts[k]).map(k=>recorderCount(labels[k],r.counts[k]));
+}
 // 登録済みのレコーダー。つながっているか、取り込みの進み、空き容量。押すと、中の録音と、取り込んだかどうかを見られる。
 let pluggedFor='';
 function showPlugged(rows){
@@ -614,15 +626,15 @@ function showPlugged(rows){
   pluggedFor=now;box.hidden=!rows.length;
   box.replaceChildren(...rows.map(r=>{
     const b=node('button','');
-    const text=r.problem?say(r.problem):!r.here?(r.last?t('最後の接続 ')+new Date(r.last*1000).toLocaleDateString(locale,{month:'numeric',day:'numeric'}):''):
-      r.all===null?t('録音を確認中'):r.done<r.all?r.joining?r.joining+t('本の録音を結合中'):t('インポート中 ')+(r.at||r.done+1)+(lang==='en'?' / ':'／')+r.all+t('件')+(r.percent==null?'':'　'+r.percent+'%')+(r.minutes?'　'+t('残り約')+spell(r.minutes):''):r.total?t('インポート済み ')+r.imported+t('件')+'　'+t('未インポート ')+r.left+t('件'):t('録音なし');
     b.className='device'+(r.here?'':' away');
-    b.innerHTML='<span class="deviceName"><svg class="i" aria-hidden="true"><use href="#recorderIcon"/></svg><b></b><svg class="i go" aria-hidden="true"><use href="#chev"/></svg></span><span class="deviceLeft"></span><span class="deviceBar" aria-hidden="true"><i></i></span><span class="deviceNote"><small></small></span>';
+    b.innerHTML='<span class="deviceName"><svg class="i" aria-hidden="true"><use href="#recorderIcon"/></svg><b></b><svg class="i go" aria-hidden="true"><use href="#chev"/></svg></span><span class="deviceLeft"></span><span class="deviceBar" aria-hidden="true"><i></i></span><span class="deviceNote"></span>';
     b.querySelector('.i').dataset.tip=t('ICレコーダー');b.querySelector('b').textContent=r.name;
     showRoom(b.querySelector('.deviceLeft'),r.here&&r.bytes&&readableSize(r.free),r.bytes&&readableSize(r.bytes),r.here?t('接続中'):t('未接続'));
     b.querySelector('.deviceBar i').style.width=r.here&&r.bytes?(1-r.free/r.bytes)*100+'%':0;
     b.querySelector('.deviceBar').classList.toggle('none',!r.here||!r.bytes);
-    b.querySelector('small:not(.deviceLeft small)').textContent=text;b.querySelector('.deviceNote').classList.toggle('bad',!!r.problem);
+    const note=b.querySelector('.deviceNote');
+    note.replaceChildren(...recorderStatus(r).map(text=>node('small','',text)));
+    note.classList.toggle('bad',!!r.problem);
     b.setAttribute('aria-haspopup','dialog');b.onclick=()=>showRecorder(r);
     return b;
   }));

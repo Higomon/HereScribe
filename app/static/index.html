@@ -221,6 +221,16 @@
 <dialog id="recordedBox" class="fileDialog panel" aria-labelledby="recordedTitle">
 <div class="fileHead"><button id="recordedClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="recordedTitle" tabindex="-1" autofocus>レコーダーの録音</h2></div>
 <div class="group rows"><ul id="recordedList" aria-label="レコーダーの録音"></ul><button id="recordedAll" hidden></button><button id="recordedMore" hidden></button></div>
+<div class="group rows"><button id="historyOpen" aria-haspopup="dialog" hidden><b class="withPath">インポート履歴をクリア<small>音声とノートは残る</small></b><svg class="i go" aria-hidden="true"><use href="#chev"/></svg></button></div>
+</dialog>
+<dialog id="historyBox" class="fileDialog panel" aria-labelledby="historyTitle">
+<div class="fileHead"><button id="historyClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="historyTitle" tabindex="-1" autofocus>インポート履歴</h2></div>
+<p id="historyState" class="foot" role="status"></p>
+<div id="historyPick" hidden>
+<div class="group rows"><label class="choice"><span>すべて選択<small id="historyTotal"></small></span><input type="checkbox" id="historyAll"></label></div>
+<div class="group rows" id="historyList" role="group" aria-label="インポート履歴"></div>
+<div class="soundsEnd"><button id="historyClear" class="danger wide" disabled></button></div>
+</div>
 </dialog>
 <dialog id="inboxBox" class="fileDialog panel" aria-labelledby="inboxTitle">
 <div class="fileHead"><button id="inboxClose" class="back" aria-label="戻る"><svg class="i"><use href="#backArrow"/></svg></button><h2 id="inboxTitle" tabindex="-1" autofocus>AirDrop・フォルダの文字起こし</h2></div>

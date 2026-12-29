@@ -3,9 +3,13 @@
 もとの録音は変えない。消すのは recorder_erase.py で、利用者がオンにしたときだけ。時刻を書くのは recorder_clock.py で、初めはオン。
 """
 
+from collections import Counter
 import contextlib
 import errno
+import hashlib
 import itertools
+import json
+import secrets
 import shutil
 import subprocess
 import sys
@@ -42,17 +46,28 @@ def dated(source, mark, name, made):
     return (now, True) if when > now + CLOCK or older else (when, False)
 
 
-def status(mark, entry, seen):
+def history_id(key, mark, entry):
+    """同じ録音が別のレコーダーにもある場合や、確認中に取り込み直した場合を区別する。"""
+    if "history" in entry:
+        return entry["history"]
+    # 番号を保存していなかった版の履歴にも、読み取りだけで同じ番号を付ける。
+    data = json.dumps([key, mark, entry], sort_keys=True)
+    return hashlib.sha256(data.encode()).hexdigest()[:24]
+
+
+def status(mark, entry, seen, manual):
     """取り込んだかどうか。最初の画面の件数と、一覧で同じ見分け方をする。"""
     if entry:
         return "done" if entry["job"] else "short" if entry.get("short") else "failed"
     # 登録の前から入っていた録音か、記録を付ける前の版で取り込んだ録音は new。同じ録音のノートがあれば、インポートのときに中身で気づく
+    if mark in manual:
+        return "manual"
     return "new" if mark in seen else "waiting"
 
 
 def takeable(row):
     """選んで取り込めるか。ノートを消した録音は、もう一度取り込める。"""
-    return row["state"] in ("new", "failed", "short") or row["deleted"]
+    return row["state"] in ("new", "manual", "failed", "short") or row["deleted"]
 
 
 def too_short(source, group):
@@ -145,8 +160,10 @@ class RecorderMonitor(taking.Collector):
                 if path:
                     row.update(done=done, all=count, made=made)
                     held, log, seen = self.held.get(r["id"], ()), r.get("log", {}), set(r["seen"])
-                    states = [status(m, log.get(m), seen) for m in held]
-                    row.update(total=len(held), imported=states.count("done"), left=states.count("new") + states.count("waiting"))
+                    manual = set(r.get("manual", ()))
+                    counts = Counter(status(m, log.get(m), seen, manual) for m in held)
+                    # 更新前から開いている画面には従来の合計も返す。
+                    row.update(total=len(held), counts=counts, imported=counts["done"], left=counts["new"] + counts["manual"] + counts["waiting"])
                     if done < (count or 0):
                         now = self.reading.get(r["id"], {})
                         row.update({k: v for k, v in now.items() if k != "files"}, at=min(count, done + now.get("files", 0) + 1))
@@ -268,7 +285,7 @@ class RecorderMonitor(taking.Collector):
 
     def note(self, source, group, done, about):
         for mark, _, _, made in group:
-            entry = dict(job=done.job, made=made, **(dict(short=True) if about.get("short") else {}))
+            entry = dict(job=done.job, made=made, history=secrets.token_hex(12), **(dict(short=True) if about.get("short") else {}))
             chosen = mark in source.get("asked", [])  # 画面で選んで取り込んだもの。前から入っていた録音なので、消さない
             self.eraser.remember(entry, mark, about.get("fingerprints", {}), chosen)
             source.setdefault("log", {})[mark] = entry
@@ -346,12 +363,13 @@ class RecorderMonitor(taking.Collector):
         with self.settings.lock:
             found = self.places()
             sources = [
-                (r["id"], found.get(r["id"]), set(r["seen"]), dict(r.get("log", {}))) for r in self.settings["recorders"]
+                (r["id"], found.get(r["id"]), set(r["seen"]), set(r.get("manual", ())), dict(r.get("log", {})))
+                for r in self.settings["recorders"]
             ]
         with jobs.lock:
             notes = {j["id"]: j.get("original", j["name"]) for j in jobs.store.living()}
         rows = []
-        for key, path, seen, log in sources:
+        for key, path, seen, manual, log in sources:
             there = {r[0]: r for r in self.inside(path)} if path else {}
             for mark in there.keys() | log.keys():
                 row, entry = there.get(mark), log.get(mark)
@@ -364,7 +382,8 @@ class RecorderMonitor(taking.Collector):
                         id=mark,
                         name=name,
                         made=entry["made"] if entry else row[3],
-                        state=status(mark, entry, seen),
+                        state=status(mark, entry, seen, manual),
+                        history=history_id(key, mark, entry) if entry else None,
                         here=bool(row),
                         deleted=bool(entry and entry["job"] and entry["job"] not in notes),
                     )
@@ -373,7 +392,35 @@ class RecorderMonitor(taking.Collector):
 
     def listed(self, only=None, whole=False):
         rows = [r for r in self.recorded() if only in (None, r["recorder"])]
-        return dict(rows=rows if whole else rows[:MAX_ROWS], total=len(rows), new=sum(r["state"] == "new" for r in rows))
+        return dict(rows=rows if whole else rows[:MAX_ROWS], total=len(rows), new=sum(r["state"] == "new" for r in rows),
+                    history=sum(bool(r["history"]) for r in rows))
+
+    def clear_history(self, ids):
+        """選択した履歴だけを一括で消す。seen は残し、再接続でも自動で取り込まない。"""
+        if not isinstance(ids, list) or not ids or not all(isinstance(k, str) and len(k) == 24 for k in ids):
+            raise ValueError
+        wanted = set(ids)
+        with self.settings.lock:
+            changes = []
+            for r in self.settings["recorders"]:
+                log = r.get("log", {})
+                marks = {m for m, entry in log.items() if history_id(r["id"], m, entry) in wanted}
+                if marks:
+                    changes.append((r, r.copy(), marks))
+            if sum(len(marks) for _, _, marks in changes) != len(wanted):
+                return False
+            # 見回り中のレコーダーのオブジェクトは入れ替えない。
+            for r, old, marks in changes:
+                r["log"] = {m: e for m, e in old["log"].items() if m not in marks}
+                r["manual"] = sorted(set(old.get("manual", ())) | marks)
+            try:
+                self.settings.save()
+            except OSError:
+                for r, old, _ in changes:
+                    r.clear()
+                    r.update(old)
+                raise
+        return True
 
     def fetch(self, mark=None, only=None):
         """取り込んでいない録音を取り込む。印がなければ、まだのもの全部（only があれば、そのレコーダーの分だけ）。読めなかった録音は、選んだときだけ。"""
@@ -398,6 +445,8 @@ class RecorderMonitor(taking.Collector):
                 if marks:
                     recorder["asked"] = [*recorder.get("asked", []), *marks]  # 前から入っていた録音。古くてよい
                     recorder["seen"] = [m for m in recorder["seen"] if m not in marks]
+                    if "manual" in recorder:
+                        recorder["manual"] = [m for m in recorder["manual"] if m not in marks]
                     for m in marks:
                         recorder.get("log", {}).pop(m, None)
                     self.retry[recorder["id"]] = time.monotonic()
