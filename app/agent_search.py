@@ -10,8 +10,8 @@ FOLDER = dict(type="string", description="Absolute path of an existing private, 
 TOKEN = dict(KEY, description="The request key from ask_notes.")
 TOOLS = [
     tool("list_local_models", "List installed local models available to ask_notes. Heavy models may be slow.", {}, read_only=True),
-    tool("search_notes", "Search current transcript text without AI. Supply query or date. Omit id for all notes. "
-         "Returns counts and positions only. Set folder to save quotes locally. Never open the file.",
+    tool("search_notes", "Search current transcript text without AI. Supply query (words or an hs- citation ID) or date. Omit id for all notes. "
+         "Returns counts, IDs, versions and positions. Set folder to save quotes locally. Never open the file.",
          dict(SCOPE, query=QUERY, folder=FOLDER, offset=dict(type="integer", minimum=0, maximum=10000000))),
     tool("ask_notes", "Ask a local model about conversations. Omit id for all notes. Choose a model from list_local_models. "
          "Poll note_answer with the returned key and a local folder. Questions typed here may reach the editor's AI.",
@@ -35,7 +35,7 @@ def save(folder, data):
     for n, hit in enumerate(data["hits"], 1):
         when = ("~" if hit["guess"] else "") + moment(hit["recorded"]) if hit["recorded"] else "?"
         speaker = hit["speaker"] + (" (?)" if hit["speaker"] and not hit["renamed"] else "")
-        lines += [f'[{n}] {hit["name"]}  {when}  +{hit["label"]}  {speaker}', hit["before"], "▶ " + hit["text"], hit["after"], ""]
+        lines += [f'[{n}] {hit["name"]}  {when}  +{hit["label"]}  {speaker}', hit["citation"], hit["before"], "▶ " + hit["text"], hit["after"], ""]
     blob = "\n".join(lines).strip().encode()
     return str(write_new(folder, "HereScribe.txt", lambda out: out.write(blob)))
 
@@ -43,7 +43,7 @@ def save(folder, data):
 def search_notes(cookie, folder=None, offset=0, **args):
     place = local(folder) if folder is not None else None
     data = json.loads(ask(cookie, "POST", "/search", dict(args, offset=offset)))
-    hits = [dict(id=h["id"], start=h["start"], end=h["end"], index=h["index"]) for h in data["hits"]]
+    hits = [dict(id=h["id"], citation=h["citation"], version=h["version"], start=h["start"], end=h["end"], index=h["index"]) for h in data["hits"]]
     result = dict(count=data["count"], hits=hits)
     if offset + len(hits) < data["count"]:
         result["next_offset"] = offset + len(hits)

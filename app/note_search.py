@@ -11,6 +11,7 @@ import unicodedata
 import config
 import jobs
 import note_store
+import note_markdown
 import ollama
 
 
@@ -64,6 +65,7 @@ def excerpt(j, note, i, at):
     quote = ("…" if left else "") + text[left:left + 700] + ("…" if len(text) > left + 700 else "")
     return dict(
         id=j["id"], name=j["name"], transcribed=j.get("transcribed"), recorded=j.get("recorded"), created=j["created"], guess=bool(j.get("guess")),
+        citation=note_markdown.citation(j["id"], row["refs"][0]),
         index=i, version=note["version"], start=row["start"], end=row["end"], label=row["label"],
         source=source(j, row["start"]), speaker=row["speaker"], renamed=row["speaker"] != row["initialSpeaker"],
         edited=text != row["original"], text=quote,
@@ -99,13 +101,14 @@ def terms(query):
 def search(args, stop=None):
     key, day, query, offset = args
     ai = stop is not None
+    ref = None if ai else note_markdown.CITATION.fullmatch(query)
     words = terms(query) if ai else [(query, 1)]
     count, found, seen = 0, [], []
     candidates = sorted(jobs.store.living(), key=stamp, reverse=True)
     for j in candidates:
         if ai and stop.is_set():
             return [], 0, []
-        if key and key != j["id"]:
+        if (key and key != j["id"]) or (ref and ref[1] != j["id"]):
             continue
         # 一度に 1 件だけロックして読み、照合中はほかの編集を止めない。
         with jobs.lock:
@@ -120,10 +123,13 @@ def search(args, stop=None):
             if ai and stop.is_set():
                 return [], 0, []
             text = fold(row["text"])
-            if not text:
+            if ref:
+                if ref[2] not in row["refs"]:
+                    continue
+            elif not text:
                 continue
             if not ai:
-                at = text.find(query)
+                at = 0 if ref else text.find(query)
                 if at < 0:
                     continue
                 if offset <= count < offset + 50:

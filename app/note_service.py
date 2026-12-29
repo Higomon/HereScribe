@@ -11,6 +11,7 @@ import dropped
 import formats
 import jobs
 import note_archive
+import note_markdown
 import note_store
 import redo
 import reports
@@ -191,6 +192,15 @@ class Note:
             jobs.update(self.j, records={k: r for k, r in self.j["records"].items() if k not in kinds}, sources=sources)
             for k in kinds:
                 (self.folder / k).unlink(missing_ok=True)
+
+    def markdown(self, version):
+        with jobs.lock:
+            self._alive(text=True)
+            note = note_store.read(self.folder)
+            if version is not None and version != note["version"]:
+                raise Stale
+            meta = dict(self.j, language=jobs.language(self.j))
+        return note_markdown.render(meta, note).encode("utf-8")
 
     def archive(self, version):
         """書き出すファイル。version は、画面が見ている版。"""

@@ -27,6 +27,13 @@ TOOLS = [
         ["id", "folder"],
     ),
     tool(
+        "save_markdown",
+        "Save the current transcript as Markdown with YAML metadata, timestamps, speakers and citation IDs. "
+        "Find a citation again with search_notes. Never open the exported file.",
+        dict(id=KEY, folder=FOLDER),
+        ["id", "folder"],
+    ),
+    tool(
         "save_note_file",
         "Save one note as a .herescribe file that HereScribe can import on this or another computer, with its audio or "
         "without. For all notes at once use backup.",
@@ -76,6 +83,13 @@ def save_audio(cookie, id, folder, version="clear"):
     suffix = ".m4a" if version == "clear" else ".mp3" if j.get("extractedFingerprint") else Path(j["name"]).suffix
     write_new(folder, Path(j["name"]).stem + suffix, lambda out: fetch(cookie, id, "clear" if version == "clear" else "audio", out))
     return dict(ready=True, folder=str(folder), type=suffix, note=UNNAMED)
+
+
+def save_markdown(cookie, id, folder):
+    place = local(folder)
+    data = ask(cookie, "GET", f"/jobs/{id}/markdown")
+    path = write_new(place, f"HereScribe-{id}.md", lambda out: out.write(data))
+    return dict(path=str(path))
 
 
 def save_note_file(cookie, id, folder, include_audio=True):

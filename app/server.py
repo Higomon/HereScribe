@@ -153,7 +153,7 @@ class Server(ThreadingHTTPServer):
             self.seats.release()
 
 
-NOTE_OPS = ("note", "name", "doubts", "redo", "backup")
+NOTE_OPS = ("markdown", "note", "name", "doubts", "redo", "backup")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -889,6 +889,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, note.read())
             if op == "redo":
                 return self.reply(200, note.redo())
+            if op == "markdown":
+                return self.reply(200, note.markdown(self.headers.get("X-Note-Version")), "text/markdown; charset=utf-8")
             if op == "backup":
                 return self.archive(note)
             if reports.is_report(op):

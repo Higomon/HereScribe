@@ -183,7 +183,18 @@ function hitRow(h,q){
   });
   more.hidden=!h.before&&!h.after;
   more.setAttribute('aria-expanded',false);
-  el.append(play,more,button(t('全文で見る'),'','',()=>visitHit(h,false)));
+  const cite=button(t('引用IDをコピー'),'','',async()=>{
+    try{
+      await copyText(h.citation);
+      cite.textContent=t('コピー済み');
+      setTimeout(()=>cite.textContent=t('引用IDをコピー'),1800);
+    }catch{
+      const id=node('input','');
+      id.readOnly=true;id.value=h.citation;
+      cite.replaceWith(id);id.select();
+    }
+  });
+  el.append(play,more,button(t('全文で見る'),'','',()=>visitHit(h,false)),cite);
   return el;
 }
 async function runQuery(force=false,offset=0){

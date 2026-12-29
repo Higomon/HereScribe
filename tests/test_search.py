@@ -58,7 +58,8 @@ class Search(test_agent.Base):
         self.bad("search_notes", query="写真", folder=".")
         note_service.Note(self.first).edit(dict(version="0", changes={"1": "ＡＢＣに差し替え"}))
         result = self.good("search_notes", query="abc", folder=str(self.out))
-        self.assertEqual(result["hits"], [dict(id=self.first["id"], index=1, start=7, end=14)])
+        self.assertEqual(result["hits"], [dict(id=self.first["id"], index=1, start=7, end=14,
+                                              citation=f"hs-{self.first['id']}-s2", version=self.first["version"])])
         support.private(self, Path(result["path"]), 0o600)
         hits, count, seen = note_search.search(note_search.options(dict(query="写真")))
         self.assertEqual(count, 1)
@@ -67,6 +68,58 @@ class Search(test_agent.Base):
         self.assertFalse(note_search.current(seen))
         self.assertEqual(self.good("search_notes", query="写真")["count"], 0)
         self.assertFalse(self.checked)
+
+    def test_markdown_and_citations_survive_edit_split_and_join(self):
+        key = self.first["id"]
+        note = note_service.Note(self.first)
+        def export():
+            path = Path(self.good("save_markdown", id=key, folder=str(self.out))["path"])
+            support.private(self, path, 0o600)
+            self.assertEqual(path.suffix, ".md")
+            return path.read_text()
+        before = export()
+        ref = self.good("search_notes", query="チラシ")["hits"][0]["citation"]
+        self.assertIn(ref, before)
+        v = note.edit(dict(version="0", changes={"1": "修正済み"}, speakers={"1": "担当者"}))["version"]
+        with self.assertRaises(note_service.Stale):
+            note.markdown("0")
+        v = note.edit(dict(version=v, changes={}, split=dict(index=0, at=2, speaker="話者2")))["version"]
+        hit = self.good("search_notes", query=ref)["hits"][0]
+        self.assertEqual((hit["id"], hit["index"], hit["version"]), (key, 2, v))
+        self.assertFalse(self.good("search_notes", query=ref, id=self.second["id"])["hits"])
+        changed = export()
+        self.assertNotIn("チラシ", changed)
+        for expected in (ref, "修正済み", "担当者", "edited: true", "speaker_renamed: true"):
+            self.assertIn(expected, changed)
+        note.edit(dict(version=v, changes={}, join=2))
+        self.assertEqual(self.good("search_notes", query=ref)["hits"][0]["index"], 1)
+        self.assertIn("aliases: [", export())
+        self.assertEqual(len(list(self.out.glob("*.md"))), 3)
+
+    def test_markdown_metadata_and_literal_text(self):
+        import note_markdown
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("YAML の検査には PyYAML が必要")
+        name = '注意: "true" #見出し'
+        speaker = 'A: #1'
+        part = dict(start=3723.125, end=None, speaker=speaker, initialSpeaker="話者1",
+                    text="![画像](https://invalid.example)\n<script>\n---\n## 変更", original="旧本文", refs=["s1"])
+        job = dict(self.first, name=name+".wav", guess=True, language="ja")
+        export = note_markdown.render(job, dict(version="0", parts=[part]))
+        _, front, body = export.split("---\n", 2)
+        meta = yaml.safe_load(front)
+        self.assertEqual((meta["title"], meta["version"], meta["speakers"]), (name, "0", [speaker]))
+        self.assertTrue(meta["recorded_estimated"])
+        row = meta["segments"][0]
+        self.assertEqual((row["start_sec"], row["end_sec"]), (3723.125, None))
+        self.assertIn(row["id"], body)
+        self.assertIn("01:02:03.125", body)
+        self.assertNotIn("旧本文", export)
+        self.assertNotIn("<script>", body)
+        self.assertNotIn("![", body)
+        self.assertNotIn("\n## 変更", body)
 
     def test_question_never_returns_text(self):
         self.assertEqual(self.good("list_local_models")["models"], [support.MODEL])
@@ -160,6 +213,10 @@ class Search(test_agent.Base):
         page.wait_for_selector(".answer")
         self.assertEqual(page.locator(".matchRow").count(), 2)
         shot("answer")
+        page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>window.copiedID=t}})")
+        page.locator(".matchRow").first.get_by_text("引用IDをコピー").click()
+        ref = page.evaluate("window.copiedID")
+        self.assertRegex(ref, r"^hs-[0-9a-f]{32}-s2$")
         page.locator(".matchRow button").nth(1).click()
         page.wait_for_selector(".context")
         page.locator(".matchRow button").nth(2).click()
@@ -176,10 +233,11 @@ class Search(test_agent.Base):
         page.press("#queryInput", "Enter")
         page.locator("#queryStatus", has_text="見つかりません").wait_for()
         self.assertEqual(page.input_value("#queryScope"), "one")
-        page.fill("#queryInput", "写真")
+        page.fill("#queryInput", ref)
         page.click("#querySend")
         page.wait_for_selector(".matchRow")
         self.assertEqual(page.locator(".matchRow").count(), 1)
+        self.assertIn("写真", page.locator(".matchRow .quote").text_content())
         page.click("#endQuery")
         page.click("#back")
         page.wait_for_selector("#results .answer")

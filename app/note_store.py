@@ -81,6 +81,9 @@ def read(folder: Path):
         t = int(p["start"])
         if p.get("joined"):
             p["label"] = f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}"
+    # 初回は順番から決め、分割・結合でずれた分だけ changes に保存する。
+    for i, row in enumerate(rows):
+        row["refs"] = state.get("refs", {}).get(str(i), [f"s{i + 1}"])
     return dict(parts=[tidy(p) for p in rows], version=state["version"], footer=footer)
 
 
@@ -147,7 +150,8 @@ def split(part, at, speaker):
     tail = [[p - cut, max(a, when), b] for p, a, b in cues if p > cut and max(a, when) < b]
     return [
         dict(part, end=when, original=original[:cut], text=text[:at], cues=head),
-        dict(part, start=when, original=original[cut:], text=text[at:], cues=tail, speaker=speaker, joined=True, apart=text[at - 1].isspace()),
+        dict(part, refs=["x" + secrets.token_hex(8)], start=when, original=original[cut:], text=text[at:],
+             cues=tail, speaker=speaker, joined=True, apart=text[at - 1].isspace()),
     ]
 
 
@@ -175,6 +179,8 @@ def join(parts, i):
         )
     cues = first + [[p + shift, x, y] for p, x, y in second]
     parts[i - 1 : i + 1] = [dict(a, end=b["end"], original=original, text=text, cues=cues)]
+    if "refs" in a and "refs" in b:
+        parts[i - 1]["refs"] = a["refs"] + b["refs"]
     if a["base"] != b["base"]:  # 元は別の区間。ひとまとまりとして保存する
         for p in parts:
             if p["base"] in (a["base"], b["base"]):
@@ -225,6 +231,9 @@ def write(folder, parts, *, alternate=None, started=None):
             speakers[key] = group[0]["speaker"]
     version = secrets.token_hex(12)
     state = dict(changes=changes, speakers=speakers, pieces=pieces, last=last, version=version)
+    refs = {str(i): p["refs"] for i, p in enumerate(parts) if "refs" in p and p["refs"] != [f"s{i + 1}"]}
+    if refs:
+        state["refs"] = refs
     if alternate is None:
         alternate = edits(folder).get("alternate")
     if alternate:
@@ -259,12 +268,15 @@ def relabel(folder, fresh, started=None):
     for (label, name), _ in shared.most_common():
         if label not in names and name not in names.values():
             names[label] = name
-    base, parts = [], []
+    base, parts, seen = [], [], set()
     for i, q in enumerate(fresh):
         speaker = names.get(q["speaker"], q["speaker"])
         row = {k: q[k] for k in ("start", "end", "original", "cues") if q.get(k) is not None or k == "end"}
         base.append(dict(row, speaker=speaker))
-        parts.append(dict(row, base=i, speaker=speaker, initialSpeaker=speaker, text=q.get("text", q["original"])))
+        source = q["from"]
+        refs = ["x" + secrets.token_hex(8)] if source in seen else old[source]["refs"]
+        seen.add(source)
+        parts.append(dict(row, refs=refs, base=i, speaker=speaker, initialSpeaker=speaker, text=q.get("text", q["original"])))
     temp = folder / "speakers.tmp"
     temp.write_text(json.dumps(base, ensure_ascii=False))
     # 使っていない方に書き、手修正と一緒に参照先を切り替える。

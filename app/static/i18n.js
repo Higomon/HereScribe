@@ -216,7 +216,7 @@ const EN={
   '声を強調':'Clear voice','原音':'Original','声を強調した音声（M4A）':'Clear voice audio (M4A)','雑音を抑え、声を大きくした音声のみ':'Audio only, with less noise and louder voices','聞く音':'Sound','（スペースキー）':' (Space)','ここで分割':'Split here','残り':'','か所を表示':' more','上と結合':'Join above','下と結合':'Join below','長すぎるため結合できません。':'Too long to join.',
   'Tailscaleを開く':'Open Tailscale','準備しています。':'Getting ready.','管理画面を開く':'Open admin console',
   '端末を追加':'Add device','登録した端末':'Registered devices',
-  'コピー済み':'Copied',
+  'コピー済み':'Copied','引用IDをコピー':'Copy citation ID',
   'スマホ・PC':'Phone and PC',
   'スマホで読み取るQRコード':'QR code to scan with your phone',
   // ノート
@@ -290,6 +290,7 @@ const EN={
   '文字起こしを開始':'Start transcription','文字起こしの進み具合':'Transcription status','文字起こしの進捗':'Transcription progress','TXTで保存':'Save as TXT',
   'ノート一覧':'Notes','ファイル名で検索':'Search by file name','ノートをインポート':'Import note','作成したノートがここに並びます。':'Your notes appear here.','該当するノートはありません。':'No matching notes.',
   '戻る':'Back','閉じる':'Close','音声付き':'With audio','キャンセル':'Cancel','インポート':'Import',
+  'Markdown（MD）':'Markdown (MD)','文字起こし全文・話者・時刻・引用ID（YAML付き）':'Full transcript, speakers, times and citation IDs (with YAML)',
   'この端末に保存':'Save to this device','音声付きノート':'Note with audio','ノートのみ':'Note only','本文・話者・時刻・作成文書（音声なし）':'Text, speakers, times and documents (no audio)','テキスト（TXT）':'Text (TXT)',
   '話者名':'Speaker name','名前を入力':'Enter a name','同じ話者の発言をすべて変更':'Change everything this speaker said',
   '見出しの順番や、記載したい内容を入力':'Describe the headings and what to include','標準に戻す':'Restore default',

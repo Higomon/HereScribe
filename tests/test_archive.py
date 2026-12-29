@@ -323,6 +323,14 @@ class Archive(unittest.TestCase):
                 quick.value.path().read_text(encoding="utf-8-sig"),
                 p.evaluate("window.savedCopy"),
             )
+            with p.expect_download() as markdown:
+                p.click("#saveMenu")
+                p.click("#saveMarkdown")
+            self.assertTrue(markdown.value.suggested_filename.endswith(".md"))
+            saved_md = markdown.value.path().read_text()
+            self.assertTrue(saved_md.startswith("---\n"))
+            self.assertIn("保存直前の変更", saved_md)
+            self.assertIn(f"hs-{self.job['id']}-s1", saved_md)
             p.click("#saveMenu")
             expected = "MP3" if self.job.get("playbackBytes") else "WAV"
             self.assertIn(expected, p.locator("#audioChoice").text_content())

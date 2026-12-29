@@ -223,6 +223,8 @@ class Breaks(unittest.TestCase):
         note_store.relabel(self.folder, fresh)
         parts = note_store.read(self.folder)["parts"]
         self.assertEqual([p["speaker"] for p in parts], ["田中", "話者2", "田中", "田中"])
+        self.assertEqual((parts[0]["refs"], parts[3]["refs"]), (["s1"], ["s2"]))
+        self.assertEqual(len({p["refs"][0] for p in parts}), 4)
         self.assertEqual((parts[3]["text"], parts[3]["original"]), ("以上でした。", "以上です。"))
 
     def test_edited_sections_are_not_cut(self):

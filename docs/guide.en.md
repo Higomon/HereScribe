@@ -70,6 +70,14 @@ Choose **Ask AI**, pick a local model and ask a question such as “What changes
 
 **Conversation** is where you listen and edit. **Overview** shows an existing summary and excerpts with words suggesting decisions or requests. Open minutes and reports under **Documents**. Use the button marked “…” beside a document to delete it.
 
+### Saving Markdown and citing a passage
+
+Open a note and choose **Save as file → Markdown (MD)**. The `.md` file contains **the entire edited transcript, even when viewing an excerpt**. Editing or deleting the note later leaves the saved file unchanged.
+
+The YAML front matter lists the note ID, version, recording date and time, speakers, and each passage’s start and end in seconds and citation ID. The Markdown body shows times, speakers and citation IDs alongside the text.
+
+Paste an ID starting with `hs-` into **Search** in the notes list. Click the time to listen. You can also use **Copy citation ID** on a search result or a source below an AI answer. Editing the text preserves the ID. When you split a passage, the first half keeps its ID. After a merge, either ID finds the combined passage. Importing a separate copy creates new IDs.
+
 ### Correcting while you listen
 
 Press Space to play or pause. While you are typing in the text, Space works as usual. Press Esc to stop typing, and Space plays again.
@@ -229,7 +237,7 @@ To ask local AI from an editor such as VS Code, choose a model with `list_local_
 
 Pass the returned `key` and the absolute path of an existing, non-synced local `folder` to `note_answer`. Repeat while the state is `running`. To stop, send the key to `cancel_note_question`. Read the answer and sources in the saved text file. An `unsupported` result saves related excerpts alone. An `empty` result means there were no matches. Unclaimed results expire ten minutes after completion. Saved files remain until you delete them.
 
-For keyword search alone, call `search_notes` with a `query` or `date`. It returns note IDs and positions. Include `folder` to save excerpts as well. The MCP response omits answers and excerpts. Your editor may still send the question or any files it opens to a cloud AI.
+For search without AI, call `search_notes` with a `query` (words or a citation ID) or `date`. It returns note IDs, versions (`version`), positions and citation IDs (`citation`). Include `folder` to save excerpts as well. To save a full Markdown transcript, call `save_markdown` with the note’s `id` and a destination `folder`. It returns only the file path. The MCP response omits answers and excerpts. Your editor may still send the question or any files it opens to a cloud AI.
 
 An agent can do almost everything you can do in the app.
 
@@ -241,6 +249,7 @@ An agent can do almost everything you can do in the app.
 | Correcting a document, deleting a single document | `edit_document`, `delete_document` |
 | Separating speakers again, renaming speakers and notes, replacing words, rewriting, splitting and joining sections | `separate_speakers`, `rename_speaker`, `rename_note`, `replace_text`, `edit_section` |
 | Transcribing again and using the result, checking and adding speech that may be missing | `retranscribe`, `resolve_retranscription`, `possible_gaps` |
+| Saving a transcript as Markdown with YAML front matter | `save_markdown` |
 | Saving audio (clear voice, or the stored original, which may be MP3 for WAV files and videos), saving and importing a single note, with or without its audio | `save_audio`, `save_note_file`, `import_note_file` |
 | Deleting notes, or only their audio | `delete_notes`, `delete_audio` |
 | Registering and setting up recorders, listing and importing their recordings, documents created automatically | `automation`, `configure_automation`, `recorder_recordings`, `import_recordings`, `clear_import_history`, `answer_waiting_audio` (Mac only) |

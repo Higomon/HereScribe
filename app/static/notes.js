@@ -1108,6 +1108,24 @@ function setupNotes(){
     saveTurn++;$('saveBox').showModal();
   };
   $('saveClose').onclick=()=>$('saveBox').close();
+  $('saveMarkdown').onclick=async()=>{
+    const n=note,turn=saveTurn,here=()=>note===n&&turn===saveTurn&&$('saveBox').open;
+    $('saveMarkdown').disabled=true;
+    $('saveError').textContent='';
+    try{
+      if(!await n.flush()){
+        if(here())$('saveError').textContent=t('未保存の修正があります。先にテキストを保存してください。');
+        return;
+      }
+      if(!here())return;
+      const blob=await api(noteUrl(n)+'/markdown','GET',null,n.version);
+      if(!here())return;
+      save(bareName(n.job.name).replace(/[\\\/:*?"<>|\x00-\x1f]/g,'_')+'.md',blob);
+      $('saveBox').close();
+    }catch(e){
+      if(here())$('saveError').textContent=problem(e);
+    }finally{$('saveMarkdown').disabled=false}
+  };
   $('saveClear').onclick=async()=>{
     const n=note,name=bareName(n.job.name).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'_'+t('声を強調')+'.m4a';
     const turn=saveTurn,here=()=>note===n&&turn===saveTurn&&$('saveBox').open;

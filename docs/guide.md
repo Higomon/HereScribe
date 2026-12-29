@@ -69,6 +69,14 @@
 
 ノートを開くと「会話記録」で聞き直しや修正ができる。「概要」には作成済みの要約と、決定や依頼に関係しそうな発言を表示する。議事録や報告書は「作成文書」で開く。文書を消すときは名前の横の「…」を押す。
 
+### Markdown に保存して発言を引用する
+
+ノートで「ファイルに保存」→「Markdown（MD）」を選ぶと、修正を反映した会話記録を 1 件ずつ `.md` に保存できる。**抜粋を見ているときも全文が入る。** 保存後にノートを修正・削除しても、保存したファイルはそのまま残る。
+
+ファイルの先頭（YAML Front Matter）にノートの ID、版、録音日時、話者、各発言の開始・終了秒と引用 ID が入る。本文では発言ごとに時刻、話者、引用 ID を確認できる。
+
+引用元を確かめるには、本文の `hs-` で始まる ID をノート一覧の「検索」に貼り付ける。時刻を押すと録音を聞ける。検索結果や AI の回答の下にある「引用IDをコピー」からも同じ ID を取得できる。元のノートで本文を直しても ID は変わらない。発言を分けると前半に元の ID が残り、結合するとどちらの ID でも探せる。別のノートとしてインポートすると ID は変わる。
+
 ### 録音を聞きながら直すとき
 
 スペースキーで、再生と一時停止を切り替える。本文に入力している間は、普通の空白になる。Esc を押すと入力が終わり、またスペースキーで再生できる。
@@ -246,7 +254,7 @@ VS Code などからも、ノートについてローカルAIに質問できる�
 2. 返った `key` と、同期しない既存フォルダの絶対パス `folder` を `note_answer` に渡す。`running` の間は繰り返す。中止は `cancel_note_question` に同じ `key` を渡す。
 3. 回答と引用はそのフォルダのテキストファイルで読む。MCP の返事には本文を含めない。根拠が足りないときは `unsupported` で関連する発言だけを保存し、見つからなければ `empty` を返す。受け取らなかった結果は完了から 10 分で消える。保存したファイルは自分で消すまで残る。
 
-AI を使わずに探すには `search_notes` に `query` か `date` を渡す。ノートの ID と発言の位置が返る。`folder` を指定したときだけ引用を保存する。
+AI を使わずに探すには `search_notes` に `query`（言葉または引用 ID）か `date` を渡す。ノートの ID、版（`version`）、発言の位置と引用 ID（`citation`）が返る。`folder` を指定したときだけ引用を保存する。全文を Markdown に保存するには `save_markdown` にノートの `id` と保存先の `folder` を渡す。返るのはファイルの場所だけである。
 
 画面でできる操作のほとんどを頼める。
 
@@ -258,6 +266,7 @@ AI を使わずに探すには `search_notes` に `query` か `date` を渡す�
 | 文書の書き直し、文書 1 つだけの削除 | `edit_document`、`delete_document` |
 | 話者の分け直し、話者名と題名の変更、言葉の置き換え、区間の書き直し・分割・結合 | `separate_speakers`、`rename_speaker`、`rename_note`、`replace_text`、`edit_section` |
 | 再文字起こしと結果の採用、抜けの可能性がある所の確認と追加 | `retranscribe`、`resolve_retranscription`、`possible_gaps` |
+| 会話記録の保存（YAML 付き Markdown） | `save_markdown` |
 | 音声の保存（声を強調・元の音声。WAV と動画は MP3 になっていることがある）、ノート 1 件の保存とインポート（音声付き・ノートのみ） | `save_audio`、`save_note_file`、`import_note_file` |
 | ノートの削除、音声だけの削除 | `delete_notes`、`delete_audio` |
 | レコーダーの登録と設定、中の録音の一覧とインポート、自動で作る文書 | `automation`、`configure_automation`、`recorder_recordings`、`import_recordings`、`clear_import_history`、`answer_waiting_audio`（Mac のみ） |
