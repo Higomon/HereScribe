@@ -6,6 +6,7 @@ ffmpeg で変換 → 無音の位置で 28 秒以下に区切る → 認識 → 
 """
 
 from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 import json
 from pathlib import Path
 import re
@@ -35,9 +36,12 @@ VAD = dict(
     speech_pad_ms=0,
 )
 # 声がこの秒数より長く途切れたら、そこは認識しない。認識器が無音に「はい。」などを書き続けるため。
-QUIET = 10.0
+QUIET = 4.0
+NO_VOICE = "録音に声が見つかりませんでした。音量と、選んだファイルを確かめてください。"
 FAINT = 0.1  # 小さい声を捨てないよう、声の有無はずっと敏感に判定する
-MARGIN = 3.0  # 声の終わりは、小さくなって早めに切れたと判定されやすい
+MARGIN = 0.8  # 声の終わりは、小さくなって早めに切れたと判定されやすい
+CONFIRMED = RATE  # 通常の感度で 1 秒以上続く声があれば、候補の一致を求めない
+RECHECK = 0.8  # 短い反応には、音量をそろえた上での強い反応、または別の認識器の裏付けを求める
 BLOCK = 30
 MAX_PIECE = 28.0
 MIN_PIECE = 10.0
@@ -71,7 +75,7 @@ def decode(src, pcm):
 
 
 def listen(audio):
-    """(発話と発話の間, 声のある範囲)。間には、先頭と末尾の無音を含まない。"""
+    """発話の間、認識に渡す範囲、通常の感度で声を確認できた範囲（サンプル単位）。"""
     import torch
     from silero_vad import get_speech_timestamps, load_silero_vad
 
@@ -92,15 +96,50 @@ def listen(audio):
     for start, end in silences(speech, len(wav)):
         for a in range(start, end, BLOCK * RATE):
             speech += voices(a, min(end, a + BLOCK * RATE), level=True)
-    spans, gaps = voiced(sorted(speech), len(wav)), []
+    spans, gaps, confirmed = voiced(sorted(speech), len(wav)), [], []
     for start, end in spans:
         speech = get_speech_timestamps(wav[start:end], model, sampling_rate=RATE, **VAD)
+        confirmed.extend((start + s["start"], start + s["end"]) for s in speech)
         gaps += [
             (start + a["end"], start + b["start"])
             for a, b in zip(speech, speech[1:])
             if b["start"] > a["end"]
         ]
-    return gaps, spans
+    return gaps, spans, confirmed
+
+
+def weak_pieces(audio, pieces, confirmed):
+    """通常感度での反応が短く、音量をそろえても声と確信できない区間。
+
+    切り分け時の判定を使い、録音全体を再走査しない。再文字起こしは選んだ区間だけを調べる。
+    """
+    weak, pos, model = set(), 0, None
+    for i, (a, b) in enumerate(pieces):
+        if confirmed is not None:
+            while pos < len(confirmed) and confirmed[pos][1] <= a:
+                pos += 1
+            if any(min(b, y) - max(a, x) >= CONFIRMED for x, y in overlaps(confirmed, pos, b)):
+                continue
+        if model is None:
+            import torch
+            from silero_vad import get_speech_timestamps, load_silero_vad
+
+            model = load_silero_vad(onnx=True)
+        wav = torch.from_numpy(audio[a:b].astype(np.float32)) / 32768
+        if confirmed is None:
+            speech = get_speech_timestamps(wav, model, sampling_rate=RATE, **VAD)
+            if any(s["end"] - s["start"] >= CONFIRMED for s in speech):
+                continue
+        level = wav / max(float(wav.abs().max()), 1e-5) * 0.5
+        if not get_speech_timestamps(level, model, sampling_rate=RATE, **dict(VAD, threshold=RECHECK)):
+            weak.add(i)
+    return weak
+
+
+def overlaps(spans, pos, end):
+    while pos < len(spans) and spans[pos][0] < end:
+        yield spans[pos]
+        pos += 1
 
 
 def silences(speech, total):
@@ -208,14 +247,16 @@ def recognize(src, work, engines, progress, language="ja", parts=None):
     total = len(audio)
     if parts is None:
         progress("区切り", 0, 1)
-        gaps, spans = listen(audio)
+        gaps, spans, confirmed = listen(audio)
         pieces = cut_spans(spans, gaps)
     else:
+        confirmed = None
         pieces = [(max(0, round(a * RATE)), min(total, round(b * RATE))) for a, b in parts]
         if any(b <= a for a, b in pieces):
             raise PipelineError("音声の長さが、本文と合いません。")
     if not pieces:
-        raise PipelineError("録音に声が見つかりませんでした。音量と、選んだファイルを確かめてください。")
+        raise PipelineError(NO_VOICE)
+    weak = weak_pieces(audio, pieces, confirmed) if len(engines) > 1 else set()
     folder = work / "pieces"
     folder.mkdir(mode=system.PRIVATE)
     for k, (a, b) in enumerate(pieces):
@@ -272,6 +313,8 @@ def recognize(src, work, engines, progress, language="ja", parts=None):
                 start=a / RATE,
                 end=b / RATE,
                 cands={n: found[n][k] for n in found},
+                # 失敗で空だった認識器は、何も聞こえなかった 1 票には数えない。
+                weak=k in weak and sum(f"{k:05d}" not in missed[n] for n in found) >= 2,
             )
             for k, (a, b) in enumerate(pieces)
         ],
@@ -354,7 +397,7 @@ def drop_repeats(cands):
     return dict(cands, wl="")
 
 
-# 終わりのあいさつは、実際に言うことも多い。Whisper だけが書いたときは本文に入れず、抜けの印で確かめてもらう。
+# 終わりのあいさつは、実際に言うことも多い。他に認識結果があり、Whisper だけが書いた末尾でのみ除く。
 THANKS = re.compile(r"(?:どうも)?(?:ありがとうございま(?:した|す)|\bthank you(?: very much| so much)?)[。.!！]*\s*$", re.I)
 
 
@@ -371,6 +414,31 @@ LOOP = re.compile(r"(.{2,80}?)\1{4,}", re.S)
 def cut_loops(text):
     """認識器が同じ言葉を延々と繰り返したときは、1 回分にする。短い相づちの繰り返しは残す。"""
     return LOOP.sub(lambda m: m[1] if len(m[0]) > 60 else m[0], text)
+
+
+def candidates(chunk):
+    """校正、校正失敗時の本文、前後の文脈、抜けの検査で同じ候補を使う。"""
+    cands = drop_repeats(chunk["cands"])
+    cands = drop_thanks(drop_phantoms({k: cut_loops(v) for k, v in cands.items()}))
+    if not chunk.get("weak") or len(cands) < 2:
+        return cands
+
+    # 音から発声を確かめられないときに限り、別の認識器の裏付けを求める。
+    # あいづちや短い返事は、表記が一致していれば長さに関係なく残す。
+    plain = {k: dropped.plain(v)[0][:240] for k, v in cands.items()}
+
+    def supported(key):
+        text = plain[key]
+        for name, other in plain.items():
+            if name == key or not text or not other:
+                continue
+            if text == other:
+                return True
+            if min(len(text), len(other)) >= 3 and SequenceMatcher(None, text, other).ratio() >= 0.65:
+                return True
+        return False
+
+    return {k: v if supported(k) else "" for k, v in cands.items()}
 
 
 def too_long(answer, cands):
@@ -397,14 +465,11 @@ def refill(answer, cands, language, ask):
 
 
 def correct(recognized, model, progress, glossary=None, around=None):
-    """区間ごとに候補を 1 本にする。失敗した区間は Whisper の結果を残す。model が無ければ校正しない。
+    """区間ごとに候補を 1 本にする。失敗した区間は残った候補の先頭を使う。model が無ければ校正しない。
 
     around（前後の文の一覧）が無ければ、隣の区間の認識結果を前後の文として見せる。
     """
-    chunks = [
-        dict(c, cands=drop_phantoms({k: cut_loops(v) for k, v in drop_repeats(c["cands"]).items()}))
-        for c in recognized["chunks"]
-    ]
+    chunks = [dict(c, cands=candidates(c)) for c in recognized["chunks"]]
     base = [next((v for v in c["cands"].values() if v), "") for c in chunks]
     first = [c["cands"][recognized["engines"][0]] for c in chunks]
     english = recognized.get("language") == "en"
@@ -413,7 +478,7 @@ def correct(recognized, model, progress, glossary=None, around=None):
     nothing = ("(unknown)", "(unknown)") if english else ("（この前は不明）", "（この後は不明）")
     texts, lost, kept, misses = [], [], 0, 0
     for i, chunk in enumerate(chunks):
-        text, heard = base[i], drop_thanks(chunk["cands"])
+        text, heard = base[i], chunk["cands"]
         if model and text:
             progress("校正", i, len(chunks))
             before = first[i - 1][-180:] if i else nothing[0]
@@ -429,14 +494,14 @@ def correct(recognized, model, progress, glossary=None, around=None):
                 print(exc, file=sys.stderr, flush=True)
                 answer, reason = "", "error"
                 misses += 1
-            if answer and reason != "length" and not too_long(answer, chunk["cands"]):
-                text = refill(answer, chunk["cands"], language, lambda more: ollama.generate(model, make(heard, before, after, extra + more)))
+            if answer and reason != "length" and not too_long(answer, heard):
+                text = refill(answer, heard, language, lambda more: ollama.generate(model, make(heard, before, after, extra + more)))
             else:
                 kept += 1
         if glossary:
             text = terms.apply_pairs(text, glossary["pairs"], language)[0]
         texts.append(text)
-        lost.append(dropped.find(chunk["cands"], text, language) if model and text else [])
+        lost.append(dropped.find(heard, text, language) if model and text else [])
     return dict(
         recognized,
         chunks=[

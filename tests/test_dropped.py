@@ -52,7 +52,7 @@ class Dropped(unittest.TestCase):
         thanks = "ありがとうございました。"
         chunk, ask = self.fuse(dict(wl=A + thanks, qa=A, pk=A), A)
         self.assertNotIn(thanks, ask.call_args.args[1])
-        self.assertEqual((chunk["text"], [r["text"] for r in chunk["gaps"]]), (A, [thanks]))
+        self.assertEqual((chunk["text"], chunk["gaps"]), (A, []))  # 校正で除いた文を抜け候補に戻さない
         _, ask = self.fuse(dict(wl=A + thanks, qa=A + thanks), A + thanks)  # 2 つが聞いていれば、実際の発言
         self.assertIn(thanks, ask.call_args.args[1])
 

@@ -20,6 +20,7 @@ import ollama
 import terms
 
 R = asr.RATE
+PAD = round(0.8 * R)
 
 
 def quiet(*args):
@@ -63,19 +64,45 @@ class Pieces(unittest.TestCase):
         audio = np.zeros(80 * R, dtype="<i2")
         audio[R : 5 * R], audio[50 * R : 55 * R] = 16000, 20
         with patch.dict(sys.modules, silero_vad=fake):
-            _, spans = asr.listen(audio)
-        self.assertEqual(spans, [(0, 8 * R), (47 * R, 58 * R)])
+            _, spans, confirmed = asr.listen(audio)
+            self.assertFalse(asr.weak_pieces(audio, spans, confirmed))
+        self.assertEqual(spans, [(0, 5 * R + PAD), (50 * R - PAD, 55 * R + PAD)])
 
     def test_long_silence_is_not_recognized(self):
         spans = asr.voiced([(5 * R, 6 * R), (15 * R, 16 * R), (900 * R, 940 * R)], 941 * R)
-        self.assertEqual(spans, [(0, 19 * R), (897 * R, 941 * R)])  # 9 秒の間は残す
+        self.assertEqual(spans, [(5 * R - PAD, 6 * R + PAD), (15 * R - PAD, 16 * R + PAD), (900 * R - PAD, 941 * R)])
         pieces = asr.cut_spans(spans, [(6 * R, 15 * R), (920 * R, 922 * R)])
-        self.assertEqual(pieces, [(0, 19 * R), (897 * R, 921 * R), (921 * R, 941 * R)])
+        self.assertEqual(pieces, [*spans[:2], (900 * R - PAD, 921 * R), (921 * R, 941 * R)])
 
     def test_short_recording_is_heard_to_both_ends(self):
-        self.assertEqual(asr.voiced([(4 * R, 5 * R)], 11 * R), [(0, 11 * R)])
-        self.assertEqual(asr.voiced([(20 * R, 25 * R)], 60 * R), [(17 * R, 28 * R)])
+        self.assertEqual(asr.voiced([(2 * R, 3 * R)], 6 * R), [(0, 6 * R)])
+        self.assertEqual(asr.voiced([(20 * R, 25 * R)], 60 * R), [(20 * R - PAD, 25 * R + PAD)])
         self.assertEqual(asr.voiced([], 11 * R), [])
+        # 4 秒ちょうどは分け、4 秒未満では文の途中を切らない。
+        self.assertEqual(len(asr.voiced([(0, R), (5 * R, 6 * R)], 6 * R)), 2)
+        self.assertEqual(len(asr.voiced([(0, R), (5 * R - 1, 6 * R)], 6 * R)), 1)
+
+    def test_only_recheck_short_voice_detections(self):
+        import sys
+        import types
+        try:
+            import torch  # noqa: F401
+        except ImportError:
+            self.skipTest("torch が必要")
+        checked = []
+
+        def detect(wav, model, threshold, **options):
+            checked.append((threshold, round(float(wav.abs().max()), 3)))
+            return [dict(start=1, end=4000)] if wav.abs().max() > .4 else []
+
+        fake = types.SimpleNamespace(get_speech_timestamps=detect, load_silero_vad=lambda onnx: None)
+        audio = np.zeros(6 * R, dtype="<i2")
+        audio[4 * R:5 * R] = 20
+        spans = [(0, 2 * R), (2 * R, 4 * R), (4 * R, 6 * R)]
+        with patch.dict(sys.modules, silero_vad=fake):
+            self.assertEqual(asr.weak_pieces(audio, spans, [(0, R), (2 * R, 2 * R + 4000)]), {1})
+            self.assertEqual(checked, [(asr.RECHECK, 0), (asr.RECHECK, .5)])
+            self.assertEqual(asr.weak_pieces(audio, spans[1:], None), {0})
 
     def test_runaway_repetition_is_cut(self):
         self.assertEqual(asr.cut_loops("始めます。" + "それで、" * 300 + "終わり"), "始めます。それで、終わり")
@@ -161,6 +188,37 @@ class Correction(unittest.TestCase):
         self.correct(recognized({"wl": "", "qa": ""}), ("作り話", "stop"))
         self.assertEqual(self.prompts, [])
 
+    def test_no_voice_and_no_agreement(self):
+        noise = dict(wl="存在しない言葉です。", qa="はい。", pk="あ" * 100)
+        data = recognized(noise, dict(wl="日程です。", qa="日程です。", pk="日程です。"))
+        data["chunks"][0]["weak"] = True
+        result = self.correct(data, ("日程です。", "stop"))
+        self.assertEqual(len(self.prompts), 1)
+        self.assertNotIn(noise["wl"], self.prompts[0])
+        self.assertFalse(result["chunks"][0]["text"])
+        self.assertFalse(result["chunks"][0]["gaps"])
+        self.assertEqual(data["chunks"][0]["cands"], noise)
+
+    def test_keep_short_and_corroborated_speech(self):
+        for phrase in ("はい", "いいえ", "来週の火曜日", "15時30分", "ありがとうございます"):
+            cands = dict(wl=phrase + "。", qa=phrase, pk="無関係な発言")
+            self.assertEqual(asr.candidates(dict(weak=True, cands=cands)), dict(cands, pk=""))
+        one = dict(wl="契約を更新しない", qa="", pk="")
+        self.assertEqual(asr.candidates(dict(weak=False, cands=one)), one)
+        self.assertEqual(asr.candidates(dict(weak=True, cands={"wl": one["wl"]})), {"wl": one["wl"]})
+
+    def test_similar_words_need_more_than_a_short_overlap(self):
+        cands = dict(wl="来週は火曜日です。", qa="来週、火曜日です", pk="了解")
+        self.assertEqual(asr.candidates(dict(weak=True, cands=cands)), dict(cands, pk=""))
+        cands = dict(wl="明日", qa="明後日")
+        self.assertEqual(asr.candidates(dict(weak=True, cands=cands)), dict(wl="", qa=""))
+
+    def test_rejected_tail_does_not_return_on_failure(self):
+        data = recognized(dict(wl="予定です。ありがとうございました。", qa="予定です。", pk="予定です。"))
+        result = self.correct(data, ("", "error"))
+        self.assertEqual(result["chunks"][0]["text"], "予定です。")
+        self.assertEqual(result["chunks"][0]["gaps"], [])
+
     def test_gives_up_when_ollama_is_gone(self):
         data = recognized(*[{"wl": f"文{i}"} for i in range(20)])
         result = self.correct(data, ollama.OllamaError("x"))
@@ -216,7 +274,7 @@ class Engines(unittest.TestCase):
 
         with (
             patch.object(asr, "decode", decode),
-            patch.object(asr, "listen", lambda a: ([], self.spans)),
+            patch.object(asr, "listen", lambda a: ([], self.spans, self.spans)),
             patch.object(asr, "run_engine", fake),
         ):
             return asr.recognize(self.dir / "in.m4a", self.dir, engines, quiet)
@@ -245,9 +303,12 @@ class Engines(unittest.TestCase):
             return dict(texts={"00000": "本文", "00001": "", "00002": "" if name == "wl" else "続き"},
                         failed=len(missed), missed=missed)
 
-        with patch.object(asr, "decode", return_value=np.zeros(3 * R, dtype="<i2")), patch.object(asr, "run_engine", engine):
+        with (patch.object(asr, "decode", return_value=np.zeros(3 * R, dtype="<i2")),
+              patch.object(asr, "weak_pieces", return_value={0, 1, 2}), patch.object(asr, "run_engine", engine)):
             data = asr.recognize(None, self.dir, ["wl", "qa"], quiet, parts=[(0, 1), (1, 2), (2, 3)])
+        self.assertEqual([c["weak"] for c in data["chunks"]], [True, False, False])
         result = asr.correct(data, None, quiet)
+        self.assertEqual(result["chunks"][2]["text"], "続き")
         self.assertEqual(result["unheard"], [(1, 2)])
         self.assertIn("* Unrecognized segments 0:00:01–0:00:02", asr.render(dict(result, language="en"), ""))
         (self.dir / "meta.json").write_text(json.dumps(dict(name="test.mp3")))
@@ -276,6 +337,21 @@ class Engines(unittest.TestCase):
                     with self.assertRaisesRegex(asr.PipelineError, "長すぎ"):
                         asr.decode(source, pcm)
                     self.assertLessEqual(pcm.stat().st_size, 4 * R)
+
+    def test_all_noise_does_not_finish_with_empty_note(self):
+        data = recognized(dict(wl="声のない区間の誤認識", qa=""))
+        data["chunks"][0]["weak"] = True
+        (self.dir / "meta.json").write_text(json.dumps(dict(name="test.mp3", corrector="m")))
+        with (
+            patch.multiple(worker, folder=self.dir, work=self.dir),
+            patch.object(worker.resources, "overlap", return_value=False),
+            patch.object(worker.ollama, "ensure_local"),
+            patch.object(worker.ollama, "release"),
+            patch.object(asr, "recognize", return_value=data),
+            self.assertRaisesRegex(asr.PipelineError, "声が見つかりません"),
+        ):
+            worker.speech()
+        self.assertFalse((self.dir / "result").exists())
 
     def test_one_failed_engine_keeps_the_others(self):
         result = self.recognize(["wl", "qa", "pk"], {"qa"})

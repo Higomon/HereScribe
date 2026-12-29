@@ -84,6 +84,9 @@ def speech():
     try:
         result = asr.recognize(source, work, engines, progress, language)
         result = asr.correct(result, model, progress, glossary)
+        # 雑音の候補をすべて除いたとき、空のノートで取り込みを完了させない。
+        if not any(c["text"].strip() for c in result["chunks"]):
+            raise asr.PipelineError(asr.NO_VOICE)
     except BaseException:
         if early:
             early.kill()

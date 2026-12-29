@@ -37,11 +37,13 @@ Given a long recording as is, speech models tend to invent sentences during sile
 | Step | What happens |
 |---|---|
 | Find speech | Silero VAD (ONNX) with a low threshold of 0.1, so quiet voices are kept |
-| Recheck quiet parts | Anything that looks silent for 10 s or more is checked again in 30 s blocks with the volume evened out |
-| Skip long silence | Gaps of 10 s or more are not transcribed; 3 s is kept on each side |
+| Recheck quiet parts | Anything that looks silent for 4 s or more is checked again in 30 s blocks with the volume evened out |
+| Skip long silence | For gaps of 4 s or longer, keep 0.8 s on each side of speech and skip the rest |
 | Cut | Pauses are found at a threshold of 0.35. The cut goes in the middle of the longest pause 10–28 s in (preferring the later half), or at 28 s if there is none |
 
 The 28 s limit keeps each piece inside Whisper's 30 s window.
+
+Both initial transcription and retranscription use the original audio converted to 16 kHz mono. Voice enhancement is for playback. Adjusting the volume to check for speech leaves the recognizers' input unchanged.
 
 ## 2. Transcribing with up to three models
 
@@ -63,20 +65,20 @@ Models with different designs make different mistakes, so one often catches word
 
 For each piece, Gemma 4 receives up to three candidates plus 180 characters of context on each side, and writes the most plausible single text. Temperature is 0 and the context length is 32,768 tokens.
 
-The LLM's answer is not simply trusted:
+If no speech lasts at least one second at the usual threshold (0.35), HereScribe checks again at a normalized volume. If it detects no speech at a threshold of 0.8 and at least two recognizers completed the piece, it keeps only candidates with similar wording from another recognizer. This check is skipped when only Whisper runs.
 
 | Possible error | Safeguard |
 |---|---|
 | Phrases Whisper writes during silence, such as "Thanks for watching" | Removed when only Whisper produced them |
 | Whisper repeating the same sentence over and over where there is almost no speech | Its result for that part is dropped unless another recognizer heard the same words |
 | Endless repetition | Long runs of five or more repeats are cut to one |
-| Invented text | An answer longer than 1.5 times the longest candidate plus 40 characters is rejected, and Whisper's text is used |
+| Invented text | An answer longer than 1.5 times the longest candidate plus 40 characters is rejected, and the first remaining candidate is used |
 | Lost speech | The check described below |
 | The LLM stops responding | After three failures in a row, correction stops and the remaining pieces keep the recognized text |
 
 ### Checking for lost speech
 
-The corrected text is compared with every candidate, character by character (`difflib.SequenceMatcher`). Gaps of at least 8 characters in Japanese or 12 in English count. Fillers and spelling variations do not.
+The corrected text is compared with each remaining candidate, character by character (`difflib.SequenceMatcher`). Gaps of at least 8 characters in Japanese or 12 in English count. Fillers and spelling variations do not.
 
 - **Heard by two or more models:** correction is retried once with an instruction to keep the speech. If it is still missing, it is put back directly.
 - **Heard by only one model:** it is left out of the text and marked "Possibly missing" for you to check against the recording, because it may have been invented from noise.
