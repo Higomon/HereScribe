@@ -62,6 +62,14 @@ Double-click 「HereScribe」 (HereScribe) on your desktop, and the app appears 
 
 If you close the browser page, open 「HereScribe」 again. Typing the URL directly does not work, because the app uses a new key each time it starts. See [how your data is protected](SECURITY.md#守っていること) (in Japanese).
 
+### Finding a conversation and asking local AI
+
+Use **Search** at the bottom to find words in the current transcript, including edits. No AI is needed. The calendar filters by recording date, or the date received if the recording date is unknown. The notes list searches all notes. Opening a note switches to that note. Search and questions cover the entire note even when viewing a business or private excerpt.
+
+Choose **Ask AI**, pick a local model and ask a question such as “What changes did they request for the photo?” This choice leaves the correction and document settings unchanged. HereScribe selects excerpts by keyword and includes nearby conversation. It may miss paraphrases or distant remarks. Open **Context**, click a time to listen from a few seconds earlier, or use **In transcript** to find the original passage.
+
+**Conversation** is where you listen and edit. **Overview** shows an existing summary and excerpts with words suggesting decisions or requests. Open minutes and reports under **Documents**. Use the button marked “…” beside a document to delete it.
+
 ### Correcting while you listen
 
 Press Space to play or pause. While you are typing in the text, Space works as usual. Press Esc to stop typing, and Space plays again.
@@ -217,10 +225,17 @@ claude mcp add --scope user herescribe -- "$h\venv\Scripts\python.exe" -X utf8 -
 codex mcp add herescribe -- "$h\venv\Scripts\python.exe" -X utf8 -IB "$h\program\app\mcp.py"                 # Codex
 ```
 
-An agent can do almost everything you can do in the app:
+To ask local AI from an editor such as VS Code, choose a model with `list_local_models` and pass `model` and `query` to `ask_notes`. Optionally restrict the search with a note `id` or a recording `date` (YYYY-MM-DD). The default covers all notes.
+
+Pass the returned `key` and the absolute path of an existing, non-synced local `folder` to `note_answer`. Repeat while the state is `running`. To stop, send the key to `cancel_note_question`. Read the answer and sources in the saved text file. An `unsupported` result saves related excerpts alone. An `empty` result means there were no matches. Unclaimed results expire ten minutes after completion. Saved files remain until you delete them.
+
+For keyword search alone, call `search_notes` with a `query` or `date`. It returns note IDs and positions. Include `folder` to save excerpts as well. The MCP response omits answers and excerpts. Your editor may still send the question or any files it opens to a cloud AI.
+
+An agent can do almost everything you can do in the app.
 
 | You can ask for | Tools |
 |---|---|
+| Searching conversations, asking local AI, saving answers and stopping questions | `search_notes`, `list_local_models`, `ask_notes`, `note_answer`, `cancel_note_question` |
 | Transcribing audio and video, progress, stopping and restarting | `transcribe`, `status`, `control_work` |
 | Creating documents, and saving transcripts and documents (only the business part, for example) | `create_document`, `save` |
 | Correcting a document, deleting a single document | `edit_document`, `delete_document` |

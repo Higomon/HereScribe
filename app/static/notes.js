@@ -37,12 +37,12 @@ async function syncNote(jobs){
     if($('saveBox').open)describeAudio(j);
   }
   if(note.requested&&j.state==="done"&&j.outputs?.[note.requested]&&j.outputs[note.requested].finished!==note.last){
-    const key=note.requested;note.requested=null;selectTab(key);return;
+    const key=note.requested;note.requested=null;await switchTab(key);return;
   }
   if(note.requested&&["failed","stopped"].includes(j.state)){note.requested=null;$("saved").textContent=t('生成')+labels()[j.state]}
   updateTabs();
 }
-const PARTS=['business','private','unsure'],PART_NAMES=['業務','プライベート','要確認'];
+const PARTS=['business','private','unsure'],PART_NAMES=['業務','プライベート','未分類'];
 const sortedPart=outputs=>PARTS.find(id=>outputs?.[id]);
 async function showSplit(){
   const n=note;
@@ -64,13 +64,12 @@ function updateTabs(){
   $('voicesOpen').hidden=n.page!=='text'||!j.hasAudio||!!j.imported;$('voicesOpen').disabled=busy;
   syncRedo();
   if(n.sound!==undefined)syncHear();
-  // 読む文書 → 仕分けた発言の順。仕分けの一覧は、発言の画面の中で開く。
-  // 仕分けたら、発言がなくても 3 つとも出す。録音ごとにタブの数が変わると、何が起きたか分からない。
+  // 仕分けた抜粋は会話記録の下、生成した文書は作成文書の下に並べる。
   const made=j.outputs||{},split=!n.dropped?.keys.includes('split')&&made.split;
   const making=busy&&j.kind==='minutes'?j.reportKind:'',gone=n.dropped?.keys||[];
   const tabs=Object.entries(made).filter(([id])=>id!=='split'&&!(split&&PARTS.includes(id))&&!gone.includes(id))
     .map(([id,v])=>[id,say(v.name||n.templateNames[id])]);
-  if(split)PARTS.forEach((id,i)=>tabs.push([id,say(PART_NAMES[i])]));
+  if(split)PARTS.forEach((id,i)=>{if(id!=='unsure'||made[id])tabs.push([id,t(PART_NAMES[i])])});
   if(making&&!tabs.some(([id])=>id===making)&&!(making==='split'&&split))tabs.push([making,say(j.reportTitle)||t('文書')]);
   $('splitList').hidden=!split||!PARTS.includes(n.page);
   if(split&&n.split!==split.finished){n.split=split.finished;$('splitList').open=false;$('splitText').textContent=''}
@@ -79,16 +78,25 @@ function updateTabs(){
     $('documentTabs').replaceChildren(...tabs.map(([id,name])=>{
       const tab=node('span','tab'),btn=node('button','',name),drop=node('button','tabDrop');
       btn.id=id+'Tab';btn.dataset.name=name;btn.onclick=()=>switchTab(id);
-      drop.innerHTML='<svg class="i" aria-hidden="true"><use href="#close"/></svg>';
-      drop.title=name+t('を削除');drop.setAttribute('aria-label',drop.title);drop.onclick=()=>dropDocument(id);
+      drop.innerHTML='<svg class="i" aria-hidden="true"><use href="#dots"/></svg>';
+      drop.title=(PARTS.includes(id)?t('仕分け'):name)+t('を削除');drop.setAttribute('aria-label',drop.title);drop.onclick=()=>dropDocument(id);
       tab.append(btn,drop);
       return tab;
     }));
     n.tabTag=tag;
   }
-  $('textTab').setAttribute('aria-pressed',n.page==='text');
+  const speech=n.page==='text'||PARTS.includes(n.page),overview=n.page==='overview';
+  $('textTab').setAttribute('aria-pressed',speech);
+  $('overviewTab').setAttribute('aria-pressed',overview);
+  $('docsTab').setAttribute('aria-pressed',!speech&&!overview);
+  $('allSpeech').hidden=!speech;
+  $('allSpeech').setAttribute('aria-pressed',n.page==='text');
+  $('subTabs').hidden=overview||!tabs.some(([id])=>PARTS.includes(id)===speech);
+  $('noDocs').hidden=n.page!=='docs'||!$('subTabs').hidden;
+  if(overview)drawOverview(n);
   for(const [id,name] of tabs){
     const btn=$(id+'Tab');
+    btn.parentElement.hidden=PARTS.includes(id)!==speech;
     btn.setAttribute('aria-pressed',n.page===id);
     btn.disabled=!made[id]&&!(split&&PARTS.includes(id));
     btn.textContent=name+(id===making?' '+(j.state==='queued'?t('順番待ち'):(j.percent||0)+'%'):'');
@@ -121,20 +129,22 @@ async function showReport(n,key,mark){
 }
 async function switchTab(key){
   const n=note;
-  if(await saveDocument(n)&&n===note)selectTab(key);
+  if(await n.flush()&&n===note)selectTab(key);
 }
 function selectTab(key){
   if(!note)return;
   $('reviewAudio').pause();
   if(key==='split')key=sortedPart(note.job.outputs)||PARTS[0];
-  note.page=key;pickSections(false);
+  note.page=key;pickSections(false);paintMode();
   $('copyError').textContent='';
   $('copyText').disabled=key!=='text';
   note.loaded=null;note.hearing=null;
-  $('minutesPane').hidden=key==='text';
+  note.doc=null;note.reportText='';
+  $('overviewPane').hidden=key!=='overview';
+  $('minutesPane').hidden=['text','overview','docs'].includes(key);
   $('listen').hidden=$('noteActs').hidden=key!=='text';
   updateTabs();
-  $(key+'Tab').scrollIntoView({block:'nearest',inline:'center'});
+  $(key+'Tab')?.scrollIntoView({block:'nearest',inline:'center'});
   $('reader').scrollTop=0;
 }
 // 開いている 1 つのノートと、まだ保存していない修正。
@@ -218,6 +228,7 @@ async function openNote(job){
   attachPlayer(job.hasAudio?null:localAudio.forPlayback(job.id));
   selectTab('text');
   $('reader').showModal();
+  enterSearch();
   $('reader').scrollTop=0;
 }
 // ノートの名前。押すとその場で直せる。Enter か外を押すと保存、Esc で取り消し。拡張子は変えないので出さない。
@@ -856,7 +867,7 @@ function followRow(){
   if(i===n.selected)return;
   selectRow(i);
   const section=n.rows[i]?.section,box=section?.getBoundingClientRect();
-  if(box&&document.activeElement?.tagName!=='TEXTAREA'&&(box.top<80||box.bottom>innerHeight-110))
+  if(box&&document.activeElement?.tagName!=='TEXTAREA'&&(box.top<80||box.bottom>$('dock').getBoundingClientRect().top))
     section.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 }
 function setupDock(){
@@ -1185,6 +1196,8 @@ function setupNotes(){
   $('reader').onclose=()=>{
     if(note)clearTimeout(note.timer);
     pickSections(false);note=null;releasePlayer();
+    leaveSearch();
+    $('overviewPane').replaceChildren();
     $('sections').replaceChildren();
     $('renameNote').firstElementChild.textContent=$('noteName').value='';
     for(const id of ['noteMeta','minutesText','instruction','minutesState'])$(id).textContent='';
@@ -1231,10 +1244,52 @@ function setupNotes(){
     $('copyError').textContent='';
     copyResult($('copyText'),currentText(note));
   };
-  $('textTab').onclick=()=>switchTab('text');
+  $('textTab').onclick=$('allSpeech').onclick=()=>switchTab('text');
+  $('overviewTab').onclick=()=>switchTab('overview');
+  $('docsTab').onclick=()=>{
+    const first=[...$('documentTabs').querySelectorAll('[id$=Tab]')].find(b=>!b.disabled&&!PARTS.includes(b.id.slice(0,-3)));
+    switchTab(first?.id.slice(0,-3)||'docs');
+  };
   $('splitList').ontoggle=showSplit;
   $('makeMinutes').onclick=openFormats;
   $('formatOpen').onclick=()=>editFormat(note.kind,noteLanguage(),kind=>showKinds(kind),true);
   $('dismiss').onclick=()=>$('formatBox').close();
   $('generate').onclick=generate;
+}
+
+// 概要は保存済みの要約と、本文から拾った発言を分けて表示する。開くだけでは生成しない。
+async function drawOverview(n){
+  const summary=n.job.outputs?.summary,box=$('overviewPane');
+  const tag=JSON.stringify([n.version,summary?.mark,summary?.stale,!!n.dropped]);
+  if(tag===n.overview)return;
+  n.overview=tag;
+  const card=node('section','recap');
+  card.append(node('h3','',t('振り返り')));
+  box.replaceChildren(card);
+  const show=summary&&!summary.stale&&!n.dropped?.keys.includes('summary');
+  if(!show){
+    card.append(node('p','',summary?.stale?t('会話記録が変わりました。要約を作り直せます。'):t('要約を作ると、ここで振り返れます。')),
+      button(t('要約を作る'),'plusIcon','',()=>openFormats()));
+  }
+  box.append(node('small','',t('以下は言葉を手がかりに拾った発言です。前後の会話も確認してください。')));
+  for(const [title,pattern] of [
+    [t('決定事項'),/決定|決ま|決め|合意|で進め|にしましょう|decid|agreed/i],
+    [t('約束・依頼'),/お願い|ください|頼[むみま]|までに|引き受け|約束|please|will you|i.ll |deadline/i],
+  ]){
+    const rows=n.parts.flatMap((p,i)=>pattern.test(p.text)?[i]:[]).slice(0,6);
+    if(!rows.length)continue;
+    box.append(node('h3','',title));
+    for(const i of rows){
+      const p=n.parts[i],line=button('','','recapLine',()=>jumpToSpeech(i,false));
+      line.append(node('time','',timestamp(p.start)),node('span','',p.text));
+      box.append(line);
+    }
+  }
+  if(!box.querySelector('.recapLine'))box.append(node('p','',t('決定や依頼を示す言葉は見つかりませんでした。')));
+  if(show){
+    try{
+      const text=await api(noteUrl(n)+'/summary');
+      if(n.open&&n.overview===tag)card.append(node('small','',t('AIによる下書き')+(summary.edited?t('　／　手直しあり'):'')),node('p','',text),button(t('要約を開く'),'docIcon','',()=>switchTab('summary')));
+    }catch(e){card.append(node('p','',problem(e)))}
+  }
 }

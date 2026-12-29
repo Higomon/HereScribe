@@ -151,16 +151,17 @@ function paintTimes(){
 const splitKeys=['split',...PARTS];
 async function dropDocument(id){
   const n=note,whole=PARTS.includes(id);
-  if(whole&&!await confirmAction(t('仕分けを削除しますか？'),bareName(n.job.name),t('「業務」「プライベート」「要確認」をまとめて削除。文字起こしは残る'),t('削除')))return;
+  if(!whole&&!await confirmAction(t('文書を削除しますか？'),$(id+'Tab').dataset.name,t('文字起こしは残ります。'),t('削除')))return;
+  if(whole&&!await confirmAction(t('仕分けを削除しますか？'),bareName(n.job.name),t('「業務」「プライベート」「未分類」をまとめて削除。文字起こしは残る'),t('削除')))return;
   if(n!==note||!await saveDocument(n))return;
   await commitDrop();
   if(n!==note)return;
   const kind=whole?'split':id,name=whole?t('仕分け'):$(id+'Tab').dataset.name;
   const keys=Array.from($('documentTabs').querySelectorAll('[id$=Tab]')).map(b=>b.id.slice(0,-3)),at=keys.indexOf(id);
   n.dropped={kind,keys:whole?splitKeys:[kind],timer:setTimeout(commitDrop,ENDED)};
-  const left=keys.filter(k=>!n.dropped.keys.includes(k));
+  const left=keys.filter(k=>!n.dropped.keys.includes(k)&&PARTS.includes(k)===whole&& !$(k+'Tab').disabled);
   n.doc=null;
-  selectTab(left.length?left[Math.min(at,left.length-1)]:'text');
+  selectTab(left.length?left[Math.min(at,left.length-1)]:whole?'text':'docs');
   $('undoText').textContent=name+t('を削除 ').trimEnd();$('undoBar').hidden=false;
 }
 function undoDrop(){

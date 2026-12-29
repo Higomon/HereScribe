@@ -587,6 +587,7 @@ def info(j):
     view = {k: j.get(k) for k in keys}
     for k in (
         "version",
+        "transcribed",
         "recorded",
         "guess",
         "original",

@@ -79,7 +79,7 @@ async function api(path,method='GET',body=null,version=null){
   if(version!==null)headers['X-Note-Version']=version;
   const sound=method==='GET'&&/\/(audio|clear)$/.test(path);
   await opened;
-  const res=await fetch('.'+path,{method,headers,body,cache:'no-store',signal:AbortSignal.timeout(sound||method==='POST'&&/^\/(auto|place)$/.test(path)?610000:away?40000:12000)});
+  const res=await fetch('.'+path,{method,headers,body,cache:'no-store',signal:AbortSignal.timeout(sound||path==='/search'||method==='POST'&&/^\/(auto|place)$/.test(path)?610000:away?40000:12000)});
   if(!res.ok){
     const err=new Error();
     err.code=res.status;
@@ -391,6 +391,7 @@ async function start(event,again){
   window.ondrop=e=>{e.preventDefault();$('drop').classList.remove('active');if(!document.querySelector('dialog[open]'))choose(e.dataTransfer.files)};
   for(let i=1;i<8;i++)$('cap').add(new Option(i+t('人'),i));
   setupNotes();
+  setupSearch();
   updateStart();
 }
 function clock(s){
@@ -739,6 +740,7 @@ async function refresh(){
       if(el===spot)spot=spot.nextSibling;else list.insertBefore(el,spot);
     });
     filterNotes();
+    updateSearch(rows);
     showSpace(rows);
   }catch(e){
     if(away&&e.code===401)return void join();
@@ -1494,6 +1496,7 @@ const dictionaryReady=moveDictionary();
 moveFormats();
 // 表示言語。ページは読み直さず、出ている文だけをその場で書き直す。選んだ録音、送信、再生は続く。
 function relabel(){
+  paintMode();paintModels();
   if(away)awayTexts();
   for(const o of [...$('cap').options].slice(1))o.text=o.value+t('人');
   if(!file&&!tracked)$('language').value=savedLanguage();

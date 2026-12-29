@@ -191,6 +191,27 @@ class RedoScreen(Redo):
         (self.folder / "redo").write_text(json.dumps(rows))
         s.complete(self.job)
 
+    def test_search_jumps_back_to_audio(self):
+        p = self.open(width=390, height=844)
+        p.fill("#queryInput", "議題")
+        p.click("#querySend")
+        p.click(".matchRow button:first-of-type")
+        p.wait_for_selector(".section.matched")
+        self.assertIn("次の議題", p.input_value(".matched textarea"))
+        self.assertGreaterEqual(p.evaluate("$('reviewAudio').currentTime"), 16.95)
+        self.assertLess(p.evaluate("$('reviewAudio').currentTime"), 20)
+        self.assertTrue(p.evaluate("!$('reviewAudio').paused"))
+        p.click("#dockPlay")
+        for width in (390, 1100):
+            p.set_viewport_size(dict(width=width, height=800))
+            p.wait_for_timeout(150)
+            self.assertTrue(p.evaluate("$('dock').getBoundingClientRect().bottom<=$('queryBar').getBoundingClientRect().top"))
+            self.assertTrue(p.evaluate("document.querySelector('.matched').getBoundingClientRect().bottom<=$('dock').getBoundingClientRect().top"))
+            self.shot(p, f"play-hit-{width}")
+        p.click("#toMatches")
+        p.wait_for_selector(".matchRow")
+        self.assertFalse(self.errors)
+
     def test_choose_review_and_replace(self):
         p = self.open()
         p.locator("#sections textarea").nth(1).click()

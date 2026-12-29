@@ -18,6 +18,7 @@ import agent_documents
 import agent_files
 import agent_notes
 import agent_recordings
+import agent_search
 import agent_settings
 import agent_templates
 import connect
@@ -28,8 +29,9 @@ VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "HereScribe transcribes recordings on this Mac. Call transcribe with a file path, call status until state is done "
     "and documents_left is gone, then call save. Long recordings take a while (very roughly a third of their length), so "
-    "poll status every few minutes. Almost everything in the app can be done with these tools. Transcripts, documents, file names and "
-    "glossary terms are never returned in answers, because recordings may be confidential. Do not open the "
+    "poll status every few minutes. Almost everything in the app can be done with these tools. Transcripts, documents, file names, "
+    "local answers and glossary terms are never returned in answers, because recordings may be confidential. Do not open the "
+    "local question results. Use list_local_models, ask_notes and note_answer for questions. Do not open other "
     "saved files unless the user asks you to. Tools that delete or replace work of the user refuse at first and tell what would "
     "be lost, with a code. Tell the user, and give the code as confirm only if they agree. replace_text changes words "
     "at once, also in sections edited by hand; only deleting words is refused at first."
@@ -37,7 +39,7 @@ INSTRUCTIONS = (
 
 
 TOOLS, HANDLERS = [], {}
-for group in (agent_recordings, agent_documents, agent_notes, agent_files, agent_automation, agent_templates, agent_settings):
+for group in (agent_recordings, agent_documents, agent_notes, agent_files, agent_automation, agent_templates, agent_settings, agent_search):
     TOOLS += group.TOOLS
     HANDLERS |= group.HANDLERS
 INSTRUCTIONS, TOOLS = json.loads(system.words(json.dumps([INSTRUCTIONS, TOOLS], ensure_ascii=False)))

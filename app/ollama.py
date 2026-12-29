@@ -6,6 +6,8 @@
 import http.client
 import json
 import re
+import socket
+import threading
 import time
 
 import config
@@ -21,9 +23,29 @@ class OllamaError(Exception):
     """利用者にそのまま見せてよい説明。"""
 
 
-def call(method, path, body=None, timeout=10):
+class Cancel(threading.Event):
+    """中止した質問の接続だけを閉じる。"""
+
+    connection = None
+
+    def set(self):
+        super().set()
+        sock = getattr(self.connection, "sock", None)
+        if sock:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+def call(method, path, body=None, timeout=10, cancel=None):
     conn = http.client.HTTPConnection(HOST, config.values["ollama_port"], timeout=timeout)
     try:
+        if cancel is not None:
+            cancel.connection = conn
+            conn.connect()
+            if cancel.is_set():
+                raise OllamaError("")
         conn.request(
             method,
             path,
@@ -37,6 +59,8 @@ def call(method, path, body=None, timeout=10):
     except (OSError, http.client.HTTPException, ValueError) as exc:
         raise OllamaError("Ollama に接続できません。") from exc
     finally:
+        if cancel is not None:
+            cancel.connection = None
         conn.close()
     if not isinstance(data, dict):
         raise OllamaError("Ollama の応答を読めません。")
@@ -118,7 +142,7 @@ def ensure_local(model):
         raise OllamaError("外部に送信するモデルは使えません。")
 
 
-def generate(model, prompt, *, system=None, temperature=0, limit=4096, timeout=900):
+def generate(model, prompt, *, system=None, temperature=0, limit=4096, timeout=900, cancel=None, as_json=False):
     """(本文, 終わった理由) を返す。校正と文書作成で文脈の長さをそろえ、モデルの読み直しを避ける。"""
     body = dict(
         model=model,
@@ -131,7 +155,9 @@ def generate(model, prompt, *, system=None, temperature=0, limit=4096, timeout=9
     )
     if system:
         body["system"] = system
-    answer = call("POST", "/api/generate", body, timeout)
+    if as_json:
+        body["format"] = "json"
+    answer = call("POST", "/api/generate", body, timeout, **({"cancel": cancel} if cancel else {}))
     if answer.get("remote_host") or answer.get("remote_model"):
         raise OllamaError("外部に送信するモデルは使えません。")
     return str(answer.get("response") or "").strip(), str(answer.get("done_reason") or "")

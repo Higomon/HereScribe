@@ -623,6 +623,7 @@ class Auto(unittest.TestCase):
         made = sorted(jobs.store.items.values(), key=lambda j: j["recorded"])
         self.assertEqual([(j["name"][10:16], round(j["duration"]), j.get("parts")) for j in made], [
             ("090000", 1410, 3), ("092335", 700, None), ("093515", 30, None), ("120000", 660, None), ("121130", 20, None)])
+        self.assertEqual(made[0]["partLengths"], [660, 660, 90])
         with wave.open(str(jobs.directory(made[0]) / "source")) as w:  # 順番どおりで、欠けも重なりもない
             data = w.readframes(w.getnframes())
         self.assertEqual(data, b"".join(bytes([n + 1, 0]) * (8000 * s) for n, s in enumerate((660, 660, 90))))
@@ -722,12 +723,12 @@ class Auto(unittest.TestCase):
         auto.automation.settings.save(erase=True)
         monitor.watch()
 
-        def broken(paths):
+        def broken(paths, durations):
             if damage:
                 with open(paths[-1], "r+b") as f:
                     f.seek(1000)
                     f.write(b"\0" * 1000)
-            return join(paths)
+            return join(paths, durations)
 
         with patch.object(recorder_parts, "joined", broken):
             monitor.add(ID, True)
@@ -798,8 +799,8 @@ class Auto(unittest.TestCase):
         monitor, join = auto.automation.recorders, recorder_parts.joined
 
         @contextlib.contextmanager
-        def broken(paths):
-            with join(paths) as path:
+        def broken(paths, durations):
+            with join(paths, durations) as path:
                 self.assertTrue(recorder_parts.faithful(path, paths))
                 with open(path, "r+b") as f:
                     f.seek(-1000, 2)

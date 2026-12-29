@@ -16,6 +16,7 @@
 <script src="./mail.js" defer></script>
 <script src="./llm.js" defer></script>
 <script src="./tip.js" defer></script>
+<script src="./search.js" defer></script>
 <script src="./app.js" defer></script>
 <svg class="icons" aria-hidden="true"><defs>
 <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V5q0-1 1-1h6l3 3h7q1 0 1 1v3M2 19l3-8h17l-3 9H3Z"/></symbol>
@@ -428,22 +429,43 @@
 <p id="saveHint" role="status"></p>
 <p id="saveError" role="alert"></p>
 </dialog>
+<form id="queryBar" hidden autocomplete="off" role="search">
+<div id="queryDay" hidden><label>録音日<input type="date" id="queryDate"></label><button type="button" id="clearDay">解除</button></div>
+<input type="search" id="queryInput" maxlength="500" aria-label="会話記録を探す" enterkeyhint="search">
+<div class="queryTools">
+<div class="queryMode"><button type="button" id="keyword" aria-pressed="true"><svg class="i"><use href="#search"/></svg>検索</button><button type="button" id="askAI" aria-pressed="false">AIに質問</button></div>
+<select id="queryScope" aria-label="検索範囲"><option value="one">このノート</option><option value="all">全ノート</option></select>
+<select id="queryModel" aria-label="質問に使うモデル" hidden></select>
+<button type="button" id="dayPick" aria-label="日付で絞る" title="日付で絞る"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button>
+</div>
+<button class="primary" id="querySend" aria-label="送信"><svg class="i" viewBox="0 0 24 24"><path d="M12 21V3m-8 8 8-8 8 8"/></svg></button>
+</form>
+<dialog id="results" aria-labelledby="resultTitle">
+<div class="wrap">
+<div class="resultHead"><span id="resultScope"></span><button id="endQuery" autofocus><svg class="i"><use href="#close"/></svg>閉じる</button></div>
+<h2 id="resultTitle"></h2>
+<div id="queryStatus" role="status"></div><div id="matches"></div>
+</div>
+</dialog>
 <dialog id="reader" aria-labelledby="readTitle">
-<div class="noteBar"><div class="wrap"><button id="back"><svg class="i"><use href="#backArrow"/></svg>ノート一覧</button>
+<div class="noteBar"><div class="wrap"><button id="back"><svg class="i"><use href="#backArrow"/></svg>ノート一覧に戻る</button>
 <div id="saved" role="status"></div><button id="retry" hidden>再試行</button>
 <div class="readerResults"><button id="copyText">コピー</button>
 <button id="saveMenu" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#exportIcon"/></svg>ファイルに保存</button></div>
 </div><p id="copyError" role="alert"></p></div>
 <article class="wrap">
+<button id="toMatches" hidden><svg class="i"><use href="#backArrow"/></svg>検索結果に戻る</button>
 <h2 id="readTitle" tabindex="-1" autofocus><button id="renameNote" title="名前を変更"><span></span><svg class="i" aria-hidden="true"><use href="#pencil"/></svg></button><input id="noteName" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="ノートの名前" hidden></h2>
 <div id="noteMeta"></div>
 <div id="noteSource"></div>
 <div id="noteETA" class="eta" hidden></div>
 <div class="tabs">
-<div class="tabSet"><button id="textTab" aria-pressed="true">文字起こし</button>
-<div id="documentTabs"></div></div>
+<div class="tabSet"><button id="overviewTab">概要</button><button id="textTab">会話記録</button><button id="docsTab">作成文書</button></div>
 <button id="makeMinutes" class="primary"><svg class="i" aria-hidden="true"><use href="#plusIcon"/></svg>AI文書生成</button>
 </div>
+<div id="subTabs" hidden><button id="allSpeech">すべて</button><div id="documentTabs"></div></div>
+<div id="overviewPane" hidden></div>
+<p id="noDocs" hidden>まだ作成文書がありません。「AI文書生成」で要約や議事録を作れます。</p>
 <div id="noteActs" role="group" aria-label="文字起こしの操作">
 <button id="redoOpen"><svg class="i" aria-hidden="true"><use href="#autoIcon"/></svg><span id="redoText">再文字起こし</span></button>
 <button id="voicesOpen" aria-haspopup="dialog" title="話者を分け直す"><svg class="i" aria-hidden="true"><use href="#peopleIcon"/></svg>話者分け</button>

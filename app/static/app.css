@@ -392,14 +392,12 @@ html:has(#reader[open]){overflow:hidden}
 #noteEnd{margin-top:28px}
 /* 文書の切り替え。開いているものに蛍光ペンを引く */
 .tabs{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;margin:20px 0 16px}
-.tabSet{display:flex;gap:2px;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:3px;border-radius:var(--r-s);background:var(--soft)}
+.tabSet{display:flex;gap:18px;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
 #documentTabs{display:contents}
 .tab{display:flex;flex:none;align-items:center;border-radius:calc(var(--r-s) - 2px)}
 .tabSet button{flex:none;min-height:38px;padding:4px 14px;background:none;border-radius:calc(var(--r-s) - 2px);font-size:15px;color:var(--dim);font-variant-numeric:tabular-nums}
 .tabSet button:hover{background:none;color:var(--ink)}
 .tabSet button[aria-pressed=true]{color:var(--ink)}
-#textTab[aria-pressed=true],.tab:has([aria-pressed=true]){background:var(--bg);box-shadow:0 1px 3px rgb(0 0 0/.16)}
-@media(prefers-color-scheme:dark){#textTab[aria-pressed=true],.tab:has([aria-pressed=true]){background:var(--edge);box-shadow:none}}
 .tab button:not([hidden])+.tabDrop:not([hidden]){width:36px;padding:0;margin-left:-8px}
 .tabDrop .i{width:12px;height:12px}
 #makeMinutes{min-height:44px;font-size:15px;padding-inline:15px 19px}
@@ -912,3 +910,103 @@ h3[hidden]+#iconGroup:not([hidden]),#updateGroup:not([hidden]){margin-top:18px}
 :is(#soundsBox,#historyBox) .choice:not([hidden])~.choice::before{left:56px}
 .soundsEnd{position:sticky;bottom:0;margin-top:16px;padding:10px 0 4px;background:linear-gradient(transparent,var(--sheet) 12px)}
 .soundsEnd button{margin:0}
+
+/* 会話記録と作成文書の中だけに、絞り込みと文書名を置く */
+#back{min-height:48px;color:var(--ink);gap:8px;font-weight:700}
+#back .i{stroke-width:2.2}
+#toMatches{margin-bottom:12px}
+.tabs{border-bottom:1px solid var(--line);justify-content:space-between;align-items:end}
+.tabSet button{box-shadow:none;border-radius:0;background:none;min-height:48px;padding-inline:3px;font-weight:700;border-bottom:5px solid transparent}
+.tabSet button[aria-pressed=true]{border-color:var(--pen)}
+#makeMinutes{margin-bottom:6px;background:var(--soft);color:var(--ink)}
+#subTabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:16px}
+#subTabs button{min-height:42px;padding-inline:12px;background:transparent}
+#subTabs button:hover{background:var(--press)}
+#subTabs :is(.tab:has([aria-pressed=true]),#allSpeech[aria-pressed=true]){background:var(--fill);color:var(--on);border-radius:var(--r-s);box-shadow:none}
+#subTabs [aria-pressed=true]:hover,#subTabs .tabDrop:hover{background:transparent}
+#subTabs .tabDrop .i{width:22px;height:22px;stroke-width:3.8}
+#subTabs .tabDrop{width:40px;padding:0}
+#subTabs .tab{max-width:100%;overflow-wrap:anywhere}
+#overviewPane{display:grid;gap:12px;font-size:16px;line-height:1.8}
+#overviewPane h3{font-size:18px;margin-top:10px}
+.recap{background:var(--soft);border-radius:var(--r-l);padding:16px 20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.recap button{margin-top:10px;background:var(--face)}
+#overviewPane .recap h3{margin:0}
+.recapLine{align-items:start;justify-content:start;gap:14px;padding:0;text-align:left;background:none;font-size:16px;font-weight:400;line-height:1.8}
+.recapLine span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.recapLine time{padding:5px 10px;background:var(--soft);border-radius:var(--r-s);font-weight:600;font-size:14px}
+@media(max-width:640px){
+ .noteBar .wrap{padding-right:0;gap:4px}
+ #back{margin-left:0;padding-inline:0;font-size:14px}
+ .readerResults button{padding-inline:9px;font-size:13px}
+ .tabs{gap:10px;border:0}
+ .tabSet{width:100%;gap:12px;border-bottom:1px solid var(--line)}
+ #makeMinutes{margin-bottom:0}
+}
+
+/* 一覧、ノート、検索結果で同じ入力欄を使う。キーボードと再生バーの上に本文の余白を確保する */
+:root{--query-space:calc(var(--query-height,0px) + max(12px,env(safe-area-inset-bottom)) + 10px + var(--lift,0px))}
+body:has(#queryBar:not([hidden])){padding-bottom:var(--query-space)}
+html:has(#results[open]){overflow:hidden}
+#queryBar{position:fixed;bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--lift,0px));left:50%;translate:-50% 0;z-index:4;
+ width:min(840px,100% - 20px);border:1px solid var(--edge);border-radius:18px;background:var(--face);padding:10px 12px;
+ display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:center;gap:6px;box-shadow:0 3px 28px #0001,0 0 22px 10px var(--bg)}
+#queryInput{grid-column:1/-1;border:0;background:none;min-width:0;padding:7px;border-radius:6px;font-size:17px;min-height:40px}
+.queryTools,.queryMode,#queryDay,#queryDay label{display:flex;align-items:center;gap:4px;min-width:0}
+.queryMode{background:var(--soft);border-radius:10px;padding:3px;flex:none;gap:1px}
+#queryBar :is(button,select){font-size:14px;font-weight:600;min-height:39px;padding-inline:12px;white-space:nowrap}
+#queryBar select{background-color:transparent;background-position:right 5px center;padding-right:22px;width:auto;min-width:0;max-width:38%}
+#queryBar #queryScope{flex:none;opacity:1;max-width:none}
+#queryScope:disabled{background-image:none;padding-right:5px}
+.queryMode button{color:var(--dim);gap:4px}
+.queryMode button[aria-pressed=true]{background:var(--face);color:var(--ink);box-shadow:0 1px 4px #0002}
+#queryBar #querySend{width:44px;height:44px;border-radius:50%}
+#querySend .i{width:23px;height:23px;stroke-width:2}
+#queryBar #dayPick{background:none;padding:6px;margin-left:auto}
+#queryBar #dayPick[aria-pressed=true]{background:var(--pen);color:var(--pen-ink)}
+#queryDay{grid-column:1/-1;padding:0 5px;gap:12px}
+#queryDate{border:none;border-radius:6px;background:var(--soft);padding:6px}
+#reader article{padding-bottom:calc(var(--query-space) + var(--player-height,0px) + 60px)}
+#reader{scroll-padding:80px 0 calc(var(--query-space) + var(--player-height,0px))}
+#dock,#undoBar{bottom:var(--query-space)}
+#reader.picking #queryBar{display:none}
+#results{background:var(--bg);width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border-radius:0;box-shadow:none}
+#results .wrap{padding-bottom:calc(var(--query-space) + 44px);overflow-wrap:anywhere}
+.resultHead{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);padding:18px 0;z-index:2;color:var(--dim)}
+.resultHead button{flex:none;min-height:42px;color:var(--ink)}
+#resultTitle{font-size:clamp(20px,3.5vw,25px);line-height:1.4}
+#queryStatus{margin:20px 0;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#queryStatus .answer{width:100%;font-weight:600;font-size:17px;line-height:1.9;white-space:pre-wrap;border-left:5px solid var(--pen);padding-left:16px}
+#matches h3{font-size:18px;margin-top:26px}
+.matchRow{padding:22px 0 16px;border-bottom:1px solid var(--line)}
+.matchRow h4{margin:0 0 3px;font-size:17px}
+.matchRow button{margin:4px 6px 0 0;padding-inline:12px;min-height:42px}
+.matchRow p{white-space:pre-wrap;margin:10px 0;line-height:1.85;font-size:16px}
+.matchRow .quote{padding-left:14px;border-left:3px solid var(--pen)}
+.matchRow .context{color:var(--dim)}
+#queryStatus .answer,.matchRow .quote{color:var(--ink)}
+.section.matched .edit{border-left:4px solid var(--pen);padding-left:12px}
+.matchRow mark{background:var(--pen);color:var(--pen-ink)}
+@media(max-width:640px){
+ #queryBar{padding:6px 8px;gap:2px}
+ #queryInput{grid-column:1;font-size:16px}
+ #querySend{grid-area:1/2}
+ #queryBar:has(#queryDay:not([hidden])) #querySend{grid-row:2}
+ .queryTools{grid-column:1/-1;gap:2px}
+ #queryBar :is(button,select){padding-inline:7px;font-size:13px}
+ #queryBar select{padding-left:5px;padding-right:18px;background-position:right 2px center}
+ #keyword .i{display:none}
+ #queryBar #queryModel{flex:1}
+ #queryBar #querySend{width:40px;height:40px}
+ #queryBar #dayPick{position:absolute;right:57px;bottom:54px;min-width:36px;padding:5px}
+ #queryInput{margin-right:42px}
+ #queryBar #queryScope:disabled{padding-right:5px}
+ #queryBar #queryModel{max-width:none}
+ #queryBar:has(#queryDay:not([hidden])) #dayPick{background:var(--soft);color:var(--ink)}
+ .matchRow button{padding-inline:9px;font-size:13px}
+ .resultHead{font-size:13px;padding:12px 0}
+}
+.typing #reader:has(#queryBar :focus) #dock,.typing #reader:has(.section textarea:focus) :is(#queryBar,#dock){display:none}
+@media(max-height:580px){
+ #reader:has(#queryBar :focus) #dock,#reader:has(.section textarea:focus) #queryBar{display:none}
+}

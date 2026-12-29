@@ -107,6 +107,7 @@ class Documents(unittest.TestCase):
 
         support.sign_in(p, url)
         p.click("#list .name")
+        p.click("#docsTab")
         p.click("#minutesTab")
         p.locator(".docLine").first.wait_for()
         self.assertEqual(p.locator("h3.docLine").all_inner_texts(), ["概要", "決定事項", "今後の対応", "議題ごとの要点", "次回"])
@@ -141,6 +142,7 @@ class Documents(unittest.TestCase):
         self.assertIn("すること", p.inner_text("#minutesText"))
         # 消して、元に戻す
         p.click("#minutesTab + .tabDrop")
+        p.click("#yes")
         p.locator("#undoBar", has_text="議事録を削除").wait_for()
         self.assertEqual(p.locator("#minutesTab").count(), 0)
         shot("document-undo")
@@ -149,6 +151,7 @@ class Documents(unittest.TestCase):
         self.assertTrue((self.folder / "minutes").exists())
         # 消したままノートを閉じると、消える
         p.click("#minutesTab + .tabDrop")
+        p.click("#yes")
         p.click("#back")
         p.wait_for_function("()=>!$('reader').open")
         for _ in range(50):
@@ -162,7 +165,8 @@ class Documents(unittest.TestCase):
         p.click("#privateTab + .tabDrop")
         p.click("#yes")
         p.locator("#undoBar", has_text="仕分けを削除").wait_for()
-        self.assertEqual(p.locator(".tabSet button:not(.tabDrop)").all_inner_texts(), ["文字起こし", "要約"])
+        self.assertTrue(p.is_hidden("#subTabs"))
+        self.assertEqual(p.locator("#documentTabs button:not(.tabDrop)").all_inner_texts(), ["要約"])
         p.click("#undoDrop")
         p.locator("#businessTab").wait_for()
         for width in (390, 1000):

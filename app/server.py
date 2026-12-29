@@ -43,6 +43,7 @@ import login_start
 import mail
 import make_launcher
 import note_archive
+import note_search
 import note_service
 import ollama
 import remote
@@ -68,6 +69,7 @@ PAGES = {
     "/settings.js": "settings.js",
     "/automation.js": "automation.js",
     "/mail.js": "mail.js",
+    "/search.js": "search.js",
     "/llm.js": "llm.js",
     "/icon.png": "icon.png",
 }
@@ -455,6 +457,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, saved) if saved else self.reply(409, {})
         if url == "/formats":
             return self.formats(method)
+        if url == "/search" and method == "POST":
+            hits, count, seen = note_search.search(note_search.options(self.body(4096)))
+            if not note_search.current(seen):
+                return self.reply(409, {})
+            return self.reply(200, dict(hits=hits, count=count))
+        if url == "/questions" and method == "POST":
+            data = self.body(4096)
+            if data.get("model") not in [m["name"] for m in local_models(fresh=True)]:
+                return self.reply(422, {})
+            key = note_search.questions.start(data)
+            return self.reply(202, dict(key=key)) if key else self.reply(409, {})
+        if match := re.fullmatch("/questions/([a-f0-9]{32})", url):
+            if method == "DELETE":
+                note_search.questions.cancel(match[1])
+                return self.reply(200, {})
+            if method == "GET":
+                result = note_search.questions.get(match[1])
+                return self.reply(200, result) if result else self.reply(404, {})
         if url == "/llm":
             # 大きなものを取り寄せるので、Mac の前にいる人だけができる。
             return self.reply(403, {}) if self.away() else self.llm_settings(method)
@@ -789,6 +809,7 @@ class Handler(BaseHTTPRequestHandler):
                     dictionary=dictionary.view()["version"],
                     models=[m["name"] for m in models],
                     defaultModel=ollama.default(models),
+                    heavyModels=[m["name"] for m in models if not llm.fits(m.get("size", 0))],
                     audioPlace=audio_place.where(),
                     more=[] if self.away() else llm.missing(models),
                 ),

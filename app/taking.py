@@ -113,7 +113,8 @@ def take_group(group, settings, *when, tell=None):
         return Taken(LATER)
     made = False
     try:
-        with recorder_parts.joined(paths) as path:
+        lengths = []
+        with recorder_parts.joined(paths, lengths) as path:
             made, look = True, audio_files.fingerprint(path)
             # 見出しの長さが実際より短いと、後ろが捨てられる。大きさでも確かめる
             whole = path.stat().st_size >= size * 0.98 and recorder_parts.faithful(path, paths)
@@ -130,7 +131,7 @@ def take_group(group, settings, *when, tell=None):
         with jobs.lock:
             j = jobs.store.get(done.job)
             if j:
-                jobs.update(j, parts=len(group))
+                jobs.update(j, parts=len(group), partLengths=lengths)
                 whole = whole and look in (j.get("audioFingerprint"), j.get("extractedFingerprint"))
                 kept = audio_place.find(j, jobs.directory(j))
     if whole and kept:  # 書いたものを読み直して確かめる

@@ -171,7 +171,7 @@ def gathered(group, tell=None):
 
 
 @contextlib.contextmanager
-def joined(paths):
+def joined(paths, durations=None):
     """つないだ 1 本。音は変えない。使い終わったら消す。"""
     with workplace() as folder:
         order, out = folder / "list", folder / paths[0].name
@@ -192,4 +192,6 @@ def joined(paths):
         lengths = [audio_files.duration(p) or 0 for p in paths]
         if abs((audio_files.duration(out) or 0) - sum(lengths)) > len(paths):
             raise ValueError("長さが合いません")
+        if durations is not None and all(lengths):
+            durations.extend(lengths)
         yield out

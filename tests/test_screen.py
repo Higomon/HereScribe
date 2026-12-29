@@ -756,12 +756,12 @@ class Screen(unittest.TestCase):
         p.evaluate("refresh()")
         p.locator("#j-" + "2" * 32 + " button.name").click()
         p.wait_for_selector("#reader[open]")
-        self.assertEqual(p.locator(".tabSet button:visible").all_inner_texts(), ["文字起こし"])
+        self.assertEqual(p.locator(".tabSet button:visible").all_inner_texts(), ["概要", "会話記録", "作成文書"])
         self.jobs[-1]["outputs"] = outputs
         p.evaluate("refresh()")
         p.wait_for_selector("#privateTab")
         self.assertEqual(
-            p.locator(".tabSet button:not(.tabDrop)").all_inner_texts(), ["文字起こし", "要約", "業務", "プライベート", "要確認"]
+            p.locator("#subTabs button:visible:not(.tabDrop)").all_inner_texts(), ["すべて", "業務", "プライベート"]
         )
         p.click("#businessTab")
         self.assertEqual(p.inner_text("#minutesText"), "発言なし")  # 発言がなくても、タブの数は変わらない
@@ -776,6 +776,7 @@ class Screen(unittest.TestCase):
         p.click("#splitList summary")
         p.locator("#splitText", has_text="00:01:00").wait_for()
         self.shot("tabs-dark")
+        p.click("#docsTab")
         p.click("#summaryTab")
         self.assertTrue(p.is_hidden("#splitList"))
 
