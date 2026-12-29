@@ -43,7 +43,7 @@ Given a long recording as is, speech models tend to invent sentences during sile
 
 The 28 s limit keeps each piece inside Whisper's 30 s window.
 
-Both initial transcription and retranscription use the original audio converted to 16 kHz mono. Voice enhancement is for playback. Adjusting the volume to check for speech leaves the recognizers' input unchanged.
+Both initial transcription and retranscription use the original audio converted to 16 kHz mono. Voice enhancement is for playback. Only the targeted second pass described below raises the volume of a copy sent to the recognizers.
 
 ## 2. Transcribing with up to three models
 
@@ -66,6 +66,12 @@ Models with different designs make different mistakes, so one often catches word
 For each piece, Gemma 4 receives up to three candidates plus 180 characters of context on each side, and writes the most plausible single text. Temperature is 0 and the context length is 32,768 tokens.
 
 If no speech lasts at least one second at the usual threshold (0.35), HereScribe checks again at a normalized volume. If it detects no speech at a threshold of 0.8 and at least two recognizers completed the piece, it keeps only candidates with similar wording from another recognizer. This check is skipped when only Whisper runs.
+
+For Japanese, even a piece classified as speech gets a second check when all three recognizers ran successfully.
+
+1. If Whisper returned only a stock phrase such as “Thanks for watching” and neither other recognizer heard it, compare the other two results.
+2. If they disagree and the audio is quiet, raise the peak amplitude of that piece to 50% of full scale and run all three recognizers once more. Skip this retry for digital silence and peaks already at or above 50%.
+3. Keep only candidates supported by at least two recognizers. If the retry fails, use the original results with the usual filters.
 
 | Possible error | Safeguard |
 |---|---|

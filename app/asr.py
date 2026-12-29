@@ -13,6 +13,7 @@ import re
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -299,25 +300,27 @@ def recognize(src, work, engines, progress, language="ja", parts=None):
         for job in later:
             job.result()
     found = {n: found[n] for n in engines if n in found}
-    for wav in folder.glob("*.wav"):
-        wav.unlink()
-    folder.rmdir()
-    if not found:
-        raise PipelineError(
-            "音声認識に失敗しました。メモリの空きを確かめて再試行してください。"
-            "続く場合は install.sh をもう一度実行してください。"
-        )
-    return dict(
-        chunks=[
-            dict(
-                start=a / RATE,
-                end=b / RATE,
-                cands={n: found[n][k] for n in found},
-                # 失敗で空だった認識器は、何も聞こえなかった 1 票には数えない。
-                weak=k in weak and sum(f"{k:05d}" not in missed[n] for n in found) >= 2,
+    chunks = []
+    for k, (a, b) in enumerate(pieces):
+        # 失敗で空だった認識器は、何も聞こえなかった 1 票には数えない。
+        completed = sum(f"{k:05d}" not in missed[n] for n in found)
+        chunks.append(dict(
+            start=a / RATE, end=b / RATE, cands={n: found[n][k] for n in found},
+            weak=k in weak and completed >= 2,
+        ))
+    try:
+        if not found:
+            raise PipelineError(
+                "音声認識に失敗しました。メモリの空きを確かめて再試行してください。"
+                "続く場合は install.sh をもう一度実行してください。"
             )
-            for k, (a, b) in enumerate(pieces)
-        ],
+        review_phantoms(chunks, missed, folder, language)
+    finally:
+        for wav in folder.glob("*.wav"):
+            wav.unlink()
+        folder.rmdir()
+    return dict(
+        chunks=chunks,
         duration=total / RATE,
         engines=list(found),
         failed_engines=failed,
@@ -418,12 +421,12 @@ def cut_loops(text):
 
 def candidates(chunk):
     """校正、校正失敗時の本文、前後の文脈、抜けの検査で同じ候補を使う。"""
-    cands = drop_repeats(chunk["cands"])
+    cands = drop_repeats(chunk.get("retry", chunk["cands"]))
     cands = drop_thanks(drop_phantoms({k: cut_loops(v) for k, v in cands.items()}))
     if not chunk.get("weak") or len(cands) < 2:
         return cands
 
-    # 音から発声を確かめられないときに限り、別の認識器の裏付けを求める。
+    # 発声が不確かな区間と、Whisper が定型句だけを返した区間で裏付けを求める。
     # あいづちや短い返事は、表記が一致していれば長さに関係なく残す。
     plain = {k: dropped.plain(v)[0][:240] for k, v in cands.items()}
 
@@ -439,6 +442,61 @@ def candidates(chunk):
         return False
 
     return {k: v if supported(k) else "" for k, v in cands.items()}
+
+
+def review_phantoms(chunks, missed, folder, language):
+    """Whisper だけが動画の決まり文句を返したとき、ほかの 2 つの食い違いを見逃さない。"""
+    if language != "ja" or not {"wl", "qa", "pk"}.issubset(missed):
+        return
+    pending = {}
+    for k, chunk in enumerate(chunks):
+        cands = chunk["cands"]
+        if chunk.get("weak") or not PHANTOMS.fullmatch(cands["wl"]) or drop_phantoms(cands)["wl"]:
+            continue
+        key = f"{k:05d}"
+        if any(key in errors for errors in missed.values()):
+            continue
+        if not any(candidates(dict(chunk, weak=True)).values()):
+            pending[key] = chunk
+    if pending:
+        try:
+            retry_louder(pending, folder, language)
+        except (PipelineError, OSError) as exc:
+            # 追加の処理だけが失敗したら、最初の認識結果は使える。
+            print("再判定を省略:", type(exc).__name__, file=sys.stderr, flush=True)
+
+
+def retry_louder(pending, folder, language):
+    """該当区間をまとめて 1 回だけ聞き直す。失敗時は元の候補で従来どおり校正する。"""
+    with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+        work = Path(tmp)
+        seconds, keys = 0.0, []
+        for key, chunk in pending.items():
+            with wave.open(str(folder / f"{key}.wav"), "rb") as src:
+                audio = np.frombuffer(src.readframes(src.getnframes()), dtype="<i2").astype(np.float32)
+            peak = float(np.abs(audio).max(initial=0))
+            if not peak or peak >= 16384:
+                # 無音と、すでに十分な音量の区間は、最初の照合結果を使う。
+                chunk["weak"] = True
+                continue
+            with wave.open(str(work / f"{key}.wav"), "wb") as dst:
+                dst.setparams((1, 2, RATE, 0, "NONE", ""))
+                dst.writeframes((audio * (16384 / peak)).astype("<i2").tobytes())
+            seconds += len(audio) / RATE
+            keys.append(key)
+        if not keys:
+            return
+
+        results = {}
+        for name in ("wl", "qa", "pk"):
+            result = run_engine(name, work, work / f"{name}.json", seconds, len(keys), lambda *_: None, language)
+            errors = set(result.get("missed", ()))
+            results[name] = {k: v for k, v in result["texts"].items() if k not in errors}
+        for key in keys:
+            if all(key in texts for texts in results.values()):
+                chunk = pending[key]
+                chunk["weak"] = True
+                chunk["retry"] = {name: texts[key] for name, texts in results.items()}
 
 
 def too_long(answer, cands):

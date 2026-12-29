@@ -279,6 +279,65 @@ class Engines(unittest.TestCase):
         ):
             return asr.recognize(self.dir / "in.m4a", self.dir, engines, quiet)
 
+    def test_only_review_unconfirmed_stock_phrases_with_three_results(self):
+        phantom = "ご視聴ありがとうございました。"
+        split = dict(wl=phantom, qa="水曜", pk="資料")
+        rows = recognized(
+            split, dict(split, wl="明日です。" + phantom), dict(split, qa=phantom),
+            dict(split, pk="水曜。"), split, split, dict(split, wl="ありがとうございました。"),
+        )["chunks"]
+        rows[4]["weak"] = True
+        with patch.object(asr, "retry_louder") as retry:
+            asr.review_phantoms(rows, {"wl": set(), "qa": set()}, self.dir, "en")
+            retry.assert_not_called()
+            asr.review_phantoms(rows, {"wl": set(), "qa": {"00005"}, "pk": set()}, self.dir, "ja")
+            retry.assert_called_once_with({"00000": rows[0]}, self.dir, "ja")
+
+    def test_retry_keeps_indices_and_requires_agreement(self):
+        # 選択区間をやり直すときも、元の時刻と順序を維持する。
+        samples = np.repeat(np.array([500, -32, 300, 5, -32768, 0], dtype="<i2"), R)
+        first = dict(wl="ご視聴ありがとうございました。", qa="今日", pk="水曜")
+        calls = []
+
+        def engine(name, folder, out, seconds, count, progress, language):
+            if folder.name == "pieces":
+                return dict(texts={f"{i:05d}": first[name] if i not in (0, 2) else "先週" for i in range(6)})
+            calls.append(name)
+            self.assertEqual(count, 2)
+            self.assertEqual(seconds, 2)
+            self.assertEqual(sorted(p.stem for p in folder.glob("*.wav")), ["00001", "00003"])
+            for k, level in [(1, -16384), (3, 16384)]:
+                with wave.open(str(folder / f"{k:05d}.wav"), "rb") as wav:
+                    self.assertEqual(wav.getnframes(), R)
+                    self.assertEqual(int.from_bytes(wav.readframes(1), "little", signed=True), level)
+            return dict(texts={"00001": "来週" if name != "pk" else "水曜", "00003": first[name]})
+
+        with (
+            patch.object(asr, "decode", return_value=samples),
+            patch.object(asr, "weak_pieces", return_value=set()),
+            patch.object(asr, "run_engine", engine),
+        ):
+            data = asr.recognize(None, self.dir, ["wl", "qa", "pk"], quiet, parts=[(i, i + 1) for i in range(6)])
+        self.assertEqual(calls, ["wl", "qa", "pk"])
+        self.assertEqual(list(self.dir.iterdir()), [])
+        self.assertEqual(data["chunks"][1]["cands"], first)
+        result = asr.correct(data, None, quiet)
+        self.assertEqual([v["text"] for v in result["chunks"]], ["先週", "来週", "先週", "", "", ""])
+        self.assertEqual([(v["start"], v["end"]) for v in result["chunks"]], [(i, i + 1) for i in range(6)])
+
+    def test_retry_failure_preserves_the_first_pass(self):
+        with wave.open(str(self.dir / "00001.wav"), "wb") as wav:
+            wav.setparams((1, 2, R, 0, "NONE", ""))
+            wav.writeframes(np.full(R, 32, dtype="<i2").tobytes())
+        for failure in (asr.PipelineError("x"), dict(texts={"00001": ""}, missed=["00001"])):
+            chunk = dict(weak=False, cands=dict(wl="ご視聴ありがとうございました。", qa="来週", pk=""))
+            with patch.object(asr, "run_engine", side_effect=[dict(texts={"00001": "資料"}), failure,
+                                                            dict(texts={"00001": "資料"})]):
+                asr.review_phantoms([dict(weak=True, cands={}), chunk], dict(wl=set(), qa=set(), pk=set()), self.dir, "ja")
+            self.assertNotIn("retry", chunk)
+            self.assertFalse(chunk["weak"])
+            self.assertEqual(asr.candidates(chunk)["qa"], "来週")
+
     def test_batch_failure_keeps_original_segment_number(self):
         import sys
 
