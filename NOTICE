@@ -46,6 +46,7 @@ app/diarize.py の limit_voices は、OpenWhispr の diarizationPolicy.js を基
   DPDFNet-8（Ceva、Ceva-IP/DPDFNet の ONNX 版）  Apache-2.0
   wav2vec2-large-xlsr-53-japanese（jonatasgrosman）  Apache-2.0
   FireRedVAD（FireRedTeam、twmht/FireRedVAD-VAD-onnx と公式の正規化データ）  Apache-2.0
+  EfficientAT mn10_as（fschmid56/EfficientAT、Chris-Kode/efficientat-mn10-as-onnx）  MIT
   Windows 版では、同じモデルの別の形式（Systran/faster-whisper-large-v3、Qwen/Qwen3-ASR-1.7B、
     sherpa-onnx の Parakeet）を取り寄せる。ライセンスは上と同じである。
 

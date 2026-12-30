@@ -145,6 +145,21 @@ def needs_review(chunk):
     return any(plain(text) for text in asr.candidates(chunk).values())
 
 
+def short_candidate(chunk):
+    """発話と物音が混在する長い区間や、認識器が欠けた区間を除く。"""
+    if not 0 < chunk["end"] - chunk["start"] <= 8:
+        return False
+    base = asr.candidates(chunk)
+    if not all(k in base for k in ("wl", "qa", "pk")):
+        return False
+    return 0 < max(len(plain(text)) for text in base.values()) <= 4
+
+
+def cough_reason(pcm, classifier):
+    voice, cough = classifier.scores(pcm)
+    return "cough" if voice < 0.2 and cough >= 0.03 else None
+
+
 def reason(chunk, tokenizer, evidence, pcm, detector):
     """不一致と音声の裏付け不足を区別する。再認識と初回は別々に投票する。"""
     base = asr.candidates(chunk)
@@ -190,16 +205,19 @@ def mark(chunks, missed, pieces, models, device):
             key = f"{i:05d}"
             if any(key in errors for errors in missed.values()):
                 continue
-            if needs_review(chunk):
+            if needs_review(chunk) or short_candidate(chunk):
                 targets.append((chunk, pieces / f"{key}.wav"))
         if not targets or not models.is_dir():
             return
         from sudachipy import dictionary
         from fire_vad import Detector
+        import sound_events
 
         tokenizer = dictionary.Dictionary().tokenizer()
         detector = Detector(models / "vad")
         acoustic = None
+        events = None
+        check_events = (models / sound_events.MODEL).is_file()
         marks = []
         for chunk, path in targets:
             with wave.open(str(path), "rb") as stream:
@@ -210,6 +228,15 @@ def mark(chunks, missed, pieces, models, device):
                     acoustic = Acoustic(models, device)
                 evidence = Evidence(acoustic.frames(pcm), acoustic.vocab)
             label = reason(chunk, tokenizer, evidence, pcm, detector)
+            # 発話スコアが高い咳払いもある。既存の印は消さず、見逃しだけを補う。
+            if not label and check_events and short_candidate(chunk):
+                try:
+                    if events is None:
+                        events = sound_events.Classifier(models)
+                    label = cough_reason(pcm, events)
+                except Exception as exc:
+                    check_events = False
+                    print("咳の確認を省略:", type(exc).__name__, file=sys.stderr, flush=True)
             if label:
                 marks.append((chunk, label))
     except Exception as exc:

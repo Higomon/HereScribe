@@ -108,13 +108,13 @@ class Notes(Base):
     def test_misrecognitions_never_add_or_remove_words(self):
         import note_service
 
-        marks = [dict(id=0, place=1, time=1.25, end=3.75, review="weak_audio"),
+        marks = [dict(id=0, place=1, time=1.25, end=3.75, review="cough"),
                  dict(id=1, place=2, time=3, text=SECRET)]
         (self.folder / "doubts").write_text(json.dumps(marks))
         before = self.parts()
         tool = "possible_misrecognitions"
         self.assertEqual(self.good(tool, id=self.key)["marks"],
-                         [dict(mark=0, at_seconds=1.25, end_seconds=3.75, reason="weak_audio")])
+                         [dict(mark=0, at_seconds=1.25, end_seconds=3.75, reason="cough")])
         self.assertEqual(self.good("possible_gaps", id=self.key)["marks"], [dict(mark=1, at_seconds=3)])
         self.bad("possible_gaps", id=self.key, action="add", mark=0)
         self.bad(tool, id=self.key, action="add")

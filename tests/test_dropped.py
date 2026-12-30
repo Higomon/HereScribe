@@ -98,7 +98,7 @@ class DroppedScreen(test_redo.RedoScreen):
         file = self.folder / "doubts"
         rows = json.loads(file.read_text())
         start = len(note_store.read(self.folder)["parts"][0]["original"])
-        file.write_text(json.dumps(rows + [dict(id=2, place=start, time=12, end=20, review="short_reply")]))
+        file.write_text(json.dumps(rows + [dict(id=2, place=start, time=12, end=20, review="cough")]))
         before = note_store.read(self.folder)
         p = self.open(width=390, height=844)
         self.assertIn("誤認識の可能性 1か所", p.inner_text("#doubtTitle"))

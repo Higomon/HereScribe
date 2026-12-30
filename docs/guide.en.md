@@ -112,7 +112,7 @@ Only the ticked sections are transcribed again from the recording. In 28 minutes
 
 ### When a note shows "Possible transcription error"
 
-A noise or someone clearing their throat may have been transcribed as a short reply. Select the time at the top of the note, then **Listen** to play the recording from a few seconds earlier. Edit the text if necessary. **Mark as reviewed** clears only the mark and leaves the text unchanged.
+A cough, sneeze or other noise may have been transcribed as a short reply. Select the time at the top of the note, then **Listen** to play the recording from a few seconds earlier. Edit the text if necessary. **Mark as reviewed** clears only the mark and leaves the text unchanged.
 
 This check runs on new Japanese transcripts with AI correction when all three recognizers and the review models are available. It skips existing notes and selected passages you transcribe again. It can flag real speech, especially quiet or short replies, and can miss errors.
 

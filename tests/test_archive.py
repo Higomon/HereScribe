@@ -100,7 +100,7 @@ class Archive(unittest.TestCase):
             note_archive.unpack(json.dumps(data).encode())
 
     def test_review_mark_roundtrip(self):
-        row = dict(id=0, time=12.0, end=14.5, place=2, review="short_reply")
+        row = dict(id=0, time=12.0, end=14.5, place=2, review="cough")
         data = dict(json.loads(self.raw), doubts=[row])
         status, view = s.import_note(note_archive.unpack(json.dumps(data).encode()))
         self.assertEqual(status, 201)

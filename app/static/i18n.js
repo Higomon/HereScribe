@@ -34,6 +34,7 @@ const EN={
   '：':': ',
   '抜けの可能性':'Possibly missing','抜けの可能性 ':'Possibly missing: ','か所':'','本文に追加':'Add to text','無視':'Ignore',
   '誤認識の可能性':'Possible transcription error','確認済みにする':'Mark as reviewed',
+  '咳や咳払い、くしゃみを言葉として拾った可能性があります。':'A cough, throat clearing or sneeze may have been transcribed as speech.',
   '複数の認識結果で、同じ言葉を確認できませんでした。':'The recognizers did not agree on any words here.',
   '物音や咳払いを短い返事として拾った可能性があります。':'A noise or throat clearing may have been heard as a short reply.',
   '録音から、この言葉をはっきり確認できませんでした。':'The audio provides little support for this wording.',

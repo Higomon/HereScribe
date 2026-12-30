@@ -13,7 +13,7 @@ import redo
 LEAST = dict(ja=8, en=12)  # これより短い違いは、言い回しの差とみなす（記号と空白を除いた文字数）
 FILLERS = re.compile(r"えーっ?と|えっと|え[ーえ]+|あのー?|そのー|うー*ん|まあ|ああ+|\b(?:um+|uh+|you know|i mean)\b", re.I)
 END = "。．.？！?!"
-REVIEWS = ("disagreement", "weak_audio", "short_reply")
+REVIEWS = ("disagreement", "weak_audio", "short_reply", "cough")
 
 
 def plain(text):

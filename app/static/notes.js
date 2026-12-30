@@ -243,6 +243,7 @@ function drawSections(){
   countDoubts();
 }
 function reviewReason(reason){
+  if(reason==='cough')return t('咳や咳払い、くしゃみを言葉として拾った可能性があります。');
   if(reason==='disagreement')return t('複数の認識結果で、同じ言葉を確認できませんでした。');
   if(reason==='short_reply')return t('物音や咳払いを短い返事として拾った可能性があります。');
   return t('録音から、この言葉をはっきり確認できませんでした。');

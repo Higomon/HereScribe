@@ -144,7 +144,7 @@ def measure(rows, truth, case):
     return dict(result, errors=errors, reference_chars=size)
 
 
-def warnings(chunks, baseline, signal, truth, tokenizer, acoustic, detector):
+def warnings(chunks, baseline, signal, truth, tokenizer, acoustic, detector, events=None):
     """本文が残った区間のうち、合成した発話と重ならない誤認識を数える。"""
     noise = detected = false_alarms = 0
     for chunk, row in zip(chunks, baseline, strict=True):
@@ -152,17 +152,20 @@ def warnings(chunks, baseline, signal, truth, tokenizer, acoustic, detector):
             continue
         spoken = any(a < chunk["end"] and b > chunk["start"] for a, b, *_ in truth)
         noise += not spoken
-        if not speech_review.needs_review(chunk):
+        if not speech_review.needs_review(chunk) and not (events and speech_review.short_candidate(chunk)):
             continue
         pcm = signal[round(chunk["start"] * RATE):round(chunk["end"] * RATE)]
         evidence = Evidence(acoustic.frames(pcm), acoustic.vocab) if chunk.get("weak") else None
-        if speech_review.reason(chunk, tokenizer, evidence, pcm, detector):
+        label = speech_review.reason(chunk, tokenizer, evidence, pcm, detector)
+        if not label and events and speech_review.short_candidate(chunk):
+            label = speech_review.cough_reason(pcm, events)
+        if label:
             detected += not spoken
             false_alarms += spoken
     return dict(no_speech=noise, detected=detected, missed=noise-detected, false_alarms=false_alarms)
 
 
-def run(folder, case, model, tokenizer, acoustic, threshold, detector=None):
+def run(folder, case, model, tokenizer, acoustic, threshold, detector=None, events=None):
     path = folder / "test.wav"
     if case == "hour":
         truth = cs.sample(folder, path)
@@ -187,7 +190,7 @@ def run(folder, case, model, tokenizer, acoustic, threshold, detector=None):
                   additional_seconds={k: round(v, 3) for k, v in times.items()},
                   results={k: measure(rows, truth, case) for k, rows in results.items()})
     if detector is not None:
-        report["warnings"] = warnings(r["chunks"], corrected["chunks"], signal, truth, tokenizer, acoustic, detector)
+        report["warnings"] = warnings(r["chunks"], corrected["chunks"], signal, truth, tokenizer, acoustic, detector, events)
     return report
 
 
@@ -202,10 +205,11 @@ def main():
     parser.add_argument("--device", choices=("cpu", "mps", "cuda"), default="cpu")
     args = parser.parse_args()
     if args.prepare:
-        from fetch_models import fetch_alignment, fetch_firered
+        from fetch_models import fetch_alignment, fetch_events, fetch_firered
         fetch_alignment(args.models)
         if args.warnings:
             fetch_firered(args.models / "vad")
+            fetch_events(args.models)
         return
     if not args.model:
         parser.error("--model を指定してください")
@@ -214,14 +218,16 @@ def main():
     start = time.monotonic()
     tokenizer = dictionary.Dictionary().tokenizer()
     acoustic = Acoustic(args.models, args.device)
-    detector = None
+    detector = events = None
     if args.warnings:
         from fire_vad import Detector
+        from sound_events import Classifier
         detector = Detector(args.models / "vad")
+        events = Classifier(args.models)
     print(json.dumps(dict(load_seconds=round(time.monotonic() - start, 3), threshold=args.threshold)))
     for case in (cs.CASES if args.case == "all" else [args.case]):
         with tempfile.TemporaryDirectory(prefix="herescribe-compare-") as tmp:
-            print(json.dumps(run(Path(tmp), case, args.model, tokenizer, acoustic, args.threshold, detector)), flush=True)
+            print(json.dumps(run(Path(tmp), case, args.model, tokenizer, acoustic, args.threshold, detector, events)), flush=True)
 
 
 if __name__ == "__main__":

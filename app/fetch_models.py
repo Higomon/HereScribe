@@ -130,6 +130,14 @@ def fetch_firered(folder):
         fetch(SITE + source, folder / name, fire_vad.SHA[name])
 
 
+def fetch_events(folder):
+    import sound_events
+
+    source = "Chris-Kode/efficientat-mn10-as-onnx/resolve/81f0e383972c52b354de924778fec25b2a4a29d3/"
+    folder.mkdir(parents=True, exist_ok=True)
+    fetch(SITE + source + sound_events.MODEL, folder / sound_events.MODEL, sound_events.SHA)
+
+
 def fetch_review():
     from speech_review import MODEL
 
@@ -137,6 +145,7 @@ def fetch_review():
     fetch_alignment(folder)
     # 発声確認にだけ使う。候補を復元する試験機能のフォルダと分ける。
     fetch_firered(folder / "vad")
+    fetch_events(folder)
 
 
 def main():
