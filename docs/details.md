@@ -30,7 +30,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Mac
 
-1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Mac-0.1.32.dmg)
+1. [Mac版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Mac-0.1.33.dmg)
 2. ダウンロードした「HereScribe-Mac」を開き、「Install HereScribe」をダブルクリック
 3. 警告が出たら「完了」を選択。「システム設定」→「プライバシーとセキュリティ」→画面下部の「このまま開く」
 4. もう一度「このまま開く」を選択。導入後に自動で起動
@@ -52,7 +52,7 @@ AIは自分のパソコンの中で動作。初めの設定のままで使え、
 
 ### Windows（試験版）
 
-1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Windows-0.1.32.exe)し、「HereScribe-Windows」を開く
+1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Windows-0.1.33.exe)し、「HereScribe-Windows」を開く
 2. 青い警告が出たら「詳細情報」→「実行」
 3. 「始める」を選択。導入後に自動で起動
 
@@ -148,7 +148,7 @@ HereScribeは、有料の文字起こしサービス [Rimo](https://rimo.app/) �
 | ページ | 分かること |
 |---|---|
 | [技術詳細](technology.md) | 処理の流れ、AIの組み合わせ、話者の判定、ソフトの構成 |
-| [使い方と設定](guide.md) | 録音のインポート、修正、[困ったときの対処](guide.md#うまくいかないとき)、アンインストール（[Mac](guide.md#アンインストール) ・ [Windows](windows.md#使い方)） |
+| [使い方と設定](guide.md) | 録音のインポート、修正、[困ったときの対処](guide.md#うまくいかないとき)、[アンインストール](guide.md#アンインストール) |
 | [Windows版](windows.md) | 必要な機器、導入手順、動作確認の範囲 |
 | [AIの種類と変更方法](models.md) | 初めに入るAI、必要な容量、別のAIへの切り替え方 |
 | [精度の測り方](accuracy.md) | 測定に使った録音とパソコン、誤り率の読み方 |

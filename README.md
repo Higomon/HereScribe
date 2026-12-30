@@ -17,15 +17,15 @@
 
 ## ダウンロード
 
-- [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Mac-0.1.32.dmg) — Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）
-- [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Windows-0.1.32.exe)（試験版） — NVIDIA製のグラフィックボード、専用メモリ8GB以上
+- [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Mac-0.1.33.dmg) — Mシリーズのチップ、メモリ16GB以上（おすすめは64GB）
+- [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Windows-0.1.33.exe)（試験版） — NVIDIA製のグラフィックボード、専用メモリ8GB以上
 
 ### 入れ方
 
 <details>
 <summary><b>Macに入れる手順</b></summary>
 
-1. [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Mac-0.1.32.dmg)
+1. [**Mac版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Mac-0.1.33.dmg)
 2. 「ダウンロード」フォルダに入った **HereScribe-Mac** をダブルクリック
 3. 出てきた **Install HereScribe** をダブルクリック
 4. 警告が出たら「完了」を押し、「システム設定」→「プライバシーとセキュリティ」の下のほうにある「このまま開く」を押す。もう一度聞かれたら、同じく「このまま開く」
@@ -36,7 +36,7 @@
 <details>
 <summary><b>Windows（試験版）に入れる手順</b></summary>
 
-1. [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Windows-0.1.32.exe)
+1. [**Windows版をダウンロード**](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Windows-0.1.33.exe)
 2. 「ダウンロード」フォルダに入った **HereScribe-Windows** をダブルクリック
 3. 青い警告が出たら「詳細情報」→「実行」を押す
 4. 「始める」を押して待つ。終わると画面が開く
@@ -132,7 +132,7 @@ USBでつなぐとディスクとして表示される機種が使える。[IC�
 
 - [HereScribeをもっと詳しく](docs/details.md) — 使い方の全体、必要なパソコン、処理時間の目安
 - [技術詳細](docs/technology.md) — 処理の流れ、AIの組み合わせ、ソフトの構成。日本語を強化したAI「[GPT-OSS Swallow](docs/technology.md#10-試して採用しなかった-ai)」の検証結果
-- [使い方と設定](docs/guide.md) — [困ったとき](docs/guide.md#うまくいかないとき)、アンインストール（[Mac](docs/guide.md#アンインストール) ・ [Windows](docs/windows.md#使い方)）
+- [使い方と設定](docs/guide.md) — [困ったとき](docs/guide.md#うまくいかないとき)、[アンインストール](docs/guide.md#アンインストール)
 - [AIの種類と変更方法](docs/models.md) — 使っているAIと変え方
 - [精度の測り方](docs/accuracy.md) — 正確さと速さの測り方。実際の会議での結果
 - [安全の仕組み](docs/SECURITY.md) — 録音と文字の守り方

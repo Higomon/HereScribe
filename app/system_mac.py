@@ -439,6 +439,10 @@ def say(text, language, path):
     return True
 
 
+def list_app(version, program):
+    """Mac には、入れたソフトの一覧への登録がない。"""
+
+
 # --- パスワードの保管 ---
 
 

@@ -323,7 +323,21 @@ Open **Settings** → **Save or reset settings**.
 
 ## Settings, troubleshooting and development
 
-In Japanese: [Settings and storage](guide.md#設定と保存先) · [Troubleshooting](guide.md#うまくいかないとき) · [Uninstalling](guide.md#アンインストール) · [Development and tests](guide.md#開発)
+## Uninstalling
+
+On a Mac, open the dmg from the [release page](https://github.com/Higomon/HereScribe/releases/latest) and double-click the gray **Uninstall HereScribe**. On Windows, use Settings > Apps > Installed apps > HereScribe > Uninstall.
+
+| | By default | If you tick the box |
+|---|---|---|
+| Program, speech models, icons, start at login, mail password | Removed | Removed |
+| Notes and audio | **Kept** | Moved to the Trash; glossary and settings are removed |
+| Ollama and its AI models (Mac) | **Kept** | Removed; other apps can no longer use them |
+
+- Kept notes open again after you reinstall.
+- On Windows, the Ollama that HereScribe installed goes with it. An Ollama you already had is not touched.
+- Only known items are removed. Your own files in the same folders stay.
+
+In Japanese: [Settings and storage](guide.md#設定と保存先) · [Troubleshooting](guide.md#うまくいかないとき) · [Development and tests](guide.md#開発)
 
 ## Going back to an earlier version
 

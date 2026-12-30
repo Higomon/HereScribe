@@ -17,15 +17,15 @@
 
 ## Download
 
-- [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Mac-0.1.32.dmg) — M-series chip, 16 GB of memory or more (64 GB recommended)
-- [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Windows-0.1.32.exe) (experimental) — NVIDIA graphics card with 8 GB of its own memory or more
+- [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Mac-0.1.33.dmg) — M-series chip, 16 GB of memory or more (64 GB recommended)
+- [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Windows-0.1.33.exe) (experimental) — NVIDIA graphics card with 8 GB of its own memory or more
 
 ### Set it up
 
 <details>
 <summary><b>Install on a Mac</b></summary>
 
-1. [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Mac-0.1.32.dmg)
+1. [**Download for Mac**](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Mac-0.1.33.dmg)
 2. In your Downloads folder, double-click **HereScribe-Mac**.
 3. Double-click **Install HereScribe** in the window that appears.
 4. If you see a warning, click **Done**. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Click it again if asked.
@@ -36,7 +36,7 @@
 <details>
 <summary><b>Install on Windows (experimental)</b></summary>
 
-1. [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Windows-0.1.32.exe)
+1. [**Download for Windows**](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Windows-0.1.33.exe)
 2. In your Downloads folder, double-click **HereScribe-Windows**.
 3. If you see a blue warning, click **More info**, then **Run anyway**.
 4. Click **Install** and wait. HereScribe opens when everything is installed.
@@ -130,7 +130,7 @@ What differs is where the agent that takes your instructions runs.
 
 - [More about HereScribe](docs/details.en.md) — How everything works, which computers can run it, and how long it takes
 - [Technical details](docs/technology.en.md) — The processing steps, how the models work together, and the architecture. Includes our [test of GPT-OSS Swallow](docs/technology.en.md#10-models-we-tested-but-did-not-adopt), a Japanese-enhanced model
-- [User guide](docs/guide.en.md) — Transcription, automation and backups. Uninstalling, in Japanese: [Mac](docs/guide.md#アンインストール) · [Windows](docs/windows.md#使い方)
+- [User guide](docs/guide.en.md) — Transcription, automation, backups and [uninstalling](docs/guide.en.md#uninstalling)
 - [AI models](docs/models.en.md) — The AI models and how to change them
 - [Accuracy and speed](docs/accuracy.md) (Japanese) — How we measured accuracy and speed, including real meetings
 - [Security and privacy](docs/SECURITY.md) (Japanese) — How your recordings are protected

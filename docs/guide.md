@@ -388,7 +388,19 @@ AirDrop で届いた WAV は、軽くした再生用の音声とは別に、元�
 
 ### アンインストール
 
-Mac で消すときは、デスクトップの「HereScribe」、`~/Applications/HereScribe.app`、`~/Library/LaunchAgents/herescribe.login.plist`（自動起動をオンにしたとき）、`~/Library/Application Support/HereScribe` を捨てる。`data_dir` や `models_dir` を変えたときは、その中の `HereScribe-jobs` と `HereScribe-models` も捨てる。Ollama の設定を元に戻すときは、`~/Library/LaunchAgents/herescribe.ollama-no-disk-cache.plist` を捨てて Mac を再起動する。
+[配布ページ](https://github.com/Higomon/HereScribe/releases/latest)の dmg を開き、灰色の「Uninstall HereScribe」をダブルクリックする。Windows は「設定」→「アプリ」→「インストールされているアプリ」→「HereScribe」→「アンインストール」。
+
+| | 何も選ばないとき | 選んだとき |
+|---|---|---|
+| プログラム、音声認識のモデル、アイコン、自動起動、メールのパスワード | 消える | 消える |
+| ノートと音声 | **残る** | ゴミ箱に入る。登録した言葉や設定は消える |
+| Ollama と AI のモデル（Mac） | **残る** | 消える。ほかのソフトからも使えなくなる |
+
+- 残したノートは、入れ直すとそのまま開ける
+- Windows では、HereScribe が入れた Ollama と AI のモデルも一緒に消える。もとから使っている Ollama には触れない
+- 名前の分かるものだけを消す。同じフォルダに自分で置いたファイルは残る
+- AI エージェントに登録した MCP は、`claude mcp remove --scope user herescribe` か `codex mcp remove herescribe` で外す
+- Mac のターミナルからは `"$HOME/Library/Application Support/HereScribe/program/scripts/uninstall.sh" --remove`。`--notes` と `--ollama` を付けると、それぞれも消える
 
 ## 開発
 

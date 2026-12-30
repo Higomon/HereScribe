@@ -21,7 +21,7 @@ GPU のない PC は、処理する側にはなれない。処理する Mac か 
 
 ## 導入
 
-1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.32/HereScribe-Windows-0.1.32.exe)し、「HereScribe-Windows」を開く
+1. [Windows版をダウンロード](https://github.com/Higomon/HereScribe/releases/download/v0.1.33/HereScribe-Windows-0.1.33.exe)し、「HereScribe-Windows」を開く
 2. 青い警告（SmartScreen）が出たら「詳細情報」→「実行」を押す。有料の署名を付けていないためである
 3. 「始める」を押す。終わると画面が開く
 
@@ -42,7 +42,7 @@ curl.exe -fsSL -o "$env:TEMP\install-windows.ps1" https://github.com/Higomon/Her
 - ログインしたら自動で始める：「設定」→「起動」の「ログイン時に起動」（初めはオフ）。スタートアップのフォルダに「HereScribe」を置く
 - 設定と保存先：`%LOCALAPPDATA%\HereScribe`
 - AI エージェント（MCP）：登録のしかたは [guide.md](guide.md#ai-エージェントから使うmcp) にある
-- 消すとき：`%LOCALAPPDATA%\HereScribe`、スタートメニュー、デスクトップ、スタートアップの「HereScribe」を捨てる
+- 消すとき：Windows の「設定」→「アプリ」→「インストールされているアプリ」→「HereScribe」→「アンインストール」。ノートと音声は、選ばなければ残る（[消えるもの](guide.md#アンインストール)）
 
 ## Mac 版との違い
 

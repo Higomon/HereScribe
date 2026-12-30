@@ -1066,6 +1066,8 @@ def main():
     remote.resume()
     update.begin()
     bytecode.run()
+    with contextlib.suppress(OSError):
+        system.list_app(update.VERSION, config.APP.parent)
     print(f"起動しました: {ORIGIN}", flush=True)
     if not options.background:
         print("終了するには、この画面で Control + C を押します。", flush=True)

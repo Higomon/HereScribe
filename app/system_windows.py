@@ -494,6 +494,29 @@ def set_user_variable(name, value):
         winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
 
 
+def list_app(version, program):
+    """「設定」の「インストールされているアプリ」に載せ、そこから消せるようにする。版も合わせるので、始めるたびに書く。"""
+    script = program / "scripts/uninstall.ps1"
+    if program.parent != HOME or not script.is_file():  # 試験や、開発用の場所から動かしたとき
+        return
+    command = f'"{POWERSHELL[0]}" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{script}"'
+    values = dict(
+        DisplayName="HereScribe",
+        DisplayVersion=version,
+        DisplayIcon=str(HOME / "icon.ico"),
+        Publisher="Higomon",
+        URLInfoAbout="https://github.com/Higomon/HereScribe",
+        InstallLocation=str(HOME),
+        UninstallString=command,
+        QuietUninstallString=command + " -Quiet",
+    )
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\HereScribe") as key:
+        for name, value in values.items():
+            winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
+        for name in ("NoModify", "NoRepair"):
+            winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, 1)
+
+
 SAY = """
 Add-Type -AssemblyName System.Speech
 $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
