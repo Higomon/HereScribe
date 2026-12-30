@@ -89,6 +89,12 @@ The corrected text is compared with each remaining candidate, character by chara
 - **Heard by two or more models:** correction is retried once with an instruction to keep the speech. If it is still missing, it is put back directly.
 - **Heard by only one model:** it is left out of the text and marked "Possibly missing" for you to check against the recording, because it may have been invented from noise.
 
+### Sounds left out of the text
+
+Where it is unclear whether anyone is speaking and the recognizers disagree, the text is left empty. The time and the most plausible candidate are kept, so you can listen in the note and add it to the text. Stock phrases and loops removed from Whisper's output are not kept. Passages where two or more recognizers heard at least three characters come first.
+
+Added words become their own section. The original text does not change, so citation IDs and positions for transcribing again stay correct.
+
 ### Effect
 
 Error rates on 120 read sentences per language from the public FLEURS dataset, with the same sentences and scoring.
@@ -126,6 +132,7 @@ Redoing a section transcribes only the pieces that contain it, compares the resu
 
 - Text of up to 11,000 characters goes to the LLM in one request, together with the template.
 - Longer text is split between utterances, the points the template needs are extracted from each part, and this repeats until the result fits.
+- A statement mostly covered by a "Possible transcription error" mark is given to the LLM as a reply that could not be confirmed. A short label before the words was not enough: a cough heard as "yes" was still taken as acceptance, so the wording itself is changed.
 - Times cited in a document are checked against the transcript. **Times that do not appear there are removed.**
 
 ## 7. Speed and memory

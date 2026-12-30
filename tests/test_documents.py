@@ -8,7 +8,10 @@ import wave
 
 from . import support
 import jobs
-from playwright.sync_api import expect
+try:
+    from playwright.sync_api import expect
+except ImportError:
+    expect = None
 import note_service
 
 TEXT = """【概要】

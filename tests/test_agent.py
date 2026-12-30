@@ -152,6 +152,18 @@ class Notes(Base):
         self.agree("possible_gaps", id=self.key, action="dismiss")
         self.assertEqual(self.good("possible_gaps", id=self.key)["marks"], [])
 
+    def test_omitted_audio(self):
+        rows = [dict(id=1, place=0, time=16.5, end=18, text=SECRET, heard=2), dict(id=2, place=0, time=0, end=1, text="以上。", heard=1)]
+        (self.folder / "doubts").write_text(json.dumps(rows))
+        self.assertEqual(self.good("possible_gaps", id=self.key)["marks"], [])
+        self.assertEqual(self.good("omitted_audio", id=self.key)["marks"][0], dict(mark=1, at_seconds=16.5, end_seconds=18, heard=2))
+        self.bad("omitted_audio", id=self.key, action="add")
+        i = self.good("omitted_audio", id=self.key, action="add", mark=1)["section"] - 1
+        self.assertEqual((self.parts()[i]["text"], self.parts()[i]["start"]), (SECRET, 16.5))
+        self.bad("omitted_audio", id=self.key, action="dismiss")
+        self.agree("omitted_audio", id=self.key, action="dismiss")
+        self.assertEqual(self.good("omitted_audio", id=self.key)["marks"], [])
+
     def test_making_a_document_again_needs_agreement(self):
         (self.folder / "summary").write_text("古い要約")
         jobs.update(self.job, records=dict(summary=dict(name="要約", model="m", version="0", finished=1)))

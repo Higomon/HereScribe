@@ -33,6 +33,7 @@ const EN={
   '軽いモデルに変更':'Use a lighter model','このまま実行':'Continue anyway',
   '：':': ',
   '抜けの可能性':'Possibly missing','抜けの可能性 ':'Possibly missing: ','か所':'','本文に追加':'Add to text','無視':'Ignore',
+  '本文に入れなかった音　':'Sounds left out of the text: ',
   '誤認識の可能性':'Possible transcription error','確認済みにする':'Mark as reviewed',
   '咳や咳払い、くしゃみを言葉として拾った可能性があります。':'A cough, throat clearing or sneeze may have been transcribed as speech.',
   '複数の認識結果で、同じ言葉を確認できませんでした。':'The recognizers did not agree on any words here.',

@@ -441,6 +441,18 @@ LANGUAGES = dict(
     ),
 )
 LIMIT = 11000
+# 誤認識の印がある発言の、AI への見せ方。{0} は文字起こしの文。画面の本文や、保存する文書には出さない。
+# 文の前に短い印を付けるだけでは、咳を拾った「はい。」を承諾とみなすことがあった。
+UNHEARD = dict(
+    ja=("（返事や発言は確認できず。咳や物音の可能性あり。機械の聞き取り：「{0}」）", "（一部に咳や物音の聞き違いの可能性あり）{0}"),
+    en=("(No reply or statement confirmed. Possibly a cough or noise. Machine guess: \"{0}\")", "(Part of this may be a cough or noise misheard as words) {0}"),
+)
+CAUTION = dict(
+    ja="\n\n「返事や発言は確認できず」とある所は、答えがなかったものとして扱う。その直前の質問・提案・依頼は、ほかの発言ではっきり合意していなければ、決定や引き受けに入れず、保留（未決）とする。"
+    "この注記の文そのものは書き写さない。",
+    en='\n\nTreat a place marked "No reply or statement confirmed" as if no answer was given. Unless another statement clearly agrees, the question, proposal or request just before it is not decided or accepted: list it as open. '
+    "Do not copy the wording of these notes.",
+)
 
 
 def is_report(kind):
@@ -540,6 +552,15 @@ def check_times(text, body):
     return re.sub(r"[ \t]+$", "", text, flags=re.M)
 
 
+def caution(body, parts, unsure, language="ja"):
+    """誤認識の可能性がある発言に、AI のための印を付ける。body は、発言をそのまま並べた文字起こしか、仕分けた片方。"""
+    for i, whole in unsure.items():
+        p = parts[i]
+        head = f"[{p['label']}]" + (f" {p['speaker']}：" if p["speaker"] else "") + "\n"
+        body = body.replace(head + p["text"], head + UNHEARD[language][0 if whole else 1].replace("{0}", p["text"]), 1)
+    return body
+
+
 def split(body):
     """なるべく発言の境目で分ける。"""
     chunks, offset = [], 0
@@ -573,6 +594,8 @@ def generate(body, config, progress, language="ja"):
     opts = settings(config)
     model, prompt = opts["model"], opts["template"]
     source = body
+    if any(mark.partition("{0}")[0] in body for mark in UNHEARD[language]):
+        words = dict(words, extract=words["extract"] + CAUTION[language], question=words["question"] + CAUTION[language])
     if not body.strip():
         raise ollama.OllamaError("本文が空のため、文書を作れません。")
     for _ in range(6):

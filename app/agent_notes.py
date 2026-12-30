@@ -109,6 +109,15 @@ TOOLS = [
         destructive=True,
     ),
     tool(
+        "omitted_audio",
+        "Sounds that were left out of the transcript because the recognizers disagreed. Most are noise, some are speech. "
+        "show gives the times and heard (2 or 3 means more likely speech), never the words. add puts one of them into the text "
+        "as a new section and needs mark. dismiss removes one mark, or all of them without mark.",
+        dict(id=KEY, action=dict(type="string", enum=["show", "add", "dismiss"], default="show"), mark=dict(type="integer", minimum=0, maximum=10**9), confirm=CONFIRM),
+        ["id"],
+        destructive=True,
+    ),
+    tool(
         "delete_notes",
         "Permanently delete notes with their transcripts, documents and audio in HereScribe. Cannot be undone. Original files are "
         "not deleted" + (": a WAV that came by AirDrop stays in the audio folder." if system.AIRDROP else "."),
@@ -315,7 +324,7 @@ def possible_misrecognitions(cookie, id, action="show", mark=None, confirm=None)
 
 def possible_gaps(cookie, id, action="show", mark=None, confirm=None):
     note = note_of(cookie, id)
-    rows = [r for r in note["doubts"] if "review" not in r and mark in (None, r["id"])]
+    rows = [r for r in note["doubts"] if not {"review", "heard"} & r.keys() and mark in (None, r["id"])]
     if action == "show":
         return dict(marks=[dict(mark=r["id"], at_seconds=round(r["time"], 1)) for r in rows])
     if not rows:
@@ -327,6 +336,24 @@ def possible_gaps(cookie, id, action="show", mark=None, confirm=None):
         data = dict(id=r["id"], use=True, version=version) if action == "add" else dict(id=r["id"])
         version = json.loads(ask(cookie, "POST", f"/jobs/{id}/doubts", data)).get("version")
     return dict(added=len(rows)) if action == "add" else dict(dismissed=len(rows))
+
+
+def omitted_audio(cookie, id, action="show", mark=None, confirm=None):
+    note = note_of(cookie, id)
+    rows = [r for r in note["doubts"] if "heard" in r and mark in (None, r["id"])]
+    if action == "show":
+        return dict(marks=[dict(mark=r["id"], at_seconds=round(r["time"], 1), end_seconds=round(r["end"], 1), heard=r["heard"]) for r in rows])
+    if not rows:
+        raise Failed("There is no such mark.")
+    if action == "add":
+        if mark is None:
+            raise Failed("Give the mark to add. Most of these sounds are noise.")
+        done = json.loads(ask(cookie, "POST", f"/jobs/{id}/doubts", dict(id=mark, use=True, version=note["version"])))
+        return dict(added=1, section=done["index"] + 1)
+    agreed(confirm, f"remove {len(rows)} mark(s) of sounds left out of the transcript", id, [r["id"] for r in rows])
+    for r in rows:
+        ask(cookie, "POST", f"/jobs/{id}/doubts", dict(id=r["id"]))
+    return dict(dismissed=len(rows))
 
 
 def existing(cookie, ids):

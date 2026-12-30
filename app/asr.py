@@ -426,6 +426,15 @@ def cut_loops(text):
     return LOOP.sub(lambda m: m[1] if len(m[0]) > 60 else m[0], text)
 
 
+def shared(a, b):
+    """同じ言葉が続けて出てくるか。会話では、言い回しが違って全体の一致が低くても、どこかに長い共通部分がある。
+
+    2 つの認識器が機械音から作った文には、共通部分がほとんどない（docs/accuracy.md）。英語は 1 語で 6 文字に届くので長く取る。
+    """
+    least = 12 if (a + b).isascii() else 6
+    return SequenceMatcher(None, a, b, autojunk=False).find_longest_match().size >= least
+
+
 def candidates(chunk):
     """校正、校正失敗時の本文、前後の文脈、抜けの検査で同じ候補を使う。"""
     cands = drop_repeats(chunk.get("retry", chunk["cands"]))
@@ -444,11 +453,28 @@ def candidates(chunk):
                 continue
             if text == other:
                 return True
-            if min(len(text), len(other)) >= 3 and SequenceMatcher(None, text, other).ratio() >= 0.65:
+            if min(len(text), len(other)) >= 3 and (SequenceMatcher(None, text, other).ratio() >= 0.65 or shared(text, other)):
                 return True
         return False
 
     return {k: v if supported(k) else "" for k, v in cands.items()}
+
+
+def omitted(chunk):
+    """照合で候補がすべて消えた区間の、いちばん確からしい文と、聞いた認識器の数。作り話として外した文は含めない。"""
+    if not chunk.get("weak") or any(candidates(chunk).values()):
+        return None
+    best = None
+    for group in (chunk["cands"], chunk.get("retry")):
+        texts = candidates(dict(cands=group)) if group else {}
+        said = {k: dropped.plain(v)[0][:240] for k, v in texts.items()}
+        said = {k: v for k, v in said.items() if v}
+        for key, text in said.items():
+            near = sum(SequenceMatcher(None, text, other).ratio() for k, other in said.items() if k != key)
+            # 2 つ以上が 3 文字以上を聞いた区間は、物音より言葉のことが多かった（docs/accuracy.md）
+            row = (sum(len(v) >= 3 for v in said.values()), near, len(text), texts[key])
+            best = max(best, row) if best else row
+    return best and dict(text=best[3], heard=max(best[0], 1))
 
 
 def review_phantoms(chunks, missed, folder, language):
@@ -614,6 +640,10 @@ def correct(recognized, model, progress, glossary=None, around=None):
     for row, raw in zip(result["chunks"], recognized["chunks"]):
         if row["text"].strip() and raw.get("review"):
             row["review"] = raw["review"]
+        if not row["text"].strip() and (left := omitted(raw)):
+            if glossary:
+                left["text"] = terms.apply_pairs(left["text"], glossary["pairs"], language)[0]
+            row["omitted"] = left
     return result
 
 

@@ -29,7 +29,9 @@ def clock(seconds):
     return f"{minutes // 60:02d}:{minutes % 60:02d}:{ms // 1000:02d}.{ms % 1000:03d}"
 
 
-def render(job, note):
+def render(job, note, unsure=()):
+    """unsure は、誤認識の可能性がある区間の番号。"""
+    warning = "Possible transcription error" if job["language"] == "en" else "誤認識の可能性"
     parts = note["parts"]
     recorded = job.get("recorded")
     meta = dict(
@@ -40,19 +42,22 @@ def render(job, note):
     )
     header = ["---", *(f"{k}: {quoted(v)}" for k, v in meta.items()), "segments:"]
     body = ["# " + literal(meta["title"]), ""]
-    for part in parts:
+    for i, part in enumerate(parts):
         ids = [citation(job["id"], ref) for ref in part["refs"]]
         start, end = part["start"], part["end"]
         header.append(f"  - id: {quoted(ids[0])}")
         if len(ids) > 1:
             header.append(f"    aliases: {quoted(ids[1:])}")
         for k, v in dict(start_sec=start, end_sec=end, speaker=part["speaker"],
+                         possible_error=i in unsure,
                          edited=part["text"] != part["original"],
                          speaker_renamed=part["speaker"] != part["initialSpeaker"]).items():
             header.append(f"    {k}: {quoted(v)}")
         stamp = clock(start) + (" – " + clock(end) if end is not None else "")
         body.extend(f'<a id="{ref}"></a>' for ref in ids)
         body.extend([f"## {stamp}  {literal(part['speaker'])}".rstrip(), "", f"`{ids[0]}`", ""])
+        if i in unsure:
+            body.extend([f"**{warning}**", ""])
         body.extend("> " + literal(line) for line in part["text"].splitlines())
         body.append("")
     return "\n".join([*header, "---", "", *body])
