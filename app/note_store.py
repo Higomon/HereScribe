@@ -79,7 +79,7 @@ def read(folder: Path):
         rows.append(p)
     for p in rows:
         t = int(p["start"])
-        if p.get("joined"):
+        if p.get("joined") or str(p["base"]) in state.get("pieces", {}):
             p["label"] = f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}"
     # 初回は順番から決め、分割・結合でずれた分だけ changes に保存する。
     for i, row in enumerate(rows):
@@ -153,6 +153,25 @@ def split(part, at, speaker):
         dict(part, refs=["x" + secrets.token_hex(8)], start=when, original=original[cut:], text=text[at:],
              cues=tail, speaker=speaker, joined=True, apart=text[at - 1].isspace()),
     ]
+
+
+def insert(folder, version, start, end, text, speaker):
+    """本文に入れなかった音を、時刻の順に、新しい区間として足す。戻り値は（版, 区間の番号）。版が違えば None。
+
+    元の本文には無い文なので、original は空にする。文字の位置で決まる印や再文字起こしは、ずれない。
+    """
+    note = read(folder)
+    if version != note["version"]:
+        return None
+    parts = note["parts"]
+    i = sum(p["start"] <= start for p in parts)
+    near = parts[max(i - 1, 0)]
+    row = dict(start=start, end=end, original="", text=text, speaker=speaker, cues=None, apart=None,
+               refs=["x" + secrets.token_hex(8)])
+    for k in ("base", "last", "initialSpeaker"):
+        row[k] = near[k]
+    parts.insert(i, row)
+    return write(folder, parts), i
 
 
 def glue(a, b):

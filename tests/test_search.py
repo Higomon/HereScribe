@@ -14,6 +14,7 @@ import jobs
 import note_search
 import note_service
 import ollama
+import system
 
 
 class Search(test_agent.Base):
@@ -22,6 +23,7 @@ class Search(test_agent.Base):
         support.start(self, note_search, questions=note_search.Questions())
         self.checked = []
         self.prompts = []
+        support.start(self, system, ai_memory=lambda: 64 * 10**9)  # GPU のない機械でも、AI を選べるようにする
         support.start(self, ollama, ensure_local=self.checked.append, generate=self.generate)
         self.first = self.make("2026-12-28", "チラシの写真を変更してください。")
         self.second = self.make("2026-12-29", "表紙の写真を明るくしてください。")
@@ -68,6 +70,16 @@ class Search(test_agent.Base):
         self.assertFalse(note_search.current(seen))
         self.assertEqual(self.good("search_notes", query="写真")["count"], 0)
         self.assertFalse(self.checked)
+
+    def test_possible_errors_are_told(self):
+        (jobs.directory(self.first) / "doubts").write_text(json.dumps([dict(id=0, place=5, time=7, end=14, review="cough")]))
+        hits, _, _ = note_search.search(note_search.options(dict(query="写真")))
+        self.assertEqual({h["id"]: h["unsure"] for h in hits}, {self.first["id"]: True, self.second["id"]: False})
+        self.collect(self.ask())
+        told = [e.get("unverified", False) for e in self.prompts[0]["excerpts"] if "写真" in e["quote"]]
+        self.assertEqual(sorted(told), [False, True])
+        text = note_service.Note(self.first).markdown(None).decode()
+        self.assertEqual((text.count("possible_error: true"), text.count("**誤認識の可能性**")), (1, 1))
 
     def test_markdown_and_citations_survive_edit_split_and_join(self):
         key = self.first["id"]

@@ -122,12 +122,15 @@ def restore(answer, rows, language="ja"):
 
 
 def note(chunks):
-    """抜けの候補と誤認識の印。place は空白を除いた元の本文全体での位置。"""
+    """抜けの候補、誤認識の印、本文に入れなかった音。place は空白を除いた元の本文全体での位置。"""
     rows, base = [], 0
     for c in chunks:
         if c.get("review") in REVIEWS and c["text"].strip():
             # 本文は既にある。確認用の位置と理由だけを残す。
             rows.append(dict(id=len(rows), place=base, time=c["start"], end=c["end"], review=c["review"]))
+        if left := c.get("omitted"):
+            # heard は、3 文字以上を聞いた認識器の数（最小 1）。確かめる順番に使う。
+            rows.append(dict(id=len(rows), place=base, time=c["start"], end=c["end"], text=left["text"], heard=left["heard"]))
         for r in c.get("gaps", []):
             here = base + len(redo.squeeze(c["text"][: r["at"]]))
             when = c["start"] + (c["end"] - c["start"]) * r["at"] / max(len(c["text"]), 1)
@@ -141,6 +144,9 @@ def located(rows, parts):
     out, spans = [], redo.spans([p["original"] for p in parts])
     ends = [end for _, end in spans]
     for r in rows:
+        if "heard" in r:  # どの区間にも属さない
+            out.append({k: r[k] for k in ("id", "time", "end", "text", "heard")})
+            continue
         if "review" in r:
             # ちょうど区切りなら、ここから始まる発言の側に付ける。
             i = bisect_right(ends, r["place"])
@@ -153,4 +159,17 @@ def located(rows, parts):
         p = parts[i]
         at = redo.place(redo.squeeze(p["original"]), p["text"], [r["place"] - spans[i][0]])[0][0]
         out.append(dict(id=r["id"], index=i, at=at, time=max(p["start"], r["time"]), text=r["text"]))
+    return out
+
+
+def unsure(rows, parts):
+    """誤認識の印がかかる区間。番号 → 大部分にかかれば True、一部だけなら False。手で直した区間は、確かめたものとみなす。"""
+    out, marks = {}, [r for r in rows if "review" in r]
+    for i, p in enumerate(parts):
+        if not marks or p["text"] != p["original"] or not p["text"].strip():
+            continue
+        end = p["end"] if p["end"] is not None else max(p["start"], *(r["end"] for r in marks))
+        shared = sum(max(0, min(end, r["end"]) - max(p["start"], r["time"])) for r in marks)
+        if shared > 0.05:
+            out[i] = shared >= (end - p["start"]) / 2
     return out

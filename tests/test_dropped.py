@@ -10,6 +10,7 @@ from . import test_redo
 import asr
 import dropped
 import note_store
+import reports
 
 SHOTS = os.environ.get("SHOTS")
 A, B, C = "予算は来月までに決めます。", "担当は田中さんにお願いします。", "次の会議は金曜日の午後です。"
@@ -83,6 +84,65 @@ class Dropped(unittest.TestCase):
         self.assertEqual((found["index"], found["at"]), (1, 4 + len(A)))
 
 
+class Omitted(unittest.TestCase):
+    """照合で本文から外した音を、消さずに残す。"""
+
+    def correct(self, *chunks):
+        rows = [dict(start=10.0 * i, end=10.0 * i + 6, **c) for i, c in enumerate(chunks)]
+        return asr.correct(dict(chunks=rows, engines=["wl", "qa", "pk"], language="ja"), None, lambda *_: None)["chunks"]
+
+    def test_disagreement_leaves_words_to_check(self):
+        chunks = self.correct(
+            dict(cands=dict(wl=A, qa=A, pk=A)),
+            dict(weak=True, cands=dict(wl="薬は明日の朝から止めて", qa="薬は今日の夜まで飲んで", pk="来週の予定")),
+            dict(weak=True, cands=dict(wl="", qa="うん", pk="")),
+            dict(weak=True, cands=dict(wl="ご視聴ありがとうございました。", qa="", pk="")),
+            dict(weak=True, cands=dict(wl="", qa="", pk="")),
+        )
+        self.assertEqual([c["text"] for c in chunks], [A, "", "", "", ""])
+        rows = dropped.note(chunks)
+        size = len(A)
+        self.assertEqual(rows[1], dict(id=1, place=size, time=20.0, end=26.0, text="うん", heard=1))
+        self.assertEqual((rows[0]["heard"], rows[0]["time"], len(rows)), (3, 10.0, 2))  # 作り話だけの区間は出さない
+        self.assertTrue(rows[0]["text"].startswith("薬は"))
+
+    def test_conversation_worded_differently_is_not_dropped(self):
+        """Whisper が決まり文句だけを書いても、残る 2 つに長い共通の言葉があれば、本文に入れる。"""
+        heard = dict(wl="ご視聴ありがとうございました。", qa="ちょっとした確認で何もなかったですね。したらえっと、来月は十月四日の午前九時からになります。大丈夫ですかね。",
+                     pk="そしたら来月は十月四日の午前九時から会議室で行います")
+        self.assertLess(asr.SequenceMatcher(None, heard["qa"], heard["pk"]).ratio(), 0.65)
+        chunk = dict(cands=heard, start=0, end=16)
+        with patch.object(asr, "retry_louder", side_effect=AssertionError("聞き直さない")):
+            asr.review_phantoms([chunk], dict(wl=set(), qa=set(), pk=set()), None, "ja")
+        self.assertFalse(chunk.get("weak"))
+        self.assertIn("来月は", self.correct(dict(weak=True, cands=heard))[0]["text"])
+        english = dict(wl="", qa="Please open the window now", pk="I was pleased with that result")
+        self.assertEqual(self.correct(dict(weak=True, cands=english))[0]["text"], "")
+
+    def test_retry_words_are_kept_too(self):
+        chunk = dict(weak=True, cands=dict(wl="ご視聴ありがとうございました。", qa="", pk=""), retry=dict(wl="お待ちください", qa="", pk="はい"))
+        self.assertEqual(self.correct(chunk)[0]["omitted"], dict(text="お待ちください", heard=1))
+
+    def test_unsure_sections(self):
+        part = lambda a, b, text="はい。", now=None: dict(start=a, end=b, original=text, text=now or text)
+        parts = [part(0, 4), part(4, 24, A), part(24, 28, now="直した。"), part(28, None)]
+        rows = [dict(time=0, end=6, review="cough"), dict(time=24, end=28, review="cough"), dict(time=28, end=30, review="cough"),
+                dict(time=4, end=24, text="うん", heard=1)]
+        self.assertEqual(dropped.unsure(rows, parts), {0: True, 1: False, 3: True})
+
+    def test_documents_do_not_rely_on_unsure_words(self):
+        part = lambda n, text: dict(label=f"0:00:0{n}", speaker="話者1", text=text)
+        parts = [part(1, "はい。"), part(2, A)]
+        body = note_store.text(dict(parts=parts), footer=False)
+        marked = reports.caution(body, parts, {0: True})
+        self.assertEqual(marked, body.replace("はい。", reports.UNHEARD["ja"][0].replace("{0}", "はい。")))
+        for text in (body, marked):
+            asked = []
+            with patch.object(reports.ollama, "generate", lambda m, q, **k: asked.append(q) or ("結論", "stop")):
+                reports.generate(text, dict(kind="summary", model="m"), lambda *_: None)
+            self.assertEqual("答えがなかったものとして" in asked[0], text is marked)
+
+
 @unittest.skipUnless(support.sync_playwright and support.HAS_FFMPEG, "Playwright と Chrome と ffmpeg が必要")
 class DroppedScreen(test_redo.RedoScreen):
     for name in [n for n in dir(test_redo.RedoScreen) if n.startswith("test_")]:
@@ -137,6 +197,40 @@ class DroppedScreen(test_redo.RedoScreen):
         p.locator(".doubt >> text=無視").click()
         p.wait_for_selector("#doubtList", state="hidden")
         self.assertEqual(json.loads((self.folder / "doubts").read_text()), [])
+        self.assertFalse(self.errors)
+
+    def test_omitted_sound_is_heard_and_added(self):
+        rows = [dict(id=i, place=0, time=t, end=t + 2, text=f"{i}番目", heard=h) for i, (t, h) in enumerate([(1, 1), (5, 1), (8, 1), (11, 1), (13, 1), (14, 1), (16, 3)])]
+        (self.folder / "doubts").write_text(json.dumps(rows))
+        p = self.open(width=390, height=844)
+        self.assertFalse(p.is_visible("#doubtList"))
+        self.assertEqual(p.inner_text("#omittedTitle"), "本文に入れなかった音　7か所")
+        self.assertFalse(p.is_visible("#omittedRows"))
+        p.click("#omittedTitle")
+        self.assertEqual(p.locator("#omittedRows span").all_inner_texts()[0], "6番目")  # 言葉らしいものが先
+        self.assertEqual((p.locator("#omittedRows>div").count(), p.inner_text("#omittedMore")), (5, "残り2か所を表示"))
+        self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
+        self.shot(p, "omitted-phone")
+        p.wait_for_selector("#sections .transport > button:enabled")
+        p.locator("#omittedRows .hear").first.click()
+        p.wait_for_function("()=>!document.querySelector('#reviewAudio').paused")
+        p.wait_for_function("()=>document.querySelector('#reviewAudio').paused", timeout=10000)
+        self.assertTrue(17.9 <= p.evaluate("document.querySelector('#reviewAudio').currentTime") < 19)
+        count = p.locator(".section").count()
+        p.locator("#omittedRows >> text=無視").nth(1).click()
+        p.wait_for_selector("#omittedTitle:has-text('6か所')")
+        p.locator("#omittedRows >> text=本文に追加").first.click()
+        p.wait_for_function("n=>document.querySelectorAll('.section').length===n", arg=count + 1)
+        self.assertEqual(p.evaluate("document.activeElement.value"), "6番目")
+        self.assertEqual(p.inner_text("#omittedTitle"), "本文に入れなかった音　5か所")
+        parts = note_store.read(self.folder)["parts"]
+        self.assertEqual([x["start"] for x in parts], sorted(x["start"] for x in parts))
+        self.assertEqual([(x["start"], x["end"], x["label"]) for x in parts if x["text"] == "6番目"], [(16, 18, "0:00:16")])
+        p.locator("#sections textarea").nth(0).fill("直しました。")  # 続けて直せる
+        p.wait_for_selector("#saved:has-text('保存済み')", state="attached")
+        p.set_viewport_size(dict(width=1100, height=800))
+        p.evaluate("$('reader').scrollTop=0")
+        self.shot(p, "omitted")
         self.assertFalse(self.errors)
 
     def test_space_plays_unless_typing(self):

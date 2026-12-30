@@ -111,6 +111,38 @@ class Archive(unittest.TestCase):
             with self.assertRaises(ValueError):
                 note_archive.unpack(json.dumps(data).encode())
 
+    def test_omitted_sound_becomes_a_section_and_roundtrips(self):
+        import note_service
+
+        row = dict(id=0, time=12.0, end=14.5, place=2, text="お待ちください", heard=2)
+        data = dict(json.loads(self.raw), doubts=[row])
+        for change in (dict(end=10), dict(heard=0), dict(heard=True), dict(text=""), dict(review="cough")):
+            with self.assertRaises(ValueError):
+                note_archive.unpack(json.dumps(dict(data, doubts=[dict(row, **change)])).encode())
+        _, view = s.import_note(note_archive.unpack(json.dumps(data).encode()))
+        job = s.store.items[view["id"]]
+        folder, note = s.directory(job), note_service.Note(job)
+        self.assertEqual(json.loads(note_archive.pack(folder, view))["doubts"], [row])
+        before = note.read()
+        with self.assertRaises(note_service.Stale):
+            note.use_doubt(0, "old")
+        self.assertEqual(len(note.read()["doubts"]), 1)
+        made = note.use_doubt(0, before["version"])
+        after = note.read()
+        i = made["index"]
+        self.assertEqual((after["parts"][i]["text"], after["parts"][i]["original"], after["doubts"]), ("お待ちください", "", []))
+        self.assertEqual([p["text"] for p in after["parts"] if p["original"]], [p["text"] for p in before["parts"]])
+        self.assertEqual([p["refs"] for p in after["parts"] if p["original"]], [p["refs"] for p in before["parts"]])  # 引用は動かない
+        again = note_archive.unpack(note_archive.pack(folder, s.info(job)))
+        _, view = s.import_note(again)
+        back = note_service.Note(s.store.items[view["id"]]).read()["parts"]
+        self.assertEqual([(p["start"], p["text"]) for p in back], [(p["start"], p["text"]) for p in after["parts"]])
+        fresh = [dict(start=p["start"], end=p["end"], original=p["original"], text=p["text"], speaker="話者1", **{"from": n}) for n, p in enumerate(back)]
+        folder = s.directory(s.store.items[view["id"]])
+        note_store.relabel(folder, fresh)  # 話者を分け直しても、足した文と引用は残る
+        again = note_store.read(folder)["parts"]
+        self.assertEqual([(p["text"], p["refs"]) for p in again], [(p["text"], p["refs"]) for p in back])
+
     def test_roundtrip(self):
         self.assertNotIn(self.job["id"].encode(), self.raw)
         status, view = s.import_note(note_archive.unpack(self.raw))

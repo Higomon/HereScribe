@@ -116,6 +116,8 @@ A cough, sneeze or other noise may have been transcribed as a short reply. Selec
 
 This check runs on new Japanese transcripts with AI correction when all three recognizers and the review models are available. It skips existing notes and selected passages you transcribe again. It can flag real speech, especially quiet or short replies, and can miss errors.
 
+When you create a document, a marked passage is given to the AI as a reply that could not be confirmed, so a cough heard as "yes" does not settle a contract or a promise. Passages you edited or marked as reviewed are treated as ordinary speech. The mark also appears in search results and saved Markdown files.
+
 ### When a note shows "Possibly missing"
 
 The AI that merges the results sometimes drops a sentence that had been recognized. The text is therefore checked against what each recognizer heard.
@@ -124,6 +126,16 @@ The AI that merges the results sometimes drops a sentence that had been recogniz
 - **Only marked:** sentences heard by a single recognizer. Recognizers sometimes write sentences from silence or noise, so listen to the recording and choose **Add to text** or **Ignore**
 
 Speech that no recognizer caught cannot be found this way. No marks does not mean nothing is missing.
+
+### When a note shows "Sounds left out of the text"
+
+These are sounds that may not be speech and that each recognizer heard differently. Most are noise, but a quiet voice can be among them. Open the list at the top of the note; the most speech-like come first.
+
+- Select the time to play only that sound
+- **Add to text** makes it a new section at that time. You can edit its speaker and words right there
+- **Ignore** removes it from the list
+
+The list appears for recordings transcribed with this version or later. Sounds that no recognizer turned into words, and stretches judged to contain no voice, are not listed.
 
 
 ## Accuracy
@@ -255,6 +267,7 @@ An agent can do almost everything you can do in the app.
 | Correcting a document, deleting a single document | `edit_document`, `delete_document` |
 | Separating speakers again, renaming speakers and notes, replacing words, rewriting, splitting and joining sections | `separate_speakers`, `rename_speaker`, `rename_note`, `replace_text`, `edit_section` |
 | Transcribing again and using the result, checking and adding speech that may be missing | `retranscribe`, `resolve_retranscription`, `possible_gaps` |
+| Checking sounds left out of the text, adding one at a time or clearing them | `omitted_audio` |
 | Checking times and reasons for possible transcription errors and clearing marks | `possible_misrecognitions` |
 | Saving a transcript as Markdown with YAML front matter | `save_markdown` |
 | Saving audio (clear voice, or the stored original, which may be MP3 for WAV files and videos), saving and importing a single note, with or without its audio | `save_audio`, `save_note_file`, `import_note_file` |

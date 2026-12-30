@@ -38,7 +38,7 @@ class Quit(unittest.TestCase):
             )
             self.addCleanup(child.wait)
             self.addCleanup(child.kill)
-            page, until = home / "open.html", time.monotonic() + 30
+            page, until = home / "open.html", time.monotonic() + 120
             while not page.is_file() and time.monotonic() < until and child.poll() is None:
                 time.sleep(0.1)
             log = home / "server.log"

@@ -22,7 +22,7 @@ class Login(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
         name = "HereScribe.lnk" if system.WINDOWS else "herescribe.login.plist"
-        self.item = self.home / "登録" / name
+        self.item = self.home / "登録 한글" / name  # どの言語の Windows でも、表せない文字が入る
         self.item.parent.mkdir()
         support.start(self, system, login_item=lambda label: self.item)
         support.start(self, make_launcher, make=lambda command: None)
@@ -53,7 +53,7 @@ class Login(unittest.TestCase):
     @unittest.skipUnless(system.WINDOWS, "Windows だけ")
     def test_shortcut(self):
         login_start.change(True)
-        script = "$x=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ITEM);$x.TargetPath;$x.Arguments;$x.WorkingDirectory"
+        script = "$i=Get-Item -LiteralPath $env:ITEM;$x=(New-Object -ComObject Shell.Application).NameSpace($i.DirectoryName).ParseName($i.Name).GetLink;$x.Path;$x.Arguments;$x.WorkingDirectory"
         import subprocess
         out = subprocess.run([*system.POWERSHELL, "-Command", script], env=dict(os.environ, ITEM=str(self.item)), capture_output=True, text=True)
         target, arguments, folder = out.stdout.split("\n")[:3]

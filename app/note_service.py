@@ -86,6 +86,8 @@ class Note:
             d = next((d for d in note["doubts"] if d["id"] == key), None)
             if not d or "review" in d:
                 raise Stale
+            if "heard" in d:
+                return self._add_omitted(d, version)
             text, gap = note["parts"][d["index"]]["text"], " " if jobs.language(self.j) == "en" else ""
             left, right = text[: d["at"]].rstrip(), text[d["at"] :].lstrip()
             text = left + (gap if left else "") + d["text"] + (gap if right else "") + right
@@ -100,6 +102,24 @@ class Note:
                     (self.folder / DOUBTS).write_bytes(before)
                 raise
             return dict(done, index=d["index"], text=text)
+
+    def _add_omitted(self, d, version):
+        """本文に入れなかった音を、新しい区間として足す。"""
+        before = (self.folder / DOUBTS).read_bytes()
+        if version != note_store.read(self.folder)["version"]:
+            raise Stale
+        self.dismiss_doubt(d["id"])
+        speaker = "Unknown speaker" if jobs.language(self.j) == "en" else "話者不明"
+        try:
+            made = note_store.insert(self.folder, version, d["time"], d["end"], d["text"], speaker)
+            if made is None:
+                raise Stale
+        except BaseException:
+            (self.folder / DOUBTS).write_bytes(before)
+            raise
+        jobs.update(self.j, version=made[0])
+        parts = note_store.read(self.folder)["parts"]
+        return dict(version=made[0], index=made[1], parts=parts, doubts=dropped.located(self._doubts(), parts))
 
     def redo(self):
         """やり直しの案。まだ選んでいないものがあるときだけ。"""
@@ -200,7 +220,8 @@ class Note:
             if version is not None and version != note["version"]:
                 raise Stale
             meta = dict(self.j, language=jobs.language(self.j))
-        return note_markdown.render(meta, note).encode("utf-8")
+            unsure = dropped.unsure(self._doubts(), note["parts"])
+        return note_markdown.render(meta, note, unsure).encode("utf-8")
 
     def archive(self, version):
         """書き出すファイル。version は、画面が見ている版。"""

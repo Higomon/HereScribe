@@ -92,6 +92,11 @@ def checks(data, parts):
                 raise ValueError
             if set(r) == {"id", "place", "time", "text"}:
                 string(r["text"], 20000)
+            elif set(r) == {"id", "place", "time", "end", "text", "heard"}:
+                string(r["text"], 20000)
+                if (type(r["heard"]) is not int or not 1 <= r["heard"] <= 3
+                        or type(r["end"]) not in (int, float) or not r["time"] < r["end"] <= LAST_TIMESTAMP):
+                    raise ValueError
             elif (set(r) != {"id", "place", "time", "end", "review"}
                   or r["review"] not in dropped.REVIEWS or r["place"] >= length
                   or type(r["end"]) not in (int, float) or not r["time"] < r["end"] <= LAST_TIMESTAMP):

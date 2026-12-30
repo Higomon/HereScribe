@@ -166,7 +166,7 @@ function hitRow(h,q){
   const el=node('section','matchRow');
   const meta=[new Date((h.recorded||h.created)*1000).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short'}),
     !h.recorded?t('受付日時'):h.guess?t('（日付は推定）'):'',
-    h.speaker?h.speaker+(h.renamed?t('（手入力）'):t('（推定）')):'',h.edited?t('編集済み'):'',
+    h.speaker?h.speaker+(h.renamed?t('（手入力）'):t('（推定）')):'',h.edited?t('編集済み'):'',h.unsure?t('誤認識の可能性'):'',
     h.source?t('元の録音 ')+h.source.number+'　'+timestamp(h.source.seconds):''];
   el.append(node('h4','',bareName(h.name)),node('small','',meta.filter(Boolean).join('　')));
   const quote=node('p','quote',h.text);

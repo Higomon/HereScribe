@@ -183,6 +183,9 @@ def run(folder, model, enhanced, case="hour", mode="full"):
         asr_seconds=round(sum(c["end"] - c["start"] for c in r["chunks"]), 2),
         restored=sum(bool(c.get("confirmed_by_firered")) for c in r["chunks"]),
         retries=sum("retry" in c for c in r["chunks"]), chunks=len(r["chunks"]), flags=sum(len(c["gaps"]) for c in q["chunks"]),
+        # 本文に入れず、ノートの「本文に入れなかった音」に残した区間。spoken は、読み上げと重なるもの。
+        omitted=sum("omitted" in c for c in q["chunks"]),
+        omitted_spoken=sum("omitted" in c and any(a < c["end"] and b > c["start"] for a, b, _, _ in truth) for c in q["chunks"]),
         whisper=score([dict(c, text=c["cands"]["wl"]) for c in r["chunks"]], truth, case),
         corrected=score(q["chunks"], truth, case), elapsed=round(time.monotonic() - start, 1),
     ), ensure_ascii=False), flush=True)

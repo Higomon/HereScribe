@@ -93,14 +93,24 @@ def on_mac(command):
     return app
 
 
+# WScript.Shell は使わない。Windows の言語で表せない文字がパスにあると（英語版での日本語のユーザー名など）、置けない。
 SHORTCUT = """
-$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK_FILE)
-$link.TargetPath = $env:LINK_TARGET
-$link.Arguments = $env:LINK_ARGUMENTS
-$link.WorkingDirectory = $env:LINK_FOLDER
-$link.IconLocation = $env:LINK_ICON
-$link.WindowStyle = 7
-$link.Save()
+$ErrorActionPreference = 'Stop'
+$file = $env:LINK_FILE
+try {
+    [IO.File]::WriteAllBytes($file, [byte[]]@())
+    $folder = (New-Object -ComObject Shell.Application).NameSpace([IO.Path]::GetDirectoryName($file))
+    $link = $folder.ParseName([IO.Path]::GetFileName($file)).GetLink
+    $link.Path = $env:LINK_TARGET
+    $link.Arguments = $env:LINK_ARGUMENTS
+    $link.WorkingDirectory = $env:LINK_FOLDER
+    $link.SetIconLocation($env:LINK_ICON, 0)
+    $link.ShowCommand = 7
+    $link.Save()
+} catch {
+    Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    throw
+}
 """
 
 

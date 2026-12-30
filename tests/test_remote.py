@@ -3,6 +3,7 @@
 import http.client
 import ipaddress
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -22,8 +23,7 @@ OWNER = "owner@example.com"
 HOSTS = ("mac-mini", "mac-mini.example.ts.net", "100.64.0.1")
 MINE = {f"100.64.0.{n}": "" for n in (1, 2, 5, 6, 9, 20, 21, 22, 23)}
 # tailscale コマンドの代わり。status は決めた状態を、serve は受け渡しの開始と終了をまねる。
-FAKE = """#!%s -IB
-import json, pathlib, signal, sys, time
+FAKE = """import json, pathlib, signal, sys, time
 folder, page, words = pathlib.Path(%r), %r, sys.argv[1:]
 serving = folder / "serving"
 if words == ["status", "--json"]:
@@ -433,8 +433,11 @@ class Remote(unittest.TestCase):
         for n, status in enumerate(states):
             (self.folder / f"state{n}").write_text(json.dumps(status))
         (self.folder / "taken").write_text(json.dumps(taken or {}))
+        script = self.folder / "tailscale.py"
+        script.write_text(FAKE % (str(self.folder), page))
         path = self.folder / "tailscale"
-        path.write_text(FAKE % (sys.executable, str(self.folder), page))
+        # 1 行目の #! には、空白のある場所（Application Support など）を書けない
+        path.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -IB {shlex.quote(str(script))} \"$@\"\n")
         path.chmod(0o755)
         support.start(self, system, TAILSCALE=(str(path),))
         support.start(self, remote, LOOK_SECONDS=0.2, fading=None, people={})

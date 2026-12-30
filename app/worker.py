@@ -108,8 +108,14 @@ def speech():
         audio_files.prepare_playback(source, work)
     if meta.get("titled"):
         report("ノートの名前を作成中", 99)
-        save("title", make_title(meta, model, "\n".join(c["text"] for c in result["chunks"]), language))
+        save("title", make_title(meta, model, spoken(result["chunks"]), language))
     save("result", text)
+
+
+def spoken(chunks):
+    """題名の材料。誤認識の印がある所は、ほかに本文があれば使わない。"""
+    sure = [c["text"] for c in chunks if c["text"].strip() and not c.get("review")]
+    return "\n".join(sure or [c["text"] for c in chunks])
 
 
 def make_title(meta, model, body, language):
@@ -256,6 +262,14 @@ def sorted_talk(meta, options, language):
     return work / "sorted" if (work / "sorted" / reports.SPLIT).is_file() else folder
 
 
+def cautioned(body, language):
+    """咳などを拾ったかもしれない発言を、合意や回答として文書に書かせない。"""
+    doubts = folder / "doubts"
+    parts = note_store.read(folder)["parts"]
+    rows = json.loads(doubts.read_text()) if doubts.is_file() else []
+    return reports.caution(body, parts, dropped.unsure(rows, parts), language)
+
+
 def one_side(meta, options, language):
     """片方の発言だけから作る。"""
     source = sorted_talk(meta, options, language)
@@ -263,7 +277,7 @@ def one_side(meta, options, language):
     target = (source if reports.needs_split(options["kind"]) else folder) / options["kind"]
     if not talk.is_file():
         return save(target, reports.nothing(options["source"], language))
-    made = reports.generate(talk.read_text(), options, report, language)
+    made = reports.generate(cautioned(talk.read_text(), language), options, report, language)
     save(target, made + (reports.left_out(language) if (source / reports.UNSURE).is_file() else ""))
 
 
@@ -276,7 +290,7 @@ def minutes():
         return sort_talk(options, language)
     if options.get("source"):
         return one_side(meta, options, language)
-    save(options["kind"], reports.generate(note_store.transcript(folder, footer=False), options, report, language))
+    save(options["kind"], reports.generate(cautioned(note_store.transcript(folder, footer=False), language), options, report, language))
 
 
 def main():

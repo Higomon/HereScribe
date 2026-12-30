@@ -28,7 +28,7 @@ def split(blocks, detection, engine, audio, whole=None):
     changes = turns(rows)
     jobs, candidates = [], {}
     for index, (a, b, text) in enumerate(blocks):
-        if not 3 <= b - a <= 30:
+        if not 3 <= b - a <= 30 or not text.strip():
             continue
         jobs.append([a, b, text])
         if whole and index in whole or not any(engine.sentence_ends(text)):
