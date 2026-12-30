@@ -8,6 +8,8 @@ dependencies = [
   "onnxruntime==1.32.0",
   "imageio-ffmpeg==0.8.2",
   "segno==1.6.6",
+  "sudachipy==0.7.0",
+  "sudachidict-core==20261015",
   # Apple シリコン
   "mlx-audio==0.5.7; sys_platform == 'darwin'",
   "mlx-whisper==0.4.3; sys_platform == 'darwin'",

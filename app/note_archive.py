@@ -5,6 +5,7 @@ import json
 import re
 
 import audio_files
+import dropped
 import note_store
 import ollama
 import redo
@@ -84,12 +85,17 @@ def checks(data, parts):
         length = sum(len(redo.squeeze(p["original"])) for p in parts)
         previous = -1
         for r in rows:
-            if (not isinstance(r, dict) or set(r) != {"id", "place", "time", "text"}
+            if (not isinstance(r, dict) or not {"id", "place", "time"} <= r.keys()
                     or type(r["id"]) is not int or not previous < r["id"] <= LIMIT
                     or type(r["place"]) is not int or not 0 <= r["place"] <= length
                     or type(r["time"]) not in (int, float) or not 0 <= r["time"] <= LAST_TIMESTAMP):
                 raise ValueError
-            string(r["text"], 20000)
+            if set(r) == {"id", "place", "time", "text"}:
+                string(r["text"], 20000)
+            elif (set(r) != {"id", "place", "time", "end", "review"}
+                  or r["review"] not in dropped.REVIEWS or r["place"] >= length
+                  or type(r["end"]) not in (int, float) or not r["time"] < r["end"] <= LAST_TIMESTAMP):
+                raise ValueError
             previous = r["id"]
         extra["doubts"] = rows
     if "quality" in data:

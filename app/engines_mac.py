@@ -4,6 +4,7 @@ import wave
 
 import config
 
+REVIEW_DEVICE = "mps"
 FOLDERS = {
     "wl": "whisper-large-v3-mlx",
     "qa": "Qwen3-ASR-1.7B-bf16",

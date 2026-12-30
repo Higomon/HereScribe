@@ -242,16 +242,21 @@ function drawSections(){
   $('sections').replaceChildren(...note.parts.map(makeSection));
   countDoubts();
 }
-// 1 つの AI だけが聞き取り、本文に入れなかった発話。録音で確かめて、入れるか決める。
+function reviewReason(reason){
+  if(reason==='disagreement')return t('複数の認識結果で、同じ言葉を確認できませんでした。');
+  if(reason==='short_reply')return t('物音や咳払いを短い返事として拾った可能性があります。');
+  return t('録音から、この言葉をはっきり確認できませんでした。');
+}
+// 抜けの候補だけが追加できる。誤認識の印を消しても本文はそのまま。
 function doubtsOf(i,field){
   const n=note;  // 返事を待つ間に、ノートが閉じたり替わったりする
   return (n.doubts||[]).filter(d=>d.index===i).map(d=>{
     const box=node('div','doubt');box.dataset.id=d.id;
-    const line=node('p','',d.text),acts=node('div','doubtActs');
+    const line=node('p','',d.review?reviewReason(d.review):d.text),acts=node('div','doubtActs');
     const hear=button(t('聞く'),'go','hear',async()=>{
       const a=$('reviewAudio');
       if(!a.paused)return a.pause();
-      n.flow=true;goTo(Math.max(n.parts[i].start,d.time-3));
+      n.flow=true;goTo(Math.max(d.review?0:n.parts[i].start,d.time-3));
       try{await a.play()}catch(e){if(e.name!=='AbortError')$('audioNote').textContent=t('音声を再生できません。')}
     });
     const done=async()=>{
@@ -259,6 +264,12 @@ function doubtsOf(i,field){
       gone();
     };
     const gone=()=>{n.doubts=n.doubts.filter(x=>x!==d);box.remove();if(n===note)countDoubts()};
+    if(d.review){
+      box.classList.add('misrecognition');
+      acts.append(hear,button(t('確認済みにする'),'','',done));
+      box.append(node('b','',t('誤認識の可能性')+'　'+timestamp(d.time)+' – '+timestamp(d.end)),line,acts);
+      return box;
+    }
     acts.append(hear,button(t('本文に追加'),'','',async()=>{
       const undo=n.rows[i]?.undo;
       field.readOnly=true;if(undo)undo.disabled=true;  // 返事を待つ間の入力で、追加した文を消さない
@@ -276,11 +287,16 @@ function doubtsOf(i,field){
 function countDoubts(){
   const rows=[...(note.doubts||[])].sort((a,b)=>a.time-b.time),shown=note.allDoubts||rows.length<=4?rows:rows.slice(0,3);
   $('doubtList').hidden=!rows.length;
-  $('doubtTitle').textContent=t('抜けの可能性 ')+rows.length+t('か所');
+  const flagged=rows.filter(d=>d.review).length,missing=rows.length-flagged;
+  $('doubtTitle').textContent=[
+    missing?t('抜けの可能性 ')+missing+t('か所'):'',
+    flagged?t('誤認識の可能性')+' '+flagged+t('か所'):'',
+  ].filter(Boolean).join('　');
   $('doubtRows').replaceChildren(...shown.map(d=>{
     const row=node('button','');
     row.innerHTML='<svg class="i" aria-hidden="true"><use href="#chev"/></svg>';
-    row.prepend(node('time','',timestamp(d.time)),node('span','',d.text));
+    const label=d.review?t('誤認識の可能性')+' · '+reviewReason(d.review):d.text;
+    row.prepend(node('time','',timestamp(d.time)),node('span','',label));
     row.onclick=()=>showDoubt(d);
     return row;
   }));

@@ -84,7 +84,7 @@ class Note:
         with jobs.lock:
             note = self.read()
             d = next((d for d in note["doubts"] if d["id"] == key), None)
-            if not d:
+            if not d or "review" in d:
                 raise Stale
             text, gap = note["parts"][d["index"]]["text"], " " if jobs.language(self.j) == "en" else ""
             left, right = text[: d["at"]].rstrip(), text[d["at"] :].lstrip()

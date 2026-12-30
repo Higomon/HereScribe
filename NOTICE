@@ -44,6 +44,8 @@ app/diarize.py の limit_voices は、OpenWhispr の diarizationPolicy.js を基
   3D-Speaker CAM++（3D-Speaker、sherpa-onnx の ONNX 版）  Apache-2.0
   Silero VAD（Silero Team）  MIT
   DPDFNet-8（Ceva、Ceva-IP/DPDFNet の ONNX 版）  Apache-2.0
+  wav2vec2-large-xlsr-53-japanese（jonatasgrosman）  Apache-2.0
+  FireRedVAD（FireRedTeam、twmht/FireRedVAD-VAD-onnx と公式の正規化データ）  Apache-2.0
   Windows 版では、同じモデルの別の形式（Systran/faster-whisper-large-v3、Qwen/Qwen3-ASR-1.7B、
     sherpa-onnx の Parakeet）を取り寄せる。ライセンスは上と同じである。
 
@@ -54,6 +56,7 @@ install.sh と install.ps1 が取り寄せる主な部品。リポジトリに�
 
   sherpa-onnx  Apache-2.0
   ONNX Runtime  MIT
+  SudachiPy、SudachiDict-core（Works Applications）  Apache-2.0
   segno  BSD-3-Clause
   MLX、mlx-audio、mlx-whisper（Mac）  MIT
   そのほかの部品と版は uv.lock にある。

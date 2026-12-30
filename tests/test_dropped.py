@@ -16,6 +16,14 @@ A, B, C = "予算は来月までに決めます。", "担当は田中さんに�
 
 
 class Dropped(unittest.TestCase):
+    def test_mark_stays_on_its_side_of_boundary(self):
+        first = dict(start=0, end=3, text="一。", original="一。")
+        second = dict(start=3, end=6, text="編集済み", original="次。", review="weak_audio")
+        marks = dropped.note([first, dict(second, text="次。")])
+        self.assertEqual(marks, [dict(id=0, place=2, time=3, end=6, review="weak_audio")])
+        self.assertEqual(dropped.located(marks, [first, second])[0]["index"], 1)
+        self.assertEqual(dropped.located(marks, [dict(first, original="一。次。")])[0]["index"], 0)
+
     def fuse(self, cands, *answers, language="ja"):
         data = dict(chunks=[dict(start=10, end=40, cands=cands)], engines=list(cands), language=language)
         with patch.object(asr.ollama, "generate", side_effect=[(a, "stop") for a in answers]) as ask:
@@ -85,6 +93,30 @@ class DroppedScreen(test_redo.RedoScreen):
         super().setUp()
         rows = [dict(id=0, place=5, time=4, text="録音を始めました。"), dict(id=1, place=26, time=29, text="以上で終わります。")]
         (self.folder / "doubts").write_text(json.dumps(rows))
+
+    def test_review_plays_and_dismisses_on_mobile(self):
+        file = self.folder / "doubts"
+        rows = json.loads(file.read_text())
+        start = len(note_store.read(self.folder)["parts"][0]["original"])
+        file.write_text(json.dumps(rows + [dict(id=2, place=start, time=12, end=20, review="short_reply")]))
+        before = note_store.read(self.folder)
+        p = self.open(width=390, height=844)
+        self.assertIn("誤認識の可能性 1か所", p.inner_text("#doubtTitle"))
+        p.locator("#doubtRows button", has_text="誤認識の可能性").click()
+        box = p.locator(".misrecognition")
+        self.assertIn("咳払い", box.inner_text())
+        self.assertNotIn("本文に追加", box.inner_text())
+        self.assertTrue(box.locator(".hear").evaluate("el=>el===document.activeElement"))
+        box.locator(".hear").click()
+        p.wait_for_function("document.getElementById('reviewAudio').currentTime >= 9")
+        p.evaluate("document.getElementById('reviewAudio').pause()")
+        self.assertLess(p.evaluate("document.getElementById('reviewAudio').currentTime"), 13)
+        box.get_by_text("確認済みにする").click()
+        box.wait_for(state="detached")
+        self.assertEqual(p.inner_text("#doubtTitle"), "抜けの可能性 2か所")
+        self.assertEqual(json.loads(file.read_text()), rows)
+        self.assertEqual(note_store.read(self.folder), before)
+        self.assertFalse(self.errors)
 
     def test_add_or_ignore(self):
         p = self.open()

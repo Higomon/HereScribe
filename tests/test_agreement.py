@@ -84,3 +84,91 @@ class Agreement(unittest.TestCase):
         self.assertEqual(result["base"], baseline)
         self.assertEqual(result["rover"][1]["text"], "")
         self.assertEqual(baseline[1]["text"], "夕方。")
+
+
+class Review(unittest.TestCase):
+    def setUp(self):
+        import speech_review
+        self.review = speech_review
+        self.short = dict(start=0, end=2, weak=True, cands=dict(wl="", qa="はい", pk="はい"))
+        self.split = dict(start=1, end=2, cands=dict(wl="朝", qa="昼", pk="夜"))
+        self.audio = np.array([-32768, 0, 120], dtype=np.int16)
+
+    def reason(self, chunk, score, speech=(False, False)):
+        evidence, detector = Mock(), Mock()
+        evidence.score.return_value = score
+        detector.speech.side_effect = speech
+        return self.review.reason(chunk, Characters(), evidence, self.audio, detector)
+
+    def test_score_boundaries_and_unscorable_words(self):
+        for score, expected in [(-0.1, "weak_audio"), (0, "short_reply"), (3.99, "short_reply"),
+                                (4, None), (-math.inf, None), (math.nan, None)]:
+            with self.subTest(score=score):
+                self.assertEqual(self.reason(self.short, score), expected)
+        for s in ("はい", "明日です"):
+            all_agree = dict(self.short, cands=dict(wl=s, qa=s, pk=s))
+            self.assertIsNone(self.reason(all_agree, 2))
+        self.assertIsNone(self.reason(dict(self.short, weak=False), -1))
+
+    def test_check_for_speech_at_two_levels(self):
+        before = self.audio.copy()
+        for a, b in itertools.product([True, False], repeat=2):
+            self.assertEqual(self.reason(self.split, 0, (a, b)), None if a and b else "disagreement")
+            self.assertEqual(self.reason(self.short, -1, (a, b)), None if a or b else "weak_audio")
+            self.assertEqual(self.reason(self.short, 2, (a, b)), None if a or b else "short_reply")
+        np.testing.assert_array_equal(before, self.audio)
+
+    def test_retry_is_not_an_independent_vote(self):
+        retry = dict(wl="朝", qa="夜", pk="昼")
+        self.assertEqual(self.reason(dict(self.split, retry=retry), 1), "disagreement")
+        self.assertIsNone(self.reason(dict(self.split, retry=dict(retry, qa="朝")), 1))
+
+    def test_skip_incomplete_empty_and_long_passages(self):
+        for chunk in (dict(self.short, cands=dict(wl="", qa="はい")),
+                      dict(self.short, cands=dict(wl="", qa="", pk="")),
+                      dict(self.split, end=5.01)):
+            self.assertFalse(self.review.needs_review(chunk))
+        self.assertTrue(self.review.needs_review(dict(self.split, end=5)))
+        self.assertIsNone(self.reason(dict(self.split, cands=dict(wl="朝", qa="昼", pk="".join(chr(0x4e00+i) for i in range(241)))), 1))
+
+    def test_missing_engine_or_models_cannot_mark_anything(self):
+        models = Mock()
+        self.review.mark([self.short], {"wl": {"00000"}}, None, models, "cpu")
+        models.is_dir.assert_not_called()
+        from pathlib import Path
+        models.is_dir.return_value = False
+        self.review.mark([self.short], {}, Path("."), models, "cpu")
+        self.assertNotIn("review", self.short)
+
+    def test_models_failing_do_not_change_recognition(self):
+        import contextlib
+        import io
+        from pathlib import Path
+        from unittest.mock import patch
+        log = io.StringIO()
+        with patch("fire_vad.Detector", side_effect=ValueError("secret")), contextlib.redirect_stderr(log):
+            self.review.mark([self.short], {}, Path("."), Path("."), "cpu")
+        self.assertIn("誤認識の確認を省略", log.getvalue())
+        self.assertNotIn("secret", log.getvalue())
+        self.assertNotIn("review", self.short)
+
+    def test_measurement_counts_only_nonempty_intervals_and_obeys_boundaries(self):
+        # 最初の区間だけが発話と重なる。発話が終わった時刻から始まる区間は無音。
+        chunks = [dict(self.split, start=i, end=i+1) for i in range(4)]
+        baseline = [dict(text=t) for t in ("朝", "昼", "夜", "")]
+        detector, model = Mock(), Mock()
+        detector.speech.side_effect = [False, False, False, False, True, True]
+        result = check.warnings(chunks, baseline, np.zeros(4 * check.RATE, np.int16),
+                                [(0, 1, "朝", 0)], Characters(), model, detector)
+        self.assertEqual(result, dict(no_speech=2, detected=1, missed=1, false_alarms=1))
+        model.frames.assert_not_called()
+
+    def test_marks_only_propagate_with_text(self):
+        import asr
+        chunks = [self.short, dict(self.short, cands=dict(wl="", qa="", pk=""))]
+        def correct(rows):
+            return asr.correct(dict(chunks=rows, engines=["wl", "qa", "pk"]), None, Mock())["chunks"]
+        original = correct(chunks)
+        marked = correct([dict(c, review="short_reply") for c in chunks])
+        self.assertEqual(marked[0].pop("review"), "short_reply")
+        self.assertEqual(marked, original)

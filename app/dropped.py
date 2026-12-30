@@ -4,6 +4,7 @@
 認識器は、無音や雑音から、言っていない文を書くことがあるため。
 """
 
+from bisect import bisect_right
 from difflib import SequenceMatcher
 import re
 
@@ -12,6 +13,7 @@ import redo
 LEAST = dict(ja=8, en=12)  # これより短い違いは、言い回しの差とみなす（記号と空白を除いた文字数）
 FILLERS = re.compile(r"えーっ?と|えっと|え[ーえ]+|あのー?|そのー|うー*ん|まあ|ああ+|\b(?:um+|uh+|you know|i mean)\b", re.I)
 END = "。．.？！?!"
+REVIEWS = ("disagreement", "weak_audio", "short_reply")
 
 
 def plain(text):
@@ -120,9 +122,12 @@ def restore(answer, rows, language="ja"):
 
 
 def note(chunks):
-    """1 つの認識器だけが聞いた発話。place は、空白を除いた本文全体での位置。"""
+    """抜けの候補と誤認識の印。place は空白を除いた元の本文全体での位置。"""
     rows, base = [], 0
     for c in chunks:
+        if c.get("review") in REVIEWS and c["text"].strip():
+            # 本文は既にある。確認用の位置と理由だけを残す。
+            rows.append(dict(id=len(rows), place=base, time=c["start"], end=c["end"], review=c["review"]))
         for r in c.get("gaps", []):
             here = base + len(redo.squeeze(c["text"][: r["at"]]))
             when = c["start"] + (c["end"] - c["start"]) * r["at"] / max(len(c["text"]), 1)
@@ -134,7 +139,14 @@ def note(chunks):
 def located(rows, parts):
     """画面で見せるための、区間の番号と、その本文での位置。"""
     out, spans = [], redo.spans([p["original"] for p in parts])
+    ends = [end for _, end in spans]
     for r in rows:
+        if "review" in r:
+            # ちょうど区切りなら、ここから始まる発言の側に付ける。
+            i = bisect_right(ends, r["place"])
+            if i < len(parts):
+                out.append(dict(id=r["id"], index=i, time=r["time"], end=r["end"], review=r["review"]))
+            continue
         i = next((i for i, (a, b) in enumerate(spans) if a <= r["place"] <= b and a < b), None)
         if i is None:
             continue

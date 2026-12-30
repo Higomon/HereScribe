@@ -100,16 +100,10 @@ CLEAR_FROM = f"Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/
 CLEAR_SHA = "899d4f23f3ff86edbffa8c537e4bcbdc49da1b4e84e0ef390611e0604a3b26cb"
 SITE = "https://huggingface.co/"
 
-# tools/check_agreement.py の検証専用。通常の導入・認識では取り寄せない。
-ALIGNMENT_HASHES = {
-    "config.json": "552b8c8c85c54a761899eb94b5eb3d58166e769df8e26cf515ab9da695772cd7",
-    "preprocessor_config.json": "c403ce09975b90dff0dd8302c42d422e9de1f166cd7772df23490069893cb0cf",
-    "vocab.json": "9ffedf9c2da2617b01c4227a4db875d2dfd4e8c31fb9a13182d03c3280679ffe",
-    "pytorch_model.bin": "4f6821dcd79770fcd4c11487c4ee5c040b3a7e1863425224014ba5ea8fbc1b67",
-}
-
 
 def fetch_alignment(folder):
+    from speech_review import ALIGNMENT_HASHES
+
     source = "jonatasgrosman/wav2vec2-large-xlsr-53-japanese/resolve/cf031e020336460d15a417eba710bbc5bb43be9a/"
     folder.mkdir(parents=True, exist_ok=True)
     for name, sha in ALIGNMENT_HASHES.items():
@@ -124,7 +118,7 @@ def fetch_hub(name, owner, revision, files):
 
 
 def fetch_firered(folder):
-    """発声の再確認を試す場合だけ使う。通常の導入には含めない。"""
+    """発声を再確認する。誤認識の印と候補の復元には別の保存先を使う。"""
     import fire_vad
 
     folder.mkdir(parents=True, exist_ok=True)
@@ -136,10 +130,22 @@ def fetch_firered(folder):
         fetch(SITE + source, folder / name, fire_vad.SHA[name])
 
 
+def fetch_review():
+    from speech_review import MODEL
+
+    folder = config.MODELS / MODEL
+    fetch_alignment(folder)
+    # 発声確認にだけ使う。候補を復元する試験機能のフォルダと分ける。
+    fetch_firered(folder / "vad")
+
+
 def main():
     os.umask(0o077)
     if sys.argv[1:] == ["--firered-only"]:
         fetch_firered(config.MODELS / "FireRedVAD")
+        return
+    if sys.argv[1:] == ["--review-only"]:
+        fetch_review()
         return
     hub = HUB_WINDOWS if system.WINDOWS else HUB
     ready = config.MODELS / "ready"
@@ -162,6 +168,14 @@ def main():
     fetch(SITE + EMBEDDING_FROM, config.MODELS / EMBEDDING, EMBEDDING_SHA)
     print("聞くための音を作るモデル", flush=True)
     fetch(SITE + CLEAR_FROM, config.MODELS / CLEAR, CLEAR_SHA)
+    print("日本語の誤認識を確認するモデル（約 1.3 GB）", flush=True)
+    try:
+        if shutil.disk_usage(config.MODELS).free >= 6_300_000_000:
+            fetch_review()
+        else:
+            print("空き容量が少ないため、誤認識の確認を省略します。", flush=True)
+    except (OSError, SystemExit) as exc:
+        print(f"誤認識の確認を省略します。{exc}", file=sys.stderr, flush=True)
     (config.MODELS / "download.tar.bz2").unlink(missing_ok=True)  # 前の版が残したもの
     ready.touch()
 

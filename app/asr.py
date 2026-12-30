@@ -240,7 +240,7 @@ def run_engine(name, folder, out, seconds, count, progress, language="ja"):
     return json.loads(out.read_text(encoding="utf-8"))
 
 
-def recognize(src, work, engines, progress, language="ja", parts=None):
+def recognize(src, work, engines, progress, language="ja", parts=None, *, review=False):
     """parts（秒の範囲の一覧）があれば、そこだけを聞き取る。"""
     progress("変換", 0, 1)
     pcm = work / "audio.pcm"
@@ -317,6 +317,11 @@ def recognize(src, work, engines, progress, language="ja", parts=None):
         review_phantoms(chunks, missed, folder, language)
         if language == "ja" and {"wl", "qa", "pk"}.issubset(missed):
             review_speech(chunks, missed, folder, config.MODELS / "FireRedVAD")
+            if review and parts is None:
+                import speech_review
+                from engines import REVIEW_DEVICE
+
+                speech_review.mark(chunks, missed, folder, config.MODELS / speech_review.MODEL, REVIEW_DEVICE)
     finally:
         for wav in folder.glob("*.wav"):
             wav.unlink()
@@ -597,7 +602,7 @@ def correct(recognized, model, progress, glossary=None, around=None):
             text = terms.apply_pairs(text, glossary["pairs"], language)[0]
         texts.append(text)
         lost.append(dropped.find(heard, text, language) if model and text else [])
-    return dict(
+    result = dict(
         recognized,
         chunks=[
             dict(start=c["start"], end=c["end"], text=t, gaps=g, invented="" if c["cands"].get("wl") else raw["cands"].get("wl", ""))
@@ -606,6 +611,10 @@ def correct(recognized, model, progress, glossary=None, around=None):
         model=model,
         uncorrected=kept,
     )
+    for row, raw in zip(result["chunks"], recognized["chunks"]):
+        if row["text"].strip() and raw.get("review"):
+            row["review"] = raw["review"]
+    return result
 
 
 def paragraphs(text, size=150):

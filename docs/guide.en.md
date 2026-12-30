@@ -50,7 +50,7 @@ The descriptions of other apps come from their own documentation as of December 
 - 8 GB is not supported because transcription alone uses up to about 5 GB, which leaves too little room for macOS (not tried on a real 8 GB Mac)
 - The longest length is calculated from measured memory use. Split anything longer. One hour of audio took about 6 minutes on an M5 Max and about 12 minutes on an M3 Ultra. Work is assigned automatically according to the free CPU cores and memory. The longest recording tested is 30 hours, on an M3 Ultra with 256 GB, without AI correction
 - There is no fixed limit on file size or number of recordings. The size depends on free disk space, and recordings added together are processed in turn
-- Disk space: about 12 GB for the recognition models and components, plus about 5 GB temporarily during installation. The Ollama model needs a further 10–20 GB
+- Disk space: about 13 GB for the recognition models and components, plus about 5 GB temporarily during installation. The Ollama model needs a further 10–20 GB
 - To use it from a phone: [Tailscale](https://tailscale.com/download) on both the Mac and the phone, with the same account
 - Homebrew and Python are not required. Neither is an administrator password, with one exception: when Ollama is newly installed, Ollama itself asks for it once to register the `ollama` command
 
@@ -109,6 +109,12 @@ Choose what you hear in the player bar, or next to the time of the passage you a
 4. When it is done, the current text (struck through in red) and the new text (yellow) are shown together. Listen to the recording and use only the sections you want
 
 Only the ticked sections are transcribed again from the recording. In 28 minutes of public read speech, 16 sections (5 min 43 s in total) took 43 seconds and a single section took 11 seconds (M5 Max). All 15 words added to the glossary were corrected. That was clear read speech, with exactly the misheard words added, so expect less in real meetings. Sections you edited by hand are not replaced unless you tick them. If redoing would drop a whole sentence, the current sentence is kept. This works only while the note still has its audio.
+
+### When a note shows "Possible transcription error"
+
+A noise or someone clearing their throat may have been transcribed as a short reply. Select the time at the top of the note, then **Listen** to play the recording from a few seconds earlier. Edit the text if necessary. **Mark as reviewed** clears only the mark and leaves the text unchanged.
+
+This check runs on new Japanese transcripts with AI correction when all three recognizers and the review models are available. It skips existing notes and selected passages you transcribe again. It can flag real speech, especially quiet or short replies, and can miss errors.
 
 ### When a note shows "Possibly missing"
 
@@ -249,6 +255,7 @@ An agent can do almost everything you can do in the app.
 | Correcting a document, deleting a single document | `edit_document`, `delete_document` |
 | Separating speakers again, renaming speakers and notes, replacing words, rewriting, splitting and joining sections | `separate_speakers`, `rename_speaker`, `rename_note`, `replace_text`, `edit_section` |
 | Transcribing again and using the result, checking and adding speech that may be missing | `retranscribe`, `resolve_retranscription`, `possible_gaps` |
+| Checking times and reasons for possible transcription errors and clearing marks | `possible_misrecognitions` |
 | Saving a transcript as Markdown with YAML front matter | `save_markdown` |
 | Saving audio (clear voice, or the stored original, which may be MP3 for WAV files and videos), saving and importing a single note, with or without its audio | `save_audio`, `save_note_file`, `import_note_file` |
 | Deleting notes, or only their audio | `delete_notes`, `delete_audio` |

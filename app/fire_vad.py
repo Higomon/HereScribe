@@ -1,4 +1,4 @@
-"""発言を落としそうな短い区間だけを FireRedVAD でも確かめる。入力は 16 kHz の PCM。"""
+"""発話の抜けや誤認識が疑われる区間を FireRedVAD でも確かめる。入力は 16 kHz の PCM。"""
 
 import numpy as np
 

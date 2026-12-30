@@ -92,6 +92,15 @@ TOOLS = [
         destructive=True,
     ),
     tool(
+        "possible_misrecognitions",
+        "Check marks for possible misrecognition. show returns times and reasons, never transcript text. "
+        "dismiss clears one mark or all these marks without changing the transcript.",
+        dict(id=KEY, action=dict(type="string", enum=["show", "dismiss"], default="show"),
+             mark=dict(type="integer", minimum=0, maximum=10**9), confirm=CONFIRM),
+        ["id"],
+        destructive=True,
+    ),
+    tool(
         "possible_gaps",
         "Speech that may be missing from the transcript. show gives the times, add puts the heard words into the text, "
         "and dismiss removes the mark. Give mark from show for one of them, or omit it for all.",
@@ -291,9 +300,22 @@ def split(cookie, id, note, i, at, speaker):
     return dict(sections=len(note["parts"]) + 1)
 
 
+def possible_misrecognitions(cookie, id, action="show", mark=None, confirm=None):
+    rows = [r for r in note_of(cookie, id)["doubts"] if "review" in r and mark in (None, r["id"])]
+    if action == "show":
+        return dict(marks=[dict(mark=r["id"], at_seconds=r["time"], end_seconds=r["end"],
+                                reason=r["review"]) for r in rows])
+    if not rows or action != "dismiss":
+        raise Failed("There is no such mark or action.")
+    agreed(confirm, f"remove {len(rows)} possible misrecognition mark(s) only", id, [r["id"] for r in rows])
+    for r in rows:
+        ask(cookie, "POST", f"/jobs/{id}/doubts", dict(id=r["id"]))
+    return dict(dismissed=len(rows))
+
+
 def possible_gaps(cookie, id, action="show", mark=None, confirm=None):
     note = note_of(cookie, id)
-    rows = [r for r in note["doubts"] if mark in (None, r["id"])]
+    rows = [r for r in note["doubts"] if "review" not in r and mark in (None, r["id"])]
     if action == "show":
         return dict(marks=[dict(mark=r["id"], at_seconds=round(r["time"], 1)) for r in rows])
     if not rows:

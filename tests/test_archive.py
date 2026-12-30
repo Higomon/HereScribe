@@ -99,6 +99,18 @@ class Archive(unittest.TestCase):
         with self.assertRaises(ValueError):
             note_archive.unpack(json.dumps(data).encode())
 
+    def test_review_mark_roundtrip(self):
+        row = dict(id=0, time=12.0, end=14.5, place=2, review="short_reply")
+        data = dict(json.loads(self.raw), doubts=[row])
+        status, view = s.import_note(note_archive.unpack(json.dumps(data).encode()))
+        self.assertEqual(status, 201)
+        folder = s.directory(s.store.items[view["id"]])
+        self.assertEqual(json.loads(note_archive.pack(folder, view))["doubts"], [row])
+        for change in (dict(end=10), dict(review="unknown"), dict(place=4), dict(text="追加"), dict(end=True)):
+            data["doubts"] = [dict(row, **change)]
+            with self.assertRaises(ValueError):
+                note_archive.unpack(json.dumps(data).encode())
+
     def test_roundtrip(self):
         self.assertNotIn(self.job["id"].encode(), self.raw)
         status, view = s.import_note(note_archive.unpack(self.raw))

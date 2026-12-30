@@ -82,7 +82,7 @@ def speech():
     early = detect_early(meta.get("maxSpeakers", 8)) if resources.overlap(model) else None
     ollama.release(model)
     try:
-        result = asr.recognize(source, work, engines, progress, language)
+        result = asr.recognize(source, work, engines, progress, language, review=True)
         result = asr.correct(result, model, progress, glossary)
         # 雑音の候補をすべて除いたとき、空のノートで取り込みを完了させない。
         if not any(c["text"].strip() for c in result["chunks"]):

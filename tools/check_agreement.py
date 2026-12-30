@@ -7,7 +7,6 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-import unicodedata
 import wave
 
 import numpy as np
@@ -17,7 +16,9 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "app")]
 import asr
 import check_silence as cs
 import ollama
+import speech_review
 import worker
+from speech_review import Acoustic, Evidence, plain, rover, sources, tokens, uncertain
 
 RATE = asr.RATE
 STRESS = (
@@ -53,126 +54,6 @@ def stress(folder, path, blind=False):
                 audio[10 * RATE:15 * RATE] += buzz * rng.uniform(120, 800)
                 f.writeframes(audio.clip(-32768, 32767).astype("<i2").tobytes())
     return truth
-
-
-def plain(text):
-    return asr.dropped.plain(unicodedata.normalize("NFKC", text))[0]
-
-
-def tokens(tokenizer, text):
-    """単語の比較には読みを、投票後の出力には元の表記を使う。"""
-    words = []
-    for word in tokenizer.tokenize(unicodedata.normalize("NFKC", text)):
-        if plain(word.surface()):
-            words.append((word.reading_form() or word.surface(), word.surface()))
-    return words
-
-
-def align(columns, words):
-    """既存の単語列の各位置に新しい認識器の単語を編集距離で合わせる。"""
-    # 置換の費用を挿入＋削除とそろえ、前半・後半しかない候補でも共通の語を優先する。
-    def penalty(i, j):
-        return 0 if words[j][0] in columns[i] else 2
-
-    n, m = len(columns), len(words)
-    cost = [list(range(m + 1))]
-    for i in range(1, n + 1):
-        row = [i]
-        for j in range(1, m + 1):
-            row.append(min(cost[-1][j-1] + penalty(i-1, j-1), cost[-1][j] + 1, row[-1] + 1))
-        cost.append(row)
-    out = []
-    while n or m:
-        if n and m and cost[n][m] == cost[n-1][m-1] + penalty(n-1, m-1):
-            n, m = n - 1, m - 1
-            col = columns[n]
-            reading, surface = words[m]
-            col.setdefault(reading, []).append(surface)
-        elif n and cost[n][m] == cost[n-1][m] + 1:
-            n -= 1
-            col = columns[n]
-        else:
-            m -= 1
-            reading, surface = words[m]
-            col = {reading: [surface]}
-        out.append(col)
-    return out[::-1]
-
-
-def rover(systems):
-    """ROVER の簡易版。各位置で同じ読みを 2 票以上得た語だけ残す。"""
-    columns = []
-    for words in systems:
-        columns = align(columns, words)
-    result = []
-    for col in columns:
-        votes = max(col.values(), key=len)
-        if len(votes) >= 2:
-            result.append(max(votes, key=votes.count))
-    return "".join(result)
-
-
-class Acoustic:
-    def __init__(self, folder, device):
-        import torch
-        from transformers import Wav2Vec2ForCTC
-        from download import matches
-        from fetch_models import ALIGNMENT_HASHES
-
-        if not all(matches(folder / name, sha) for name, sha in ALIGNMENT_HASHES.items()):
-            raise ValueError("照合用モデルのファイルが想定と違います。")
-        self.vocab = json.loads((folder / "vocab.json").read_text(encoding="utf-8"))
-        self.device = device
-        self.model = Wav2Vec2ForCTC.from_pretrained(
-            str(folder), local_files_only=True, use_safetensors=False, weights_only=True,
-        ).eval().to(device)
-
-    def frames(self, pcm):
-        import torch
-
-        signal = pcm.astype(np.float32) / 32768
-        signal = (signal - signal.mean()) / np.sqrt(signal.var() + 1e-7)
-        with torch.inference_mode():
-            return self.model(torch.from_numpy(signal[None]).to(self.device)).logits[0].cpu().log_softmax(-1)
-
-
-class Evidence:
-    """指定した文字列の全 CTC 経路を合計。空列との対数尤度差を 1 文字あたりで比べる。"""
-    def __init__(self, frames, vocab):
-        self.frames, self.vocab = frames, vocab
-        self.blank = frames[:, vocab["<pad>"]].sum().item()
-
-    def gain(self, text):
-        import torch
-
-        if not text or not all(ch in self.vocab for ch in text):
-            return -float("inf")
-        ids = [self.vocab[ch] for ch in text]
-        # 学習時に末尾の単語区切りを伴う場合も許す。
-        def logp(target):
-            loss = torch.nn.functional.ctc_loss(
-                self.frames[:, None], torch.tensor(target), [len(self.frames)], [len(target)],
-                blank=self.vocab["<pad>"], reduction="sum",
-            )
-            return -loss.item()
-        return (max(logp(ids), logp(ids + [self.vocab["|"]])) - self.blank) / len(ids)
-
-    def score(self, text, words):
-        kana = "".join(r for r, _ in words)
-        hiragana = "".join(chr(ord(c) - 96) if "ァ" <= c <= "ヶ" else c for c in kana)
-        return max(self.gain(plain(text)), self.gain(hiragana))
-
-
-def sources(chunk):
-    """再認識と初回は同じ認識器の出力なので別々に判定する。"""
-    for cands in (chunk.get("retry"), chunk["cands"]):
-        if cands is not None:
-            yield asr.candidates(dict(cands=cands))
-
-
-def uncertain(chunk):
-    base = asr.candidates(chunk)
-    return (chunk.get("weak") or not base.get("wl")) and all(k in base for k in ("wl", "qa", "pk"))
 
 
 def choose(chunk, tokenizer, mode, evidence=None, threshold=2.0):
@@ -263,7 +144,25 @@ def measure(rows, truth, case):
     return dict(result, errors=errors, reference_chars=size)
 
 
-def run(folder, case, model, tokenizer, acoustic, threshold):
+def warnings(chunks, baseline, signal, truth, tokenizer, acoustic, detector):
+    """本文が残った区間のうち、合成した発話と重ならない誤認識を数える。"""
+    noise = detected = false_alarms = 0
+    for chunk, row in zip(chunks, baseline, strict=True):
+        if not plain(row["text"]):
+            continue
+        spoken = any(a < chunk["end"] and b > chunk["start"] for a, b, *_ in truth)
+        noise += not spoken
+        if not speech_review.needs_review(chunk):
+            continue
+        pcm = signal[round(chunk["start"] * RATE):round(chunk["end"] * RATE)]
+        evidence = Evidence(acoustic.frames(pcm), acoustic.vocab) if chunk.get("weak") else None
+        if speech_review.reason(chunk, tokenizer, evidence, pcm, detector):
+            detected += not spoken
+            false_alarms += spoken
+    return dict(no_speech=noise, detected=detected, missed=noise-detected, false_alarms=false_alarms)
+
+
+def run(folder, case, model, tokenizer, acoustic, threshold, detector=None):
     path = folder / "test.wav"
     if case == "hour":
         truth = cs.sample(folder, path)
@@ -284,23 +183,29 @@ def run(folder, case, model, tokenizer, acoustic, threshold):
     with wave.open(str(path), "rb") as source:
         signal = np.frombuffer(source.readframes(source.getnframes()), dtype="<i2")
     results, count, times = compare(r["chunks"], corrected["chunks"], signal, tokenizer, acoustic, threshold)
-    return dict(case=case, seconds=round(seconds, 3), uncorrected=corrected["uncorrected"], reviewed=count,
-                additional_seconds={k: round(v, 3) for k, v in times.items()},
-                results={k: measure(rows, truth, case) for k, rows in results.items()})
+    report = dict(case=case, seconds=round(seconds, 3), uncorrected=corrected["uncorrected"], reviewed=count,
+                  additional_seconds={k: round(v, 3) for k, v in times.items()},
+                  results={k: measure(rows, truth, case) for k, rows in results.items()})
+    if detector is not None:
+        report["warnings"] = warnings(r["chunks"], corrected["chunks"], signal, truth, tokenizer, acoustic, detector)
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", type=Path, required=True, help="照合モデル専用のフォルダ")
     parser.add_argument("--prepare", action="store_true", help="固定したモデルの取り寄せだけを行う")
+    parser.add_argument("--warnings", action="store_true", help="アプリでの誤認識の印も調べる。--prepare 時は発声判定モデルも取得")
     parser.add_argument("--model", help="インストール済みの校正用モデル")
     parser.add_argument("--case", choices=(*cs.CASES, "all"), default="all")
     parser.add_argument("--threshold", type=float, default=2.0)
     parser.add_argument("--device", choices=("cpu", "mps", "cuda"), default="cpu")
     args = parser.parse_args()
     if args.prepare:
-        from fetch_models import fetch_alignment
+        from fetch_models import fetch_alignment, fetch_firered
         fetch_alignment(args.models)
+        if args.warnings:
+            fetch_firered(args.models / "vad")
         return
     if not args.model:
         parser.error("--model を指定してください")
@@ -309,10 +214,14 @@ def main():
     start = time.monotonic()
     tokenizer = dictionary.Dictionary().tokenizer()
     acoustic = Acoustic(args.models, args.device)
+    detector = None
+    if args.warnings:
+        from fire_vad import Detector
+        detector = Detector(args.models / "vad")
     print(json.dumps(dict(load_seconds=round(time.monotonic() - start, 3), threshold=args.threshold)))
     for case in (cs.CASES if args.case == "all" else [args.case]):
         with tempfile.TemporaryDirectory(prefix="herescribe-compare-") as tmp:
-            print(json.dumps(run(Path(tmp), case, args.model, tokenizer, acoustic, args.threshold)), flush=True)
+            print(json.dumps(run(Path(tmp), case, args.model, tokenizer, acoustic, args.threshold, detector)), flush=True)
 
 
 if __name__ == "__main__":

@@ -263,7 +263,7 @@ class Engines(unittest.TestCase):
 
     spans = [(0, 3 * R)]
 
-    def recognize(self, engines, broken):
+    def recognize(self, engines, broken, **options):
         def fake(name, folder, out, seconds, count, progress, language):
             if name in broken:
                 raise asr.PipelineError("x")
@@ -278,7 +278,26 @@ class Engines(unittest.TestCase):
             patch.object(asr, "listen", lambda a: ([], self.spans, self.spans)),
             patch.object(asr, "run_engine", fake),
         ):
-            return asr.recognize(self.dir / "in.m4a", self.dir, engines, quiet)
+            return asr.recognize(self.dir / "in.m4a", self.dir, engines, quiet, **options)
+
+    def test_marks_require_a_complete_new_japanese_transcription(self):
+        engines = ("wl", "qa", "pk")
+        def check_audio(chunks, missed, folder, models, device):
+            self.assertTrue((folder / "00000.wav").is_file())
+            self.assertEqual(models.name, "review-ja")
+            chunks[0]["review"] = "disagreement"
+
+        with patch("speech_review.mark", side_effect=check_audio) as mark:
+            self.recognize(engines, set())
+            self.recognize(engines, set(), review=True, parts=[(0, 2)])
+            self.recognize(engines, set(), review=True, language="en")
+            self.recognize(engines, {"qa"}, review=True)
+            self.recognize(("wl",), set(), review=True)
+            mark.assert_not_called()
+            actual = self.recognize(engines, set(), review=True)
+            mark.assert_called_once()
+        self.assertEqual(actual["chunks"][0]["review"], "disagreement")
+        self.assertFalse((self.dir / "pieces").exists())
 
     def test_only_review_unconfirmed_stock_phrases_with_three_results(self):
         phantom = "ご視聴ありがとうございました。"

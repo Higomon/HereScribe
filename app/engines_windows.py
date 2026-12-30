@@ -6,6 +6,7 @@ import wave
 
 import config
 
+REVIEW_DEVICE = "cpu"
 FOLDERS = {
     "wl": "faster-whisper-large-v3",
     "qa": "Qwen3-ASR-1.7B",
