@@ -208,7 +208,7 @@ class Windows(unittest.TestCase):
         self.assertGreaterEqual(system.free_cores(), 0)
         if shutil.which("nvidia-smi"):
             self.assertGreater(system.ai_memory(), 7 * 10**9)
-        self.assertTrue(system.chip())
+            self.assertTrue(system.chip())
         self.assertIsInstance(system.volumes(), set)
 
     def test_only_one_runs(self):

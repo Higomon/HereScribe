@@ -399,7 +399,7 @@ V=~/Library/Application\ Support/HereScribe/venv/bin/python
 "$V" -m unittest discover -s tests -t .
 ```
 
-GitHub に送ると、Mac と Windows で同じテストが自動で動く（`.github/workflows/test.yml`）。
+GitHub に送ると、Windows で同じテストが自動で動く。Mac では、GitHub の画面から手動で動かせる（`.github/workflows/test.yml`）。
 
 画面の文を足したら、英訳を `app/static/i18n.js` に足す（漏れはテストで見つかる）。
 
