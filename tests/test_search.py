@@ -14,6 +14,7 @@ import jobs
 import note_search
 import note_service
 import ollama
+import system
 
 
 class Search(test_agent.Base):
@@ -22,6 +23,7 @@ class Search(test_agent.Base):
         support.start(self, note_search, questions=note_search.Questions())
         self.checked = []
         self.prompts = []
+        support.start(self, system, ai_memory=lambda: 64 * 10**9)  # GPU のない機械でも、AI を選べるようにする
         support.start(self, ollama, ensure_local=self.checked.append, generate=self.generate)
         self.first = self.make("2026-12-28", "チラシの写真を変更してください。")
         self.second = self.make("2026-12-29", "表紙の写真を明るくしてください。")

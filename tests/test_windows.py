@@ -3,6 +3,7 @@
 import ast
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,13 +43,16 @@ class Opening(unittest.TestCase):
 
     @unittest.skipUnless(system.WINDOWS, "Windows の権限")
     def test_private_folder_takes_the_rights_of_its_parent(self):
+        """指定なしで作ったフォルダと同じ権限になる。"""
         with tempfile.TemporaryDirectory() as tmp:
-            outer = Path(tmp) / "outer"
-            outer.mkdir()
-            (outer / "inner").mkdir(mode=system.PRIVATE)
-            shown = subprocess.run(["icacls", str(outer / "inner")], capture_output=True, text=True, errors="replace").stdout
-            self.assertIn("(I)", shown)
-            self.assertNotIn("S-1-3-4", shown)
+            shown = []
+            for name, mode in (("a", {}), ("b", dict(mode=system.PRIVATE))):
+                folder = Path(tmp) / name
+                folder.mkdir(**mode)
+                said = subprocess.run(["icacls", str(folder)], capture_output=True, text=True, errors="replace").stdout
+                shown.append([line.replace(str(folder), "").strip() for line in said.splitlines() if ":(" in line])
+            self.assertTrue(shown[0])
+            self.assertEqual(shown[0], shown[1])
 
     def test_parts_do_not_run_in_a_windowless_python(self):
         """pythonw で部品を動かすと、出力が捨てられ、その先の ffmpeg などが黒い窓を出す。"""
@@ -202,7 +206,8 @@ class Windows(unittest.TestCase):
         self.assertGreater(system.ram(), system.free_memory())
         self.assertGreater(system.free_memory(), 0)
         self.assertGreaterEqual(system.free_cores(), 0)
-        self.assertGreater(system.ai_memory(), 7 * 10**9)
+        if shutil.which("nvidia-smi"):
+            self.assertGreater(system.ai_memory(), 7 * 10**9)
         self.assertTrue(system.chip())
         self.assertIsInstance(system.volumes(), set)
 

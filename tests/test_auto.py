@@ -647,6 +647,7 @@ class Auto(unittest.TestCase):
         for n, clock in enumerate(starts):
             path = self.recorder / f"R202606{13 + (n > 1)}-{clock}.WAV"
             rows.append((clock, path, 1, n))
+        support.start(self, recorder_parts.audio_files, longest=lambda: 8 * 3600)  # メモリの少ない機械でも同じ結果にする
         for setting in (3600, 0):  # 設定が読めない機種でも、同じ長さが続けば区切りとみなす
             with patch.object(recorder_parts, "length", lambda p: lengths[p.name[10:16]]), patch.object(recorder_parts, "interval", return_value=setting):
                 self.assertEqual([len(g) for g in recorder_parts.chains(rows, self.recorder)], [4])
