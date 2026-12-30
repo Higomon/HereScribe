@@ -100,6 +100,21 @@ CLEAR_FROM = f"Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/
 CLEAR_SHA = "899d4f23f3ff86edbffa8c537e4bcbdc49da1b4e84e0ef390611e0604a3b26cb"
 SITE = "https://huggingface.co/"
 
+# tools/check_agreement.py の検証専用。通常の導入・認識では取り寄せない。
+ALIGNMENT_HASHES = {
+    "config.json": "552b8c8c85c54a761899eb94b5eb3d58166e769df8e26cf515ab9da695772cd7",
+    "preprocessor_config.json": "c403ce09975b90dff0dd8302c42d422e9de1f166cd7772df23490069893cb0cf",
+    "vocab.json": "9ffedf9c2da2617b01c4227a4db875d2dfd4e8c31fb9a13182d03c3280679ffe",
+    "pytorch_model.bin": "4f6821dcd79770fcd4c11487c4ee5c040b3a7e1863425224014ba5ea8fbc1b67",
+}
+
+
+def fetch_alignment(folder):
+    source = "jonatasgrosman/wav2vec2-large-xlsr-53-japanese/resolve/cf031e020336460d15a417eba710bbc5bb43be9a/"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, sha in ALIGNMENT_HASHES.items():
+        fetch(SITE + source + name, folder / name, sha)
+
 
 def fetch_hub(name, owner, revision, files):
     folder = config.MODELS / name
