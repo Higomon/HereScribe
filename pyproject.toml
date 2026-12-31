@@ -1,6 +1,6 @@
 [project]
 name = "herescribe"
-version = "0.1.34"
+version = "0.1.35"
 requires-python = "==3.12.*"
 dependencies = [
   "silero-vad==6.2.3",
