@@ -898,8 +898,7 @@ def remove_material(j, key):
         path = files.find(key)
         if not path:
             return 404
-        files.remove(path)
-        return 200
+        return 200 if files.remove(path) else 409
 
 
 def attach(j, stream, length):

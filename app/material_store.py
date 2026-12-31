@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import unicodedata
+import weakref
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -70,7 +71,7 @@ def read_source(path, available):
 def parse(path, stop, available):
     with subprocess.Popen([*system.PYTHON, str(Path(__file__).resolve()), path.name, str(available)],
                           cwd=path.parent, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **system.APART) as proc:
         for _ in range(600):
             if stop.is_set():
                 break
@@ -92,6 +93,9 @@ class Materials:
 
     # 複数のノートが同時に届いても展開用のメモリを使い切らない。
     readers = threading.BoundedSemaphore(2)
+    # 原本を返している間にフォルダを改名すると、Windows では途中で削除が止まる。
+    # 開く操作と取り外しは jobs.lock 内。返事を送り終えるまでロックを持ち続けない。
+    downloads = weakref.WeakSet()
 
     def __init__(self, folder):
         self.root = folder / "materials"
@@ -160,10 +164,18 @@ class Materials:
         path = self.root / key
         return path if not path.is_symlink() and path.is_dir() else None
 
+    def open_original(self, source):
+        stream = source.open("rb")
+        self.downloads.add(stream)
+        return stream
+
     def remove(self, path):
+        if any(not stream.closed and Path(stream.name).parent == path for stream in self.downloads):
+            return False
         part = path.with_suffix(".part")
         path.rename(part)
         shutil.rmtree(part)
+        return True
 
     @staticmethod
     def source(path, info=None):

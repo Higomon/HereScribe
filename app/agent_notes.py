@@ -36,6 +36,7 @@ TOOLS = [
             end_seconds=SECOND,
             sections=dict(type="array", maxItems=100000, items=SECTION, description="Numbers of the sections, counted from 1."),
             use_glossary=dict(type="boolean", default=True, description="Use the user's glossary."),
+            model=dict(type="string", maxLength=200, description="Installed correction model, including for meeting materials when the first run used no AI."),
             terms=dict(TERMS, description="Extra names and terms for this time."),
             terms_file=dict(type="string", description="Absolute path of a .txt file with such terms, one per line: correct, or wrong → correct."),
         ),
@@ -173,9 +174,11 @@ def numbered(note, sections):
     return [n - 1 for n in sections]
 
 
-def retranscribe(cookie, id, start_seconds=None, end_seconds=None, sections=None, use_glossary=True, terms=(), terms_file=None):
+def retranscribe(cookie, id, start_seconds=None, end_seconds=None, sections=None, use_glossary=True, terms=(), terms_file=None, model=None):
     terms = all_terms(terms, terms_file)
     note, more = note_of(cookie, id), {}
+    if model is not None:
+        more["corrector"] = model
     if terms or not use_glossary:
         saved = json.loads(ask(cookie, "GET", "/dictionary"))["rows"] if use_glossary else []
         extra = [[t.get("wrong", ""), t["correct"]] for t in terms]

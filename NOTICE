@@ -58,6 +58,7 @@ install.sh と install.ps1 が取り寄せる主な部品。リポジトリに�
   sherpa-onnx  Apache-2.0
   ONNX Runtime  MIT
   SudachiPy、SudachiDict-core（Works Applications）  Apache-2.0
+  pypdf  BSD-3-Clause
   segno  BSD-3-Clause
   MLX、mlx-audio、mlx-whisper（Mac）  MIT
   そのほかの部品と版は uv.lock にある。

@@ -7,6 +7,7 @@ import threading
 import time
 import unicodedata
 
+import agent_materials
 import audio_files
 from agent_base import KEY, PROBLEMS, TERMS, Failed, all_terms, absolute, ask, find, listing, request, tool, view
 
@@ -26,7 +27,7 @@ TOOLS = [
     tool(
         "transcribe",
         "Transcribe an audio or video file on this Mac, with speaker separation. Starts the app if needed and "
-        "returns an id at once; the work continues in the background.",
+        "checks any meeting materials before sending the recording. The work continues in the background.",
         dict(
             path=dict(type="string", description="Absolute path of the recording."),
             language=dict(type="string", enum=["ja", "en"], default="ja", description="Spoken language."),
@@ -34,6 +35,8 @@ TOOLS = [
             correct=dict(type="boolean", default=True, description="Correct the text with the local AI."),
             model=dict(type="string", maxLength=200, description="Installed local AI model for the correction. The one in the settings if omitted."),
             use_glossary=dict(type="boolean", default=True, description="Use the user's glossary too."),
+            materials=dict(type="array", items=agent_materials.PATH,
+                           description="Meeting materials for local AI spelling correction. Send absolute paths in order."),
             terms_file=dict(type="string", description="Absolute path of a UTF-8 .txt file with such terms, one per line: correct, or wrong → correct."),
             again=dict(type="boolean", default=False, description="Make another note of a recording that already has one."),
             terms=dict(
@@ -75,8 +78,8 @@ def send(cookie, key, path, size, result):
 def repeats(before, asked):
     """用語は、頼み直しでは省かれることがある。ほかの入口から頼んだものは、モデルや辞書まで指定していれば別の依頼とみなす。"""
     if not before:
-        return asked[4] == (None, True)
-    return before[2][:3] == asked[:3] and before[2][4] == asked[4] and asked[3] in ([], before[2][3])
+        return asked[4] == (None, True) and not asked[5]
+    return before[2][:3] == asked[:3] and before[2][4:] == asked[4:] and asked[3] in ([], before[2][3])
 
 
 def alike(name):
@@ -93,7 +96,7 @@ def same_request(j, path, asked):
     return j["id"] in sent and sent[j["id"]][:2] == (os.path.normcase(path), audio_files.identity(path))
 
 
-def transcribe(cookie, path, language="ja", max_speakers=8, correct=True, terms=(), model=None, use_glossary=True, terms_file=None, again=False):
+def transcribe(cookie, path, language="ja", max_speakers=8, correct=True, terms=(), model=None, use_glossary=True, terms_file=None, again=False, materials=()):
     terms = all_terms(terms, terms_file)
     path = absolute(path)
     if path.suffix.lower().lstrip(".") not in {f.lstrip(".") for f in audio_files.FORMATS}:
@@ -105,9 +108,13 @@ def transcribe(cookie, path, language="ja", max_speakers=8, correct=True, terms=
         raise Failed("This model is not installed. settings shows the installed ones.")
     chosen = (model, use_glossary)
     model = (model or now["settings"]["defaultModel"]) if correct else None
-    asked = (language, max_speakers, bool(model), list(terms), chosen)
+    files = [agent_materials.source(name, i) for i, name in enumerate(materials, 1)]
+    signature = [(os.path.normcase(file), identity) for file, identity in files]
+    asked = (language, max_speakers, bool(model), list(terms), chosen, signature)
     for j in now["items"]:  # 時間切れのあとの頼み直しで、同じ録音を二重に処理しない。
         if (alike(j["name"]), j["size"]) == (alike(path.name), size) and j["state"] not in ENDED and same_request(j, path, asked):
+            if j["id"] not in sent and agent_materials.items(cookie, j["id"]):
+                continue  # ほかの入口から付けた資料を、資料なしの依頼と取り違えない
             return dict(view(j), note="This recording is already being processed.")
     mine = audio_files.fingerprint(path)
     same = [j["id"] for j in now["items"] if j.get("hasText") and mine in (j.get("audioFingerprint"), j.get("extractedFingerprint"))]
@@ -124,6 +131,16 @@ def transcribe(cookie, path, language="ja", max_speakers=8, correct=True, terms=
     )
     mark = audio_files.identity(path)
     key = json.loads(ask(cookie, "POST", "/jobs", data))["id"]
+    # 資料を断られた段階では、まだ録音は送っていない。この登録だけを片付ける。
+    try:
+        for i, (file, identity) in enumerate(files, 1):
+            agent_materials.upload(cookie, key, i, file, identity)
+    except Exception:
+        try:
+            ask(cookie, "DELETE", f"/jobs/{key}")
+        except (Failed, OSError, http.client.HTTPException):
+            pass  # 接続が切れた場合は受付が放置登録を回収する
+        raise
     sent[key] = (os.path.normcase(path), mark, asked)
     result = dict(status=0)
     thread = threading.Thread(target=send, args=(cookie, key, path, size, result))

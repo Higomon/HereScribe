@@ -127,6 +127,29 @@ class Store(unittest.TestCase):
         self.assertEqual(note.read()["parts"][0]["text"], BEFORE)
         self.assertEqual(len(note.materials()["items"]), 1)
 
+    def test_download_holds_only_its_own_material(self):
+        """原本の送信中は Windows でも途中まで消さない。閉じたら外せる。"""
+        a, b = self.add(), self.add()
+        stream, _ = Note(self.j).original(a)
+        with stream:
+            self.assertEqual(jobs.remove_material(self.j, a), 409)
+            self.assertEqual(jobs.remove_material(self.j, b), 200)
+            self.assertEqual(stream.read(4), b"PK\x03\x04")
+            self.assertEqual(Note(self.j).materials(a)["name"], NAME)
+        self.assertEqual(jobs.remove_material(self.j, a), 200)
+
+    def test_reader_uses_platform_process_options(self):
+        """資料の読み取りも、Windows で窓を出さない起動方法を使う。"""
+        import material_store
+        import system
+
+        with patch.object(material_store.subprocess, "Popen") as start:
+            start.return_value.__enter__.return_value.wait.return_value = 0
+            self.assertIsNone(material_store.parse(self.root / "source.pdf", threading.Event(), 100))
+            self.assertEqual(start.call_args.args[0][:len(system.PYTHON)], system.PYTHON)
+            for key, value in system.APART.items():
+                self.assertEqual(start.call_args.kwargs[key], value)
+
     def test_delete(self):
         """@inv INV-DELETE-WITH-NOTE ノートと一緒に原本・文字・用語も消える。"""
         self.add()

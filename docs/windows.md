@@ -41,6 +41,7 @@ curl.exe -fsSL -o "$env:TEMP\install-windows.ps1" https://github.com/Higomon/Her
 
 - ログインしたら自動で始める：「設定」→「起動」の「ログイン時に起動」（初めはオフ）。スタートアップのフォルダに「HereScribe」を置く
 - 設定と保存先：`%LOCALAPPDATA%\HereScribe`
+- [会議資料](guide.md#会議資料を使う)の写し・文字・用語は `%LOCALAPPDATA%\HereScribe\jobs\<番号>\materials\` に保存。ノートと一緒に消え、音声だけを消したときは残る
 - AI エージェント（MCP）：登録のしかたは [guide.md](guide.md#ai-エージェントから使うmcp) にある
 - 消すとき：Windows の「設定」→「アプリ」→「インストールされているアプリ」→「HereScribe」→「アンインストール」。ノートと音声は、選ばなければ残る（[消えるもの](guide.md#アンインストール)）
 

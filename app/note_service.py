@@ -63,7 +63,7 @@ class Note:
             source = path and files.source(path)
             if not source:
                 raise Gone
-            return source.open("rb"), source.suffix
+            return files.open_original(source), source.suffix
 
     def read(self):
         with jobs.lock:

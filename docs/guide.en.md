@@ -31,7 +31,7 @@ The descriptions of other apps come from their own documentation as of December 
 - **Encryption:** audio and text are stored unencrypted. The Mac’s own FileVault can protect them
 - **Deletion:** by default, notes stay until you delete them. You can have them deleted automatically, for example after 30 days, in the app's settings
 - **Where you save:** if you save or automatically export files to a Dropbox or iCloud folder, their contents go to the cloud
-- **AI agents:** HereScribe does not return audio, transcripts, documents, note titles or recording file names. An agent does see the file path you give it and any file it opens itself
+- **AI agents:** HereScribe does not return audio, transcripts, documents, note titles, recording file names, meeting material names or contents, extracted terms or corrected words. An agent does see the file path you give it and any file it opens itself
 - **Sending from a phone:** the original recording stays on the phone until you delete it
 
 ## Requirements
@@ -61,6 +61,18 @@ Double-click 「HereScribe」 (HereScribe) on your desktop, and the app appears 
 **Start at login:** turn on **Start at login** under Settings → Startup (off by default). HereScribe starts in the background without opening its page. It starts after you log in, not when the computer is merely switched on. It never shows a window or a Dock icon. To open the page, use the 「HereScribe」 icon or Spotlight.
 
 If you close the browser page, open 「HereScribe」 again. Typing the URL directly does not work, because the app uses a new key each time it starts. See [how your data is protected](SECURITY.md#守っていること) (in Japanese).
+
+### Meeting materials
+
+HereScribe can read PDF, Word (`.docx`), PowerPoint (`.pptx`) and Excel (`.xlsx`) files. An image-only PDF has no text to use. If only some pages are images, HereScribe uses the pages with text.
+
+- **With a recording** — Select one recording. Under **Meeting materials**, choose **Add** or drop one or more files onto the page. Select **Start transcription**.
+- **Later** — Open **Meeting materials** in the note, select **Add**, then **Transcribe again**. Choose the sections to redo and review the changes before accepting them.
+- **Review or remove a file** — The list shows each file’s status. **Open** downloads the stored copy. **Remove** deletes the copy, extracted text and terms from the note. The transcript stays as it is.
+
+The local AI checks the spelling of names and technical terms it heard. It does not add passages from a file to the conversation. Choose a model under **Merging AI** to use meeting materials. You can leave the glossary off.
+
+Expand **Corrections from meeting materials**. Select a time to listen, a word to jump to it in the transcript, or **Undo** to restore just that occurrence.
 
 ### Finding a conversation and asking local AI
 
@@ -263,6 +275,7 @@ An agent can do almost everything you can do in the app.
 |---|---|
 | Searching conversations, asking local AI, saving answers and stopping questions | `search_notes`, `list_local_models`, `ask_notes`, `note_answer`, `cancel_note_question` |
 | Transcribing audio and video, progress, stopping and restarting | `transcribe`, `status`, `control_work` |
+| Attach files, list them and count corrections, add one later, or remove one | `transcribe` with `materials` (absolute paths), `meeting_materials` (give `path` to add a file), `remove_material` (give `number`, starting at 1) |
 | Creating documents, and saving transcripts and documents (only the business part, for example) | `create_document`, `save` |
 | Correcting a document, deleting a single document | `edit_document`, `delete_document` |
 | Separating speakers again, renaming speakers and notes, replacing words, rewriting, splitting and joining sections | `separate_speakers`, `rename_speaker`, `rename_note`, `replace_text`, `edit_section` |
@@ -279,8 +292,8 @@ An agent can do almost everything you can do in the app.
 | Turning phone and PC access on or off, unregistering devices | `phone_access` |
 | Opening, updating and quitting the app | `app` |
 
-- **Never given to the agent:** audio, the text of transcripts and documents, note titles and recording file names, glossary terms, and email addresses. Replacing words returns only the number of changes and a fixed hint. The agent does see the contents of your templates and the names of recorders, devices and folders, which a cloud agent sends out. If you let it open the saved files, their contents are sent to an external AI
-- **Deleting:** deleting notes or audio, rewriting sections you edited by hand, making a document again, replacing templates, and restoring or resetting settings are refused at first, with a note of what would be lost and a code. The agent asks you and repeats the request with the code, which stops working if the text, documents or pending new transcription of the notes to delete, or the settings replaced by a restore or reset, have changed in the meantime. Replacing one word with another is done without asking. The app cannot tell whether the agent really asked you, so keep a **Note backup** of important recordings
+- **Never given to the agent:** audio, the text of transcripts and documents, note titles and recording file names, glossary terms, meeting material names and contents, extracted terms, words before and after correction, and email addresses. For meeting materials, `material_changes` gives only the number of corrections. Replacing words returns only the number of changes and a fixed hint. The agent does see the contents of your templates and the names of recorders, devices and folders, which a cloud agent sends out. If you let it open the saved files, their contents are sent to an external AI
+- **Deleting:** removing meeting materials, deleting notes or audio, rewriting sections you edited by hand, making a document again, replacing templates, and restoring or resetting settings are refused at first, with a note of what would be lost and a code. The agent asks you and repeats the request with the code, which stops working if the text, documents or pending new transcription of the notes to delete, or the settings replaced by a restore or reset, have changed in the meantime. Replacing one word with another is done without asking. The app cannot tell whether the agent really asked you, so keep a **Note backup** of important recordings
 - **Only you can do:** entering the Gmail app password and approving a new phone or PC
 
 The MCP server has no tool that returns audio, transcripts or documents, but it cannot stop an agent from opening files with its own tools. In Claude Code, add `"Read(~/Library/Application Support/HereScribe/**)"` (on Windows, `"Read(~/AppData/Local/HereScribe/**)"`) to `permissions.deny` in `~/.claude/settings.json`, along with your results and watched folders.
@@ -292,6 +305,13 @@ The MCP server has no tool that returns audio, transcripts or documents, but it 
 - Audio, transcripts and documents stay until you delete them. Under **Settings** → **Automation** → **Delete audio and notes** you can have audio and notes deleted after 30 days, for example, and see how much space is used. **Delete audio only** on the same screen removes the recordings you select, or all of them, and keeps the transcripts and documents
 - Saved data is not encrypted by the app. FileVault on your Mac can protect it
 - The app is for one person on one Mac. It is not designed to be shared
+
+HereScribe stores a copy of each file, the extracted text and the terms with the note. Deleting the note removes them. Deleting only the audio keeps them. The original file you selected stays where it was.
+
+| Computer | Meeting materials folder |
+|---|---|
+| Mac | `~/Library/Application Support/HereScribe/jobs/<id>/materials/` |
+| Windows | `%LOCALAPPDATA%\HereScribe\jobs\<id>\materials\` |
 
 ### Moving your settings to another computer, or resetting them
 
@@ -316,6 +336,7 @@ Open **Settings** → **Save or reset settings**.
 **Settings** → **Note backup** saves all your notes in one zip file. Restore from it on another computer or after reinstalling.
 
 - **What's inside:** one folder per note, with the transcript and documents (.txt), the audio, and a record used to restore the note (`note.json`). The text and audio open without HereScribe. The file is not encrypted
+- **Meeting materials** — Backups and single-note exports include file names, extracted text, terms and a record of the corrections. They exclude the original files. If space runs out, HereScribe keeps the transcript and documents and omits material text first, then terms, then names
 - **Restoring:** brings back your corrections, speaker names, documents, dates and audio. Notes you already have are never overwritten, and audio is checked against the original before it is restored
 - **Not included:** notes still being processed, new transcriptions you have not chosen yet (the note itself is included), the glossary and your settings (use **Save or reset settings** above). Restored notes cannot use **Redo** or speaker splitting
 - **Auto-delete:** days are counted from the day you import

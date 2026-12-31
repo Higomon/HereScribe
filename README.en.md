@@ -130,6 +130,7 @@ What differs is where the agent that takes your instructions runs.
 
 - [More about HereScribe](docs/details.en.md) — How everything works, which computers can run it, and how long it takes
 - [Technical details](docs/technology.en.md) — The processing steps, how the models work together, and the architecture. Includes our [test of GPT-OSS Swallow](docs/technology.en.md#10-models-we-tested-but-did-not-adopt), a Japanese-enhanced model
+- [Meeting materials](docs/guide.en.md#meeting-materials) — Attach a PDF, Word, PowerPoint or Excel file so the local AI can check the spelling of names and technical terms. You can review and undo each correction.
 - [User guide](docs/guide.en.md) — Transcription, automation, backups and [uninstalling](docs/guide.en.md#uninstalling)
 - [AI models](docs/models.en.md) — The AI models and how to change them
 - [Accuracy and speed](docs/accuracy.md) (Japanese) — How we measured accuracy and speed, including real meetings

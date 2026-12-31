@@ -113,6 +113,8 @@ Your dictionary is **not given to the speech models**. When it was, they sometim
 1. The LLM is told to use a registered spelling only to fix a word that sounds the same or nearly the same.
 2. "Wrong → right" pairs are then replaced mechanically, longest first, once only, so replacements never chain.
 
+HereScribe caches terms from meeting materials per note and reuses them when you transcribe again. For each section the local AI receives terms that occur in the files and sound close to the speech models’ candidates. A second check uses pronunciation and agreement between models to limit mistaken substitutions and expansions of abbreviations. Glossary entries take priority.
+
 Redoing a section transcribes only the pieces that contain it, compares the result with the current text and shows the differences. Nothing changes until you accept.
 
 ## 5. Identifying speakers

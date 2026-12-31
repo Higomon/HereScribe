@@ -7,6 +7,7 @@
 - **Send recordings home from your phone.** [Tailscale](https://tailscale.com/) is an app that securely connects your phone to your computer at home or work. Send the audio and read the transcript on your phone.
 - **Check who said what.** HereScribe estimates who spoke when. Use the play button beside a passage to hear it again.
 - **Fix a name or technical term.** Add it to your glossary, then transcribe just the sections you select. HereScribe **highlights the changes** so you can choose which ones to keep.
+- **Check spellings against [meeting materials](guide.en.md#meeting-materials).** Attach files with the recording or add them later and transcribe again. Listen to each correction and undo it if needed.
 - **Draft summaries, minutes and reports.** Use a built-in template or create your own.
 - **Automate the whole process.** Plug in a registered voice recorder. HereScribe can import new recordings, transcribe and correct them, draft minutes and **email you when it's done**.
 
