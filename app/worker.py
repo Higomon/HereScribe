@@ -266,12 +266,16 @@ def add_speakers(text, timings, meta):
         return "※ 話者分離に失敗しました。本文のみ保存しました。\n"
 
 
-def sort_talk(options, language):
+def sort_talk(options, language, *, followed_by_document=False):
     """業務とプライベートに分けて、それぞれのファイルにする。"""
     parts = note_store.read(folder)["parts"]
     if not any(p["text"].strip() for p in parts):
         raise ollama.OllamaError("本文が空のため、文書を作れません。")
-    files = reports.split_files(parts, reports.sort_parts(parts, options, report, language), language)
+
+    def progress(stage, percent):
+        report(stage, percent // 3 if followed_by_document else percent)
+
+    files = reports.split_files(parts, reports.sort_parts(parts, options, progress, language), language)
     # 作業中は前の仕分けを使えるようにし、一覧を最後に確定する。
     staged = work / "sorted"
     staged.mkdir(mode=system.PRIVATE)
@@ -286,7 +290,8 @@ def sorted_talk(meta, options, language):
         # 頼んだあとで本文を直すと、仕分けも作り直しになる。了解のないまま、前の仕分けを消さない
         if sorted_at and not meta.get("resort", True):
             raise ollama.OllamaError("本文が変わり、仕分けの作り直しが必要です。もう一度、文書を作ってください。")
-        sort_talk(dict(formats.find(reports.SPLIT, language), model=options["model"]), language)
+        sort_talk(dict(formats.find(reports.SPLIT, language), model=options["model"]), language,
+                  followed_by_document=True)
     return work / "sorted" if (work / "sorted" / reports.SPLIT).is_file() else folder
 
 
@@ -298,6 +303,20 @@ def cautioned(body, language):
     return reports.caution(body, parts, dropped.unsure(rows, parts), language)
 
 
+def document(body, options, language, sorted_now=False):
+    # 仕分けから続けて作るときは残りの進捗を使う。再整理でも表示を戻さない。
+    start = 33 if sorted_now else 0
+    last = start
+
+    def progress(stage, percent):
+        nonlocal last
+        last = max(last, start + (100 - start) * percent // 100)
+        report(stage, last)
+
+    return reports.generate(cautioned(body, language), options, progress, language,
+                            materials=Materials(folder).pages())
+
+
 def one_side(meta, options, language):
     """片方の発言だけから作る。"""
     source = sorted_talk(meta, options, language)
@@ -305,7 +324,7 @@ def one_side(meta, options, language):
     target = (source if reports.needs_split(options["kind"]) else folder) / options["kind"]
     if not talk.is_file():
         return save(target, reports.nothing(options["source"], language))
-    made = reports.generate(cautioned(talk.read_text(), language), options, report, language)
+    made = document(talk.read_text(), options, language, sorted_now=source != folder)
     save(target, made + (reports.left_out(language) if (source / reports.UNSURE).is_file() else ""))
 
 
@@ -318,7 +337,7 @@ def minutes():
         return sort_talk(options, language)
     if options.get("source"):
         return one_side(meta, options, language)
-    save(options["kind"], reports.generate(cautioned(note_store.transcript(folder, footer=False), language), options, report, language))
+    save(options["kind"], document(note_store.transcript(folder, footer=False), options, language))
 
 
 def main():
@@ -334,8 +353,14 @@ def main():
     except MemoryError:
         (folder / "error").write_text("メモリが足りません。ほかのアプリを終了して再試行してください。")
         sys.exit(3)
-    except Exception:
-        traceback.print_exc(limit=-6)
+    except Exception as exc:
+        if sys.argv[1] == "minutes":
+            # 例外の文、ソースの行、変数の値は記録に出さない。
+            frames = traceback.StackSummary.extract(traceback.walk_tb(exc.__traceback__), limit=-6, lookup_lines=False)
+            for frame in frames:
+                print(f"{Path(frame.filename).name}:{frame.lineno} {frame.name}", file=sys.stderr, flush=True)
+        else:
+            traceback.print_exc(limit=-6)
         sys.exit(1)
 
 

@@ -69,6 +69,24 @@ def _pieces(pages):
             start = end
 
 
+def _subjects(text):
+    """仕分けた片側との照合。時刻、話者、次第の定型句だけでは一致としない。"""
+    text = unicodedata.normalize("NFKC", text).casefold()
+    text = re.sub(r"^\[\d+:\d\d:\d\d\].*$", "", text, flags=re.M)
+    text = re.sub(r"次回|次の会議|来月|会議|次第|日時|場所|予定|\b(?:next|meeting|agenda|the|and|for|with|from|this|that)\b", " ", text)
+    words = set(re.findall(r"[a-z]{3,}", text))
+    for token in re.findall(r"[一-鿿々ァ-ヺー]{2,}", text):
+        words.update(_pairs(token))
+    return words
+
+
+def for_side(pages, body):
+    """片側の発言に接点のある部分だけを残す。表紙や次第の優先より先に絞る。"""
+    subjects = _subjects(body)
+    return [line for part in _pieces(pages) for line in re.split(r"\n|(?<=。)|(?<=\.)\s+", part)
+            if subjects.intersection(_subjects(line))]
+
+
 class Reference:
     def __init__(self, pages):
         self.parts = list(_pieces(pages))

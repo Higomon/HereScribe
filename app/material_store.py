@@ -16,6 +16,7 @@ import weakref
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import config
 import materials
 import system
 
@@ -62,8 +63,10 @@ def read_source(path, available):
     raw = json.dumps([asdict(s) for s in doc.sections], ensure_ascii=False, separators=(",", ":")).encode()
     if len(raw) > available:
         return "space"
-    (path.parent / "text.json").write_bytes(raw)
-    if doc.blank_pages:
+    pending = path.parent / "text.tmp"
+    pending.write_bytes(raw)
+    system.swap(pending, path.parent / "text.json")
+    if doc.blank_pages and not (path.parent / "info.json").exists():
         write(path.parent / "blank.json", doc.blank_pages)
     return None if materials._body(doc) else "empty"
 
@@ -89,7 +92,7 @@ def parse(path, stop, available):
 
 
 class Materials:
-    """受付の変更は jobs.lock の中。処理中は worker だけが terms.json を入れ替える。"""
+    """受付の変更は jobs.lock の中。処理中の文字・用語の書き込みは worker だけ。"""
 
     # 複数のノートが同時に届いても展開用のメモリを使い切らない。
     readers = threading.BoundedSemaphore(2)
@@ -123,6 +126,7 @@ class Materials:
                 shutil.rmtree(p)
             elif KEY.fullmatch(p.name):
                 (p / "terms.tmp").unlink(missing_ok=True)
+                (p / "text.tmp").unlink(missing_ok=True)
 
     def stage(self):
         if self.root.is_symlink():
@@ -270,6 +274,47 @@ class Materials:
                     write(path / "terms.json", dict(cache, issue="correction"))
             except (OSError, ValueError, KeyError):
                 pass
+
+    def _sections(self, path):
+        text = path / "text.json"
+        if text.is_symlink() or (path / "info.json").is_symlink():
+            return []
+        info = load(path / "info.json")
+        if info["error"]:
+            return []
+        if not text.exists():
+            # 通常は添付時に抽出済み。文字を省いた復元資料には原本もない。
+            source = self.source(path, info)
+            if not source or (path / "text.tmp").is_symlink():
+                return []
+            available = shutil.disk_usage(path).free - config.values["min_free_gb"] * 10**9
+            with self.readers:
+                if parse(source, threading.Event(), available):
+                    return []
+        return load(text)
+
+    def pages(self):
+        """文書作成用。用語の有無にかかわらず、読めたページ・シートを添付順に返す。"""
+        pages = []
+        try:
+            paths = self.entries()
+        except OSError:
+            return pages
+        for path in paths:
+            try:
+                for section in self._sections(path):
+                    if not isinstance(section, dict):
+                        continue
+                    value, title = section.get("text"), section.get("title")
+                    if isinstance(value, str) and value.strip():
+                        page = title + "\n" + value if isinstance(title, str) and title else value
+                        # 壊れたページだけを除き、AI への送信時に符号化エラーを起こさない。
+                        if not re.search(r"[\ud800-\udfff]", page):
+                            pages.append(page)
+            except Exception:
+                # 資料名や内容が含まれうる読み取りエラーはここで止め、次の資料を読む。
+                continue
+        return pages
 
     def prepare(self, model, progress):
         words = []

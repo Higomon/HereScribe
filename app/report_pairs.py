@@ -97,9 +97,10 @@ def _positions(body, word, start, end):
 
 
 class Corrections:
-    def __init__(self, body, pages, language):
+    def __init__(self, body, pages, language, *, all_pages=None):
         self.body = body
         self.pages = pages
+        self.all_pages = pages if all_pages is None else all_pages
         self.language = language
         self.protected = bytearray(len(body))
         for hit in HEADER.finditer(body):
@@ -127,7 +128,8 @@ class Corrections:
                 continue
             if not any(self.positions(old, start, end)):
                 continue
-            if any(old in page for page in self.pages) or not any(new in page for page in self.pages):
+            # 片側の文書で除外した資料も、元の表記を守るときだけ参照する。
+            if any(old in page for page in self.all_pages) or not any(new in page for page in self.pages):
                 continue
             score = _similarity(left, right)
             if score >= Fraction(3, 5):

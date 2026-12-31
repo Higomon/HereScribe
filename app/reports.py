@@ -620,7 +620,7 @@ def _halves(text, limit=None):
     return [text[:at], text[at:]]
 
 
-def _compose(body, opts, words, language, pages, standard, progress):
+def _compose(body, opts, words, language, pages, standard, progress, *, all_pages):
     """標準議事録、または資料がある文書。表記の照合と最初の抜き出しだけに資料を渡す。"""
     template = opts["template"]
     reference = report_materials.Reference(pages) if pages else None
@@ -715,7 +715,7 @@ def _compose(body, opts, words, language, pages, standard, progress):
     collected = 0
     if reference:
         # 後の区間で別の候補が出ることもあるので、すべての対を集めてから直す。
-        corrections = report_pairs.Corrections(body, pages, language)
+        corrections = report_pairs.Corrections(body, pages, language, all_pages=all_pages)
         offset = 0
         for i, chunk in enumerate(chunks):
             progress(f"発言を整理中（{i + 1}/{total}）", int(15 * i / count))
@@ -773,7 +773,8 @@ def generate(body, config, progress, language="ja", materials=None):
         words = dict(words, extract=words["extract"] + CAUTION[language], question=words["question"] + CAUTION[language])
     if not body.strip():
         raise ollama.OllamaError("本文が空のため、文書を作れません。")
-    pages = [page for page in materials or () if page.strip()]
+    all_pages = [page for page in materials or () if page.strip()]
+    pages = report_materials.for_side(all_pages, body) if all_pages and opts.get("source") else all_pages
     standard = opts["kind"] == "minutes" and config.get("template", prompt) == words["defaults"]["minutes"]
 
     def complete(made):
@@ -784,7 +785,7 @@ def generate(body, config, progress, language="ja", materials=None):
         return text + "\n"
 
     if standard or pages:
-        return complete(_compose(body, opts, words, language, pages, standard, progress))
+        return complete(_compose(body, opts, words, language, pages, standard, progress, all_pages=all_pages))
     limit = LIMIT
     for _ in range(6):
         if len(body) <= limit:

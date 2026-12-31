@@ -149,6 +149,64 @@ def _only_in_reference(key, year, spoken, reference):
     return year in reference[key] and year not in spoken[key] and "" not in spoken[key]
 
 
+NEXT = re.compile(r"次回|来月|次の(?:会議|打ち合わせ|集まり)|次に集ま|"
+                  r"\bnext (?:meeting|month|session|time)|\bmeet again\b", re.I)
+PLACE = re.compile(r"^[ \t　]*(?:場所|location|venue)[ \t　]*[:：][ \t　]*(.+)$", re.M | re.I)
+TURN = re.compile(r"^\[(\d{1,4}):(\d\d):(\d\d)\](?:[ \t]+[^\n]*[:：]$)?")
+
+
+def _next_context(body):
+    # 時刻と話者の行を除き、次回に触れた発言の前後と、終わりの数発言だけを使う。
+    lines = []
+    at = 0
+    for raw in body.splitlines():
+        stamp = TURN.match(raw)
+        if stamp:
+            h, m, s = map(int, stamp.groups())
+            at = 3600 * h + 60 * m + s
+            raw = raw[stamp.end():]
+        if raw.strip():
+            lines.append((at, raw.strip()))
+    selected = []
+    for i, (at, line) in enumerate(lines):
+        for hit in NEXT.finditer(line):
+            # 文字起こしで隣り合っても、長い間があれば別の話とみなす。
+            if i and at - lines[i - 1][0] <= 90:
+                selected.append(lines[i - 1][1][-120:])
+            selected.append(line[max(0, hit.start() - 120):hit.end() + 240])
+            if i + 1 < len(lines) and lines[i + 1][0] - at <= 90:
+                selected.append(lines[i + 1][1][:240])
+    # 短い会議で全発言を拾い直さないよう、末尾の約1割（最大3発言）に絞る。
+    tail = lines[-min(3, 1 + len(lines) // 10):]
+    selected.append("\n".join(line for at, line in tail if lines[-1][0] - at <= 90)[-400:])
+    return "\n".join(selected)
+
+
+def _mark_next(text, body, pages, language, wanted, reference):
+    lines = text.split("\n")
+    heading = "【次回】" if language == "ja" else "NEXT MEETING"
+    if heading not in lines:
+        return text
+    context = _next_context(body)
+    spoken = _index([context], wanted)
+    places = {m[1].strip() for page in pages for m in PLACE.finditer(page)}
+    places = {p for p in places if p.casefold() not in ("", "なし", "未定", "none", "tbd") and p not in context}
+    for i in range(lines.index(heading) + 1, len(lines)):
+        line = lines[i]
+        if re.fullmatch(r"【[^】]+】|OVERVIEW|DECISIONS|ACTION ITEMS|OPEN ISSUES|TOPICS", line):
+            break
+        if MARK[language] in line:
+            continue
+        missing = any(key[0] in ("date", "day", "time", "ambiguous")
+                      and _only_in_reference(key, year, spoken, reference)
+                      for _, group in _groups(line) for key, year in group)
+        if missing or any(place in line for place in places):
+            # 根拠時刻は画面が行末から拾う。
+            end = re.search(r"(?: *\[\d+:\d\d:\d\d\])*$", line).start()
+            lines[i] = line[:end] + MARK[language] + line[end:]
+    return "\n".join(lines)
+
+
 def mark(text, body, pages, language):
     text = re.sub(r"（資料より）| ?\(from materials\)", "", text, flags=re.I)
     items = list(_groups(text))
@@ -166,4 +224,5 @@ def mark(text, body, pages, language):
             result.extend((text[start:end], MARK[language]))
             seen.update(extra)
             start = end
-    return "".join(result) + text[start:]
+    marked = "".join(result) + text[start:]
+    return _mark_next(marked, body, pages, language, wanted, reference)
