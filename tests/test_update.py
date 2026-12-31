@@ -181,7 +181,19 @@ class Switch(unittest.TestCase):
 
     def run_switch(self, works):
         tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
+
+        def remove():
+            # Windows では、起動した偽のソフトが終わりきるまで、作業場所のフォルダを消せない。
+            until = time.monotonic() + 10
+            while True:
+                try:
+                    return tmp.cleanup()
+                except PermissionError:
+                    if time.monotonic() > until:
+                        raise
+                    time.sleep(0.1)
+
+        self.addCleanup(remove)
         root, home = Path(tmp.name, "program"), Path(tmp.name, "home")
         stage = root / ".update"
         for folder in (root / "app", home / "venv", stage / "new/app", home / "venv.new", home / "jobs"):

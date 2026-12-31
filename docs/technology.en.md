@@ -132,10 +132,30 @@ Redoing a section transcribes only the pieces that contain it, compares the resu
 
 ## 6. Summaries, minutes and your own templates
 
-- Text of up to 11,000 characters goes to the LLM in one request, together with the template.
-- Longer text is split between utterances, the points the template needs are extracted from each part, and the document is written from those points together. They are condensed once more only if they exceed 22,000 characters.
-- A statement mostly covered by a "Possible transcription error" mark is given to the LLM as a reply that could not be confirmed. A short label before the words was not enough: a cough heard as "yes" was still taken as acceptance, so the wording itself is changed.
-- Times cited in a document are checked against the transcript. **Times that do not appear there are removed.**
+HereScribe uses the standard minutes workflow only when you choose **Minutes** and the template matches the default for the selected language exactly. With readable materials, even a short recording goes through a separate note-taking step.
+
+| Document | Without materials | With materials |
+|---|---|---|
+| Standard minutes | One request if the transcript is at most 11,000 characters and fits alongside the template and answer. Otherwise, take notes on each segment and draft the sections separately. | Check spellings, take notes, then draft the sections separately. |
+| Edited minutes templates, custom templates, summaries and other documents | One request for up to 11,000 characters. For longer transcripts, take notes on each segment and use the combined notes to fill in the entire template. | Check spellings, take notes, then fill in the entire template. |
+
+Segments contain up to 11,000 characters and end between utterances where possible. For standard minutes and any document with materials, HereScribe shortens segments as needed to leave room in the context window (`num_ctx`) for instructions, excerpts and the answer. For other documents without materials, it condenses the notes again if they exceed `num_ctx` minus 8,500, with that threshold bounded between 11,000 and 22,000 characters.
+
+### Why draft sections separately?
+
+When the model writes the entire document at once, small requests and updates can disappear even if they made it into the notes. HereScribe asks for up to 4,000 characters of notes per segment, including timestamps, owners and deadlines. It then uses those notes in two ways.
+
+- **Overview, decisions, action items, open issues and next meeting** draw on the combined notes so that later corrections and withdrawals can inform earlier points. HereScribe condenses these notes only if they won’t fit.
+- **Topics** draws on the original notes in groups of up to 4,500 characters. The model writes each group separately. HereScribe merges duplicate topics and points, puts all sections in the standard order and fills empty sections with “None”.
+
+### How meeting materials are used
+
+1. **Find relevant passages.** HereScribe compares passages of about 240 characters with 500-character stretches of speech. It scores each passage by its best match anywhere in the segment, using cosine similarity on TF-IDF vectors of adjacent character pairs. It gives priority to the agenda and next meeting details, or takes the opening passage if neither is found. Selected passages go back into their original order. For **Business digest** and **Private digest**, an initial filter keeps only passages that share terms with speech in that category.
+2. **Check possible mishearings.** The model sees up to 9,000 characters of material and suggests pairs of spellings. The original must occur in the segment and be absent from all the note’s materials. The replacement must occur in the relevant materials. HereScribe compares Japanese readings or English spellings using 1 minus the edit distance divided by the length of the longer string. A replacement needs a unique best score of at least 0.6 and must match at word boundaries. Dates, quantities, speaker labels and recording timestamps are excluded. The saved transcript stays unchanged.
+3. **Take notes.** The model gets the corrected speech and up to 4,500 characters of material. It is asked to keep both dates if they conflict for the same event. It gets no materials when condensing notes or drafting the document.
+4. **Label details from materials.** HereScribe checks the document against the speech before those replacements and the materials. It adds “(from materials)” to dates, times and figures found only in the materials. Under **NEXT MEETING**, it checks dates, times and places again against a narrower selection of speech. See [what the label covers](guide.en.md#meeting-materials).
+
+If a “Possible transcription error” mark covers most of a reply, the model is told that the reply could not be confirmed. HereScribe checks recording timestamps cited in the document against the transcript and removes unmatched citations.
 
 ## 7. Speed and memory
 
@@ -227,6 +247,8 @@ See the [test conditions and full results](accuracy.md#gpt-oss-swallow-を試し
 | Model back ends | [app/engines_mac.py](../app/engines_mac.py), [app/engines_windows.py](../app/engines_windows.py) |
 | Lost-speech check | [app/dropped.py](../app/dropped.py) |
 | Speakers and matching to text | [app/diarize.py](../app/diarize.py), [app/speakers.py](../app/speakers.py), [app/align.py](../app/align.py) |
-| Documents | [app/reports.py](../app/reports.py) |
+| Reading and passing on a note’s materials | [app/material_store.py](../app/material_store.py), [app/worker.py](../app/worker.py) |
+| Document generation and assembly of standard minutes | [app/reports.py](../app/reports.py), [app/minutes.py](../app/minutes.py) |
+| Passage selection, spelling checks and source labels | [app/report_materials.py](../app/report_materials.py), [app/report_pairs.py](../app/report_pairs.py), [app/report_numbers.py](../app/report_numbers.py) |
 | Clear voice | [app/clear_voice.py](../app/clear_voice.py), [app/listening.py](../app/listening.py) |
 | Phone connection | [app/remote.py](../app/remote.py) |

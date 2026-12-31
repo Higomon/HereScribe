@@ -12,7 +12,10 @@ import agent_materials
 import agent_recordings
 import jobs
 import material_store
+import minutes
 from note_service import Note
+import report_numbers
+import reports
 
 
 NAME, CONTENT, TERM, BEFORE, AFTER = "月笛の封筒", "雲色の招待状", "星砂回収事業", "ユメイロキコウ", "夢色機構"
@@ -146,3 +149,47 @@ class Guides(unittest.TestCase):
                 self.assertIn(rf"%LOCALAPPDATA%\HereScribe\jobs\<{key}>\materials", guide)
                 for phrase in (removal, audio, "`transcribe`", "`materials`", "`meeting_materials`", "`remove_material`"):
                     self.assertIn(phrase, guide)
+
+    def test_source_labels_in_both_guides(self):
+        """@inv INV-DOCS 日英とも会議資料の節で両言語の印と照合対象を説明する。"""
+        for name, heading, terms in (
+            ("guide.md", "会議資料を使う", ("発言", "日付", "時刻", "数値", "【次回】", "場所")),
+            ("guide.en.md", "Meeting materials", ("speech", "date", "time", "number", "NEXT MEETING", "place")),
+        ):
+            with self.subTest(name=name):
+                guide = (support.ROOT / "docs" / name).read_text(encoding="utf-8")
+                section = guide.split("### " + heading + "\n", 1)[1].split("\n### ", 1)[0]
+                for label in report_numbers.MARK.values():
+                    self.assertIn(label.strip(), section)
+                for term in terms:
+                    self.assertIn(term, section)
+
+    def test_document_limits_in_both_languages(self):
+        """@inv INV-DOCS 仕組みの第 6 章の文字数と聞き違いの採用条件を実装と照合する。"""
+        # 定数になっていない上限も、資料選び・照合・議題の各段で使う値を読む。
+        def values(file, pattern):
+            code = (support.ROOT / "app" / file).read_text(encoding="utf-8")
+            match = re.search(pattern, code)
+            self.assertIsNotNone(match, pattern)
+            return tuple(map(int, match.groups()))
+
+        passage, = values("report_materials.py", r"end = start \+ (\d+)")
+        window, = values("report_materials.py", r"range\(0, len\(body\), (\d+)\)")
+        pairs, = values("report_pairs.py", r"reference\.select\(chunk, min\((\d+),")
+        numerator, denominator = values("report_pairs.py", r"score >= Fraction\((\d+), (\d+)\)")
+        excerpts, = values("reports.py", r"material_limit = min\((\d+),")
+        topics, = values("reports.py", r"size = min\((\d+), capacity\(topics\)")
+        for name, language in (("technology.md", "ja"), ("technology.en.md", "en")):
+            with self.subTest(name=name):
+                text = (support.ROOT / "docs" / name).read_text(encoding="utf-8")
+                chapter = text.split("\n## 6. ", 1)[1].split("\n## 7. ", 1)[0]
+                notes = int(re.search(r"\d+", minutes.DETAIL[language])[0])
+                # 見出しごとに照合。議題の分割と資料の抜き出しは同じ文字数でも別の上限。
+                routes, drafting, materials = chapter.split("\n### ")
+                for section, limits in (
+                    (routes, [reports.LIMIT] * 3 + [reports.ANSWER, reports.LIMIT, 2 * reports.LIMIT]),
+                    (drafting, [notes, topics]),
+                    (materials, [passage, window, pairs, numerator / denominator, excerpts]),
+                ):
+                    numbers = re.findall(r"\d+(?:,\d{3})+|\d+\.\d+|\d{2,}", section)
+                    self.assertEqual(numbers, [f"{limit:,}" for limit in limits])

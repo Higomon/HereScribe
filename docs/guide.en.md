@@ -64,15 +64,24 @@ If you close the browser page, open 「HereScribe」 again. Typing the URL direc
 
 ### Meeting materials
 
-HereScribe can read PDF, Word (`.docx`), PowerPoint (`.pptx`) and Excel (`.xlsx`) files. An image-only PDF has no text to use. If only some pages are images, HereScribe uses the pages with text.
+Whenever you create minutes, a summary, a report or another document, HereScribe automatically checks names, terms, dates and figures against the materials attached to that note. Adding or removing a file takes effect the next time you create a document. Your existing documents and transcript stay as they are.
+
+HereScribe reads PDF, Word (`.docx`), PowerPoint (`.pptx`) and Excel (`.xlsx`) files. It uses the pages and sheets it can read and skips files such as image-only PDFs. If there’s no readable text, it creates the document without materials.
 
 - **With a recording** — Select one recording. Under **Meeting materials**, choose **Add** or drop one or more files onto the page. Select **Start transcription**.
-- **Later** — Open **Meeting materials** in the note, select **Add**, then **Transcribe again**. Choose the sections to redo and review the changes before accepting them.
+- **Later** — Open **Meeting materials** in the note and select **Add**. That’s all you need to do for future documents.
+- **To update the transcript as well** — Select **Transcribe again** and choose the sections to redo. If **Merging AI** appears, select a model. Review the results and choose which sections to accept.
 - **Review or remove a file** — The list shows each file’s status. **Open** downloads the stored copy. **Remove** deletes the copy, extracted text and terms from the note. The transcript stays as it is.
 
-The local AI checks the spelling of names and technical terms it heard. It does not add passages from a file to the conversation. Choose a model under **Merging AI** to use meeting materials. You can leave the glossary off.
+**Transcript corrections** — The model you choose under **Merging AI** checks the spelling of names and technical terms against your files. Choosing **None (Whisper only)** turns off transcript correction. The model you select under **Create with AI** still uses the materials. You can leave the glossary off.
 
 Expand **Corrections from meeting materials**. Select a time to listen, a word to jump to it in the transcript, or **Undo** to restore just that occurrence.
+
+**What “(from materials)” means** — This label (“（資料より）” in Japanese) follows a date, time or number found in the materials but missing from the speech used for the document. It appears once per value on a line, after the full range if there is one. Recording timestamps, speaker numbers and list numbering are excluded.
+
+- HereScribe normally checks all the speech used for the document. A value mentioned under another topic can therefore go unmarked.
+- Under **NEXT MEETING**, HereScribe also checks dates, times and places against the discussion around mentions of the next meeting and the closing remarks. A place must match the text after `Location:`, `Venue:` or `場所：` in the materials exactly. If a detail from the materials is missing from those remarks and the line has no label yet, HereScribe adds one at the end, before any recording timestamps.
+- **Business digest** and **Private digest** use only passages relevant to the speech in that category. The sorting step itself uses no materials.
 
 ### Finding a conversation and asking local AI
 
