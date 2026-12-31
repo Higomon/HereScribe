@@ -17,6 +17,8 @@ import asr
 import audio_files
 import dropped
 import formats
+import material_marks
+from material_store import Materials
 import note_store
 import ollama
 import redo as again
@@ -48,6 +50,29 @@ def save(name, text):
     pending = work / "out"
     pending.write_text(text)
     system.swap(pending, folder / name)
+
+
+def correct(result, model, progress, glossary, percent, near=None):
+    files = Materials(folder)
+    try:
+        words = files.prepare(model, lambda n, total: report("資料を読んでいます", percent))
+    except OSError:
+        words = []
+    if words:
+        try:
+            corrected = asr.correct(result, model, progress, glossary, near, material_terms=words)
+        except ollama.OllamaError:
+            # 手元のモデルと確認できなくなった。再送しない。
+            files.unused()
+            model = None
+        except Exception:
+            # 資料の読みの判定が失敗しても、通常の校正は残す。
+            files.unused()
+        else:
+            if corrected["uncorrected"] == len(corrected["chunks"]):
+                files.unused()
+            return corrected
+    return asr.correct(result, model, progress, glossary, near)
 
 
 def speech():
@@ -83,7 +108,7 @@ def speech():
     ollama.release(model)
     try:
         result = asr.recognize(source, work, engines, progress, language, review=True)
-        result = asr.correct(result, model, progress, glossary)
+        result = correct(result, model, progress, glossary, recognized)
         # 雑音の候補をすべて除いたとき、空のノートで取り込みを完了させない。
         if not any(c["text"].strip() for c in result["chunks"]):
             raise asr.PipelineError(asr.NO_VOICE)
@@ -95,13 +120,16 @@ def speech():
     timings = [[c["start"], c["end"]] for c in result["chunks"] if c["text"]]
     save("timings", json.dumps(timings))
     save("doubts", json.dumps(dropped.note(result["chunks"]), ensure_ascii=False))
+    marks = material_marks.collect(result["chunks"])
+    if marks or (folder / "material_changes").exists():
+        save("material_changes", json.dumps(marks, ensure_ascii=False))
     report("話者を分けています", 85)
     if early:
         early.wait()  # 失敗していれば work/voices が無く、このあと普通に判定する
     ollama.release(model)
     warning = add_speakers(text, timings, meta)
     text += warning
-    save("quality", json.dumps(dict(model=model, missed=result["uncorrected"], total=len(result["chunks"]),
+    save("quality", json.dumps(dict(model=result.get("model", model), missed=result["uncorrected"], total=len(result["chunks"]),
                                     unheard=len(result.get("unheard", ())), speakers=not warning, failed=result["failed_engines"])))
     if Path(meta["name"]).suffix.lower() == ".wav":
         report("再生用MP3を作成中", 99)
@@ -154,7 +182,7 @@ def redo():
         folder,
         meta,
         lambda pieces: asr.recognize(Path(os.environ["HERESCRIBE_AUDIO"]), work, engines, progress, language, pieces),
-        lambda found, near: asr.correct(found, model, progress, glossary, near),
+        lambda found, near: correct(found, model, progress, glossary, 60, near),
     )
     save("redo", json.dumps(rows, ensure_ascii=False))
 

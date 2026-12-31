@@ -9,6 +9,7 @@ import json
 import re
 import secrets
 
+import material_marks
 import system
 
 STAMP = re.compile(r"^\[(\d+:\d\d:\d\d)\]\n", re.M)
@@ -52,6 +53,13 @@ def edits(folder):
     )
 
 
+def marks(folder, state):
+    if "material_changes" in state:
+        return state["material_changes"]
+    file = folder / "material_changes"
+    return json.loads(file.read_text()) if file.is_file() else []
+
+
 def read(folder: Path):
     timings = folder / "timings"
     exact = json.loads(timings.read_text()) if timings.is_file() else []
@@ -84,7 +92,10 @@ def read(folder: Path):
     # 初回は順番から決め、分割・結合でずれた分だけ changes に保存する。
     for i, row in enumerate(rows):
         row["refs"] = state.get("refs", {}).get(str(i), [f"s{i + 1}"])
-    return dict(parts=[tidy(p) for p in rows], version=state["version"], footer=footer)
+    note = dict(parts=[tidy(p) for p in rows], version=state["version"], footer=footer)
+    if changes := marks(folder, state):
+        note["material_changes"] = changes
+    return note
 
 
 def index(key, parts):
@@ -171,7 +182,12 @@ def insert(folder, version, start, end, text, speaker):
     for k in ("base", "last", "initialSpeaker"):
         row[k] = near[k]
     parts.insert(i, row)
-    return write(folder, parts), i
+    changes = note.get("material_changes", [])
+    if changes:
+        pos = sum(len(material_marks.compact(p["text"])) for p in parts[:i])
+        changes = [r for r in changes if r["end"] <= pos] + material_marks.shift(
+            [r for r in changes if r["at"] >= pos], len(material_marks.compact(text)))
+    return write(folder, parts, material_changes=changes), i
 
 
 def glue(a, b):
@@ -206,13 +222,14 @@ def join(parts, i):
                 p.update(base=a["base"], last=b["last"], initialSpeaker=a["initialSpeaker"])
 
 
-def update(folder, payload):
+def update(folder, payload, *, accepted=None, result=None):
     if not isinstance(payload, dict) or not isinstance(payload.get("changes"), dict):
         raise ValueError
     note = read(folder)
     if payload.get("version") != note["version"]:
         return None
     parts = note["parts"]
+    previous = [p["text"] for p in parts] if accepted or note.get("material_changes") else []
     for key, text in payload["changes"].items():
         if not isinstance(text, str) or len(text) > LONGEST or "\x00" in text:
             raise ValueError
@@ -230,11 +247,16 @@ def update(folder, payload):
         parts[i : i + 1] = split(parts[i], where.get("at"), speaker_name(where.get("speaker")))
     elif "join" in payload:
         join(parts, index(payload["join"], parts))
-    return write(folder, parts)
+    changes = material_marks.edited(note.get("material_changes", []), previous, payload["changes"], accepted or {})
+    version = write(folder, parts, material_changes=changes)
+    if previous and result is not None:
+        result["material_changes"] = material_marks.located(changes, parts)
+    return version
 
 
-def write(folder, parts, *, alternate=None, started=None):
+def write(folder, parts, *, alternate=None, started=None, material_changes=None):
     """元の本文からの違いだけを保存する。"""
+    prior = edits(folder)
     changes, speakers, pieces, last = {}, {}, {}, {}
     for base, group in groupby(parts, key=lambda p: p["base"]):
         group, key = list(group), str(base)
@@ -250,11 +272,15 @@ def write(folder, parts, *, alternate=None, started=None):
             speakers[key] = group[0]["speaker"]
     version = secrets.token_hex(12)
     state = dict(changes=changes, speakers=speakers, pieces=pieces, last=last, version=version)
+    if material_changes is None:  # 話者の付け直しでは本文は変わらない
+        material_changes = prior.get("material_changes")
+    if material_changes or "material_changes" in prior or (folder / "material_changes").is_file():
+        state["material_changes"] = marks(folder, prior) if material_changes is None else material_changes
     refs = {str(i): p["refs"] for i, p in enumerate(parts) if "refs" in p and p["refs"] != [f"s{i + 1}"]}
     if refs:
         state["refs"] = refs
     if alternate is None:
-        alternate = edits(folder).get("alternate")
+        alternate = prior.get("alternate")
     if alternate:
         state["alternate"] = True
     if started is not None:

@@ -10,6 +10,8 @@ import time
 import dropped
 import formats
 import jobs
+import material_marks
+from material_store import Materials
 import note_archive
 import note_markdown
 import note_store
@@ -41,6 +43,28 @@ class Note:
         if not jobs.store.holds(self.j) or text and not jobs.has_text(self.j):
             raise Gone
 
+    def materials(self, key=None):
+        with jobs.lock:
+            self._alive()
+            files = Materials(self.folder)
+            if key is None:
+                return dict(items=[files.view(path) for path in files.entries()],
+                            editable=jobs.can_change_materials(self.j), corrector=bool(self.j.get("corrector")))
+            path = files.find(key)
+            if not path:
+                raise Gone
+            return files.view(path, detail=True)
+
+    def original(self, key):
+        with jobs.lock:
+            self._alive()
+            files = Materials(self.folder)
+            path = files.find(key)
+            source = path and files.source(path)
+            if not source:
+                raise Gone
+            return source.open("rb"), source.suffix
+
     def read(self):
         with jobs.lock:
             self._alive(text=True)
@@ -51,17 +75,20 @@ class Note:
                 templates=formats.templates(jobs.language(self.j)),
                 templateNames=reports.NAMES,
             )
+            if "material_changes" in note:
+                note["material_changes"] = material_marks.located(note["material_changes"], note["parts"])
             return note
 
-    def edit(self, change):
+    def edit(self, change, *, accepted=None):
         """本文を直す。分けたり、つなげたりしたときは、区間と、抜けの候補の新しい位置も返す。"""
         with jobs.lock:
             self._alive(text=True)
-            version = note_store.update(self.folder, change)
+            done = {}
+            version = note_store.update(self.folder, change, accepted=accepted, result=done)
             if version is None:
                 raise Stale
             jobs.update(self.j, version=version)
-            done = dict(version=version)
+            done["version"] = version
             if "split" in change or "join" in change:
                 done["parts"] = note_store.read(self.folder)["parts"]
                 done["doubts"] = dropped.located(self._doubts(), done["parts"])
@@ -118,8 +145,9 @@ class Note:
             (self.folder / DOUBTS).write_bytes(before)
             raise
         jobs.update(self.j, version=made[0])
-        parts = note_store.read(self.folder)["parts"]
-        return dict(version=made[0], index=made[1], parts=parts, doubts=dropped.located(self._doubts(), parts))
+        note = self.read()
+        return dict(version=made[0], index=made[1], parts=note["parts"], doubts=note["doubts"],
+                    material_changes=note.get("material_changes", []))
 
     def redo(self):
         """やり直しの案。まだ選んでいないものがあるときだけ。"""
@@ -153,7 +181,9 @@ class Note:
                 raise Stale
             if not chosen:
                 raise Stale
-            done = self.edit(dict(version=version, changes={str(rows[n]["index"]): rows[n]["after"] for n in chosen}))
+            accepted = {rows[n]["index"]: rows[n]["material_changes"] for n in chosen if rows[n].get("material_changes")}
+            done = self.edit(dict(version=version, changes={str(rows[n]["index"]): rows[n]["after"] for n in chosen}),
+                             accepted=accepted)
             used = (self.folder / REDO).stat().st_mtime_ns
             try:
                 self.discard_redo()
@@ -228,6 +258,6 @@ class Note:
         with jobs.lock:
             self._alive()
             view = jobs.info(self.j)
-            if not view["hasText"] or self.j["state"] not in ("done", "failed", "stopped") or version != self.j.get("version", "0"):
+            if jobs.busy(self.j) or not view["hasText"] or self.j["state"] not in ("done", "failed", "stopped") or version != self.j.get("version", "0"):
                 raise Stale
             return note_archive.pack(self.folder, view)

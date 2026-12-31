@@ -6,6 +6,9 @@ import re
 
 import audio_files
 import dropped
+import material_correction
+import materials
+from material_store import Materials, READ_ERRORS, TEXT_OMITTED, validate as validate_material
 import note_store
 import ollama
 import redo
@@ -26,6 +29,10 @@ def string(value, limit, *, empty=False):
         raise ValueError
     value.encode("utf-8")  # Reject unpaired surrogates before writing metadata.
     return value
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
 def pack(folder, view):
@@ -59,6 +66,8 @@ def pack(folder, view):
         footer=note["footer"],
         documents=docs,
     )
+    if note.get("material_changes"):
+        data["material_changes"] = note["material_changes"]
     if view.get("businessOnly"):  # まだできていない文書も、業務の分だけから作る
         data["businessOnly"] = view["businessOnly"]
     if "quality" in view:
@@ -70,14 +79,111 @@ def pack(folder, view):
         data["audioFingerprint"] = view["audioFingerprint"]
     if view.get("extractedFingerprint"):
         data["extractedFingerprint"] = view["extractedFingerprint"]
-    return json.dumps(
-        data, ensure_ascii=False, allow_nan=False, separators=(",", ":")
-    ).encode()
+    # 単独の書き出しも zip も、資料のために本文・文書・音声の照合情報を失わない。
+    base = encode(data)
+    if len(base) > LIMIT and "material_changes" in data:
+        del data["material_changes"]
+        base = encode(data)
+    room = LIMIT - len(base) - len(b',"materials":[]')
+    if room > 0 and (rows := Materials(folder).archive(room, encode)):
+        for row in rows:
+            if row["issue"] == TEXT_OMITTED and row["terms"]:
+                # 文字なしでは安全に戻せない別表記などがあっても、資料名とノートは残す。
+                try:
+                    check_materials([row])
+                except ValueError:
+                    row["terms"] = []
+        data["materials"] = rows
+        return encode(data)
+    return base
+
+
+def check_materials(rows):
+    """外から受け取るのは表示名と文字の記録だけ。番号、保存先、原本の有無は受け取らない。"""
+    if not isinstance(rows, list):
+        raise ValueError
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"name", "size", "sections", "terms", "issue", "partial"}:
+            raise ValueError
+        validate_material(row["name"])
+        if type(row["size"]) is not int or not 0 < row["size"] <= 10**12 or type(row["partial"]) is not bool:
+            raise ValueError
+        sections, terms, issue = row["sections"], row["terms"], row["issue"]
+        if not isinstance(sections, list) or not isinstance(terms, list):
+            raise ValueError
+        omitted = issue == TEXT_OMITTED
+        if omitted:
+            if sections or not row["partial"]:
+                raise ValueError
+        else:
+            if issue not in (*READ_ERRORS, "noModel", "noTerms", "extract", "correction", "partial", None):
+                raise ValueError
+            if bool(sections) != (issue not in READ_ERRORS or issue == "empty"):
+                raise ValueError
+            if (terms and issue in (*READ_ERRORS, "noTerms", "extract")
+                    or row["partial"] and issue not in ("partial", "noModel", "correction")
+                    or issue == "partial" and not row["partial"]):
+                raise ValueError
+        for n, section in enumerate(sections, 1):
+            if (not isinstance(section, dict) or set(section) != {"number", "text", "title"}
+                    or type(section["number"]) is not int or section["number"] != n):
+                raise ValueError
+            string(section["text"], LIMIT, empty=True)
+            string(section["title"], LIMIT, empty=True)
+        doc = materials.Document(row["name"], [materials.Section(**s) for s in sections])
+        body = materials._body(doc)
+        if sections and bool(body) == (issue == "empty"):
+            raise ValueError
+        source = "\t".join(materials.normalize(s) for s in re.split(r"[\t\v\f]", body))
+        seen = set()
+        for t in terms:
+            if not isinstance(t, dict) or set(t) != {"kind", "text", "count", "variants"}:
+                raise ValueError
+            word = string(t["text"], 4000)
+            variants = t["variants"]
+            if (word in seen or t["kind"] not in materials.KINDS or type(t["count"]) is not int
+                    or len(word) < 2 or not 0 < t["count"] <= 10**12
+                    or not omitted and t["count"] != source.count(word)
+                    or not isinstance(variants, list)
+                    or variants and (t["count"] < 2 or t["kind"] not in ("制度・事業名", "専門用語"))
+                    or not re.fullmatch(r"[\w ・&+./()'-]+", word) or materials.normalize(word) != word):
+                raise ValueError
+            seen.add(word)
+            for other in variants:
+                if (len(string(other, 4000)) != len(word) or "\t" in other
+                        or (not other.isprintable() if omitted else other not in source)
+                        or sum(a != b for a, b in zip(word, other)) != 1):
+                    raise ValueError
+            if variants != sorted(set(variants)):
+                raise ValueError
+    return rows
+
+
+def check_marks(rows, data):
+    if not isinstance(rows, list):
+        raise ValueError
+    text = "".join(redo.squeeze(p.get("edit", p["original"])) for p in data["parts"])
+    last = 0
+    for r in rows:
+        if (not isinstance(r, dict) or set(r) != {"at", "end", "before", "term", "kind"}
+                or type(r["at"]) is not int or type(r["end"]) is not int
+                or not last <= r["at"] < r["end"] <= len(text) or r["kind"] not in materials.KINDS):
+            raise ValueError
+        term = material_correction._plain(string(r["term"], 4000))[0]
+        if not term or term not in material_correction._plain(text[r["at"]:r["end"]])[0]:
+            raise ValueError
+        string(r["before"], 20000)
+        last = r["end"]
+    return rows
 
 
 def checks(data, parts):
     """以前の版にない確認事項。本文にない位置は受け付けない。"""
     extra = {}
+    if "materials" in data:
+        extra["materials"] = check_materials(data["materials"])
+    if "material_changes" in data:
+        extra["material_changes"] = check_marks(data["material_changes"], data)
     if "doubts" in data:
         rows = data["doubts"]
         if not isinstance(rows, list) or len(rows) > 30000:
@@ -265,6 +371,9 @@ def restore(folder, data):
     version = note_store.update(
         folder, dict(version="0", changes=data["changes"], speakers=data["speakers"])
     )
+    Materials(folder).restore(data.get("materials", []))
+    if "material_changes" in data:
+        (folder / "material_changes").write_text(json.dumps(data["material_changes"], ensure_ascii=False))
     if "doubts" in data:
         (folder / "doubts").write_text(json.dumps(data["doubts"], ensure_ascii=False))
     records = {}

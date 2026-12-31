@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 import json
 import re
 
+import material_marks
 import note_store
 
 AROUND = 180  # 校正の AI に見せる、前後の本文の文字数
@@ -106,10 +107,11 @@ def around(parts, sections, a, b):
     return split(a, 0)[0][-AROUND:], split(b, 1)[1][:AROUND]
 
 
-def pick(ask, blocks, found, chunks, sections, invented=None):
+def pick(ask, blocks, found, chunks, sections, invented=None, marks=None):
     """区切りごとの新しい文から、選んだ区間の案を作る。invented は、AI の作り話として外した文（区切りごと）。"""
     unsaid = {i: "" for i in ask["chosen"]}
     fresh = {i: "" for i in ask["chosen"]}
+    changes = {i: [] for i in fresh}
     for k, new in found.items():
         a, b = chunks[k]
         old = squeeze(blocks[k]["original"])
@@ -120,7 +122,11 @@ def pick(ask, blocks, found, chunks, sections, invented=None):
                 continue
             unsaid[i] += (invented or {}).get(k, "") + "\n"
             start = edges[n][1] if i - 1 in fresh and sections[i][0] > a else edges[n][0]
-            fresh[i] = note_store.glue(fresh[i], new[start : edges[len(inside) + n][1]].strip())
+            end = edges[len(inside) + n][1]
+            if marks and marks.get(k):
+                inside_marks = material_marks.within(marks[k], len(squeeze(new[:start])), len(squeeze(new[:end])))
+                changes[i].extend(material_marks.shift(inside_marks, len(squeeze(fresh[i]))))
+            fresh[i] = note_store.glue(fresh[i], new[start:end].strip())
     rows = []
     for i, new in fresh.items():
         p = ask["parts"][i]
@@ -139,6 +145,8 @@ def pick(ask, blocks, found, chunks, sections, invented=None):
                 diff=[] if same or not new else compare(p["text"], new),
             )
         )
+        if changes[i] and rows[-1]["diff"]:
+            rows[-1]["material_changes"] = material_marks.remap(changes[i], squeeze(fresh[i]), squeeze(new))
     return rows
 
 
@@ -218,4 +226,5 @@ def run(folder, meta, recognize, correct):
     shape = asr.paragraphs_en if meta.get("language") == "en" else asr.paragraphs
     found = {k: "\n".join(shape(c["text"])) if c["text"] else "" for k, c in zip(wanted, result["chunks"])}
     invented = {k: c.get("invented", "") for k, c in zip(wanted, result["chunks"])}
-    return pick(ask, blocks, found, chunks, sections, invented)
+    marks = {k: material_marks.collect([c]) for k, c in zip(wanted, result["chunks"]) if c.get("material_changes")}
+    return pick(ask, blocks, found, chunks, sections, invented, marks)

@@ -23,6 +23,7 @@ import threading
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 import segno
 
@@ -478,6 +479,8 @@ class Handler(BaseHTTPRequestHandler):
         if url == "/llm":
             # 大きなものを取り寄せるので、Mac の前にいる人だけができる。
             return self.reply(403, {}) if self.away() else self.llm_settings(method)
+        if match := re.fullmatch(r"/jobs/([a-f0-9]{32})/materials(?:/([a-f0-9]{32})(/original)?)?", url):
+            return self.materials(method, *match.groups())
         match = re.fullmatch(r"/jobs/([a-f0-9]{32})(?:/([a-z0-9-]{1,40}))?", url)
         if not match:
             return self.reply(404, {})
@@ -822,6 +825,40 @@ class Handler(BaseHTTPRequestHandler):
                 asking=remote.pairing.waiting(self.sender if self.away() else ""),
             )
 
+    def materials(self, method, job_id, key, original):
+        j = jobs.store.get(job_id)
+        if not j:
+            return self.reply(404, {})
+        if method == "POST" and not key:
+            name = unquote(self.headers.get("X-Material-Name", ""), errors="strict")
+            length = int(self.headers.get("Content-Length", "-1"))
+            self.taken = True
+            return self.reply(*jobs.add_material(j, name, self.rfile, length))
+        if method == "DELETE" and key and not original:
+            return self.reply(jobs.remove_material(j, key), {})
+        if method != "GET":
+            return self.reply(405, {})
+        note = note_service.Note(j)
+        try:
+            if not original:
+                return self.reply(200, note.materials(key))
+            stream, suffix = note.original(key)
+        except note_service.Gone:
+            return self.reply(404, {})
+        # ブラウザに解釈させない。添付名にも利用者の入力を使わない。
+        with stream:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f'attachment; filename="material{suffix}"')
+            self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, no-store")
+            self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.end_headers()
+            while jobs.store.holds(j) and (chunk := stream.read(262144)):
+                self.wfile.write(chunk)
+
     def job(self, method, key, op):
         j = jobs.store.get(key)
         if not j:
@@ -878,6 +915,10 @@ class Handler(BaseHTTPRequestHandler):
         models, model = local_models(), j.get("corrector")
         if model and model not in [m["name"] for m in models]:
             model = ollama.default(models)
+        if "corrector" in ask:  # 初回は校正なしでも、今回は手元の AI を選べる
+            model = ask["corrector"]
+            if model is not None and model not in [m["name"] for m in models]:
+                raise ValueError
         rows = ask.get("terms")  # 画面で選んだ辞書。無ければ、保存してあるもの
         return dict(ask=ask, model=model, terms=jobs.glossary(dictionary.rows() if rows is None else rows))
 

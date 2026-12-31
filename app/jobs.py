@@ -1,6 +1,7 @@
 """受け付けた録音の保管と処理の順番。処理は 1 件ずつ、別プロセスの worker.py で行う。"""
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ import config
 from gate import Gate
 from job_store import JobStore
 import formats
+from material_store import Materials, validate as validate_material
 import note_archive
 import note_store
 import ollama
@@ -237,6 +239,7 @@ def init():
             print("読めない記録をとばしました:", folder, file=sys.stderr)
             continue
         store.add(j)
+        Materials(folder).cleanup()
         (folder / "sound.part").unlink(missing_ok=True)
         if j.get("imported") and j.get("audioDeleted"):
             # 受信の確定前に止まった分。以前の版が残した音声も含む。
@@ -425,7 +428,7 @@ def catch_up(j):
 def state_mark(j):
     """ノートの中身の印。消すと決めたあとで、本文や文書が増えたり変わったりしたことに気づくため。"""
     files = []
-    for name in ("changes", "redo"):  # 手直しと、再文字起こしの案。記録より先に書かれるので、ファイルそのものも見る
+    for name in ("changes", "redo", "materials"):  # 手直しと、再文字起こしの案。記録より先に書かれるので、ファイルそのものも見る
         with contextlib.suppress(OSError):
             now = (directory(j) / name).stat()
             files.append([name, now.st_mtime_ns, now.st_size])
@@ -466,7 +469,7 @@ def expire(j, now):
         return
     if keeper.policy.audio_due(j, now):
         drop_audio(j)
-    abandoned = j["state"] == "ready" and now - j["created"] > 600
+    abandoned = j["state"] == "ready" and now - j.get("receivedMaterial", j["created"]) > 600
     if abandoned or retention.passed(keeper.policy.note_end(j), now):
         update(j, state="deleting")
 
@@ -738,7 +741,7 @@ def operate(j, op, options=None, resort=True):
             started=None,
             error=None,
         )
-    elif op == "redo" and has_audio(j) and not j.get("imported") and (
+    elif op == "redo" and not receiving.has(j["id"]) and has_audio(j) and not j.get("imported") and (
         state == "done" or (j["kind"] != "speech" and state in ("failed", "stopped"))
     ):
         folder = directory(j)
@@ -753,7 +756,7 @@ def operate(j, op, options=None, resort=True):
         update(j, kind="redo", redoModel=options["model"], redoTerms=len(options["terms"].splitlines()), state="queued", order=time.time(), started=None, error=None)
     elif op == "stop" and state in ("queued", "running"):
         update(j, state="stopping" if state == "running" else "stopped")
-    elif op == "restart" and state in ("running", "failed", "stopped"):
+    elif op == "restart" and not receiving.has(j["id"]) and state in ("running", "failed", "stopped"):
         update(
             j,
             state="restarting" if state == "running" else "queued",
@@ -845,6 +848,60 @@ def keep_sound(job, folder, stream, length, tell=lambda n: None):
     return dict(audioDeleted=False, playbackBytes=length if wav else None)
 
 
+def can_change_materials(j):
+    return (not gate.closed and store.holds(j) and not busy(j)
+            and (j["state"] == "ready" or has_text(j)))
+
+
+def add_material(j, name, stream, length):
+    """資料を 1 件ずつ、録音より先に受け取る。済んだノートでは次の再文字起こしから使う。"""
+    validate_material(name)
+    if length <= 0:
+        return 400, {}
+    with reserve(length) as enough:
+        with lock:
+            if not can_change_materials(j):
+                return 409, {}
+            if not enough:
+                return 507, {}
+            space = available()  # 原本と録音の予約を除いた、取り出した文字に使える分
+            files = Materials(directory(j))
+            part = files.stage()
+            stop = receiving.begin(j["id"])
+        try:
+            if not files.receive(part, name, stream, length, stop, space):
+                return 410, {}
+            row = files.view(part)
+            with lock:
+                if not store.holds(j) or stop.is_set():
+                    return 410, {}
+                if j["state"] == "ready":
+                    update(j, receivedMaterial=time.time())
+                part.rename(part.with_suffix(""))
+                return (422 if row["state"] == "failed" else 201), row
+        except ValueError:
+            return 400, {}
+        except OSError as exc:
+            if exc.errno == errno.ENOSPC:
+                return 507, {}
+            raise
+        finally:
+            shutil.rmtree(part, ignore_errors=True)
+            receiving.end(j["id"])
+
+
+def remove_material(j, key):
+    with lock:
+        if not can_change_materials(j):
+            return 409
+        files = Materials(directory(j))
+        path = files.find(key)
+        if not path:
+            return 404
+        files.remove(path)
+        return 200
+
+
 def attach(j, stream, length):
     """音声付きノートを 1 件だけ取り込むとき、あとから届く音声。戻り値は HTTP の状態コード。"""
     if length <= 0:
@@ -897,7 +954,9 @@ def import_note(data, facts=None, sound=None, audio_size=0):
     if "quality" in data:
         job["quality"] = data["quality"]
     job.update(facts or {})
-    with reserve(audio_size + 2 * note_archive.LIMIT) as enough:
+    # 資料の小さなファイルにも、ディスク上ではブロックごとに空きが要る。
+    overhead = len(data.get("materials", [])) * 4 * 4096
+    with reserve(audio_size + 2 * note_archive.LIMIT + overhead) as enough:
         if not enough:
             return 507, {}
         folder = directory(job)
@@ -1034,7 +1093,7 @@ def extract_video(j, stop, inside=False):
 def upload(j, stream, length, inside=False):
     """inside は、元の音声が見える所にあり、写しを文字起こし前の置き場所に出さなくてよいか。"""
     with lock:
-        if gate.closed or not store.holds(j) or j["state"] != "ready" or not 0 < length <= j["size"]:
+        if gate.closed or not store.holds(j) or j["state"] != "ready" or receiving.has(j["id"]) or not 0 < length <= j["size"]:
             return 409
         update(j, state="uploading")
         stop = receiving.begin(j["id"])
