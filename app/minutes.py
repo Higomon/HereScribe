@@ -10,6 +10,10 @@ HEADINGS = {
 }
 CORE = (0, 1, 2, 3, 5)
 TOPICS = (4,)
+ONE_POINT = {
+    "ja": "議題の要点は1点1行。根拠の時刻は必ず行末に置く。別の点は読点でつながず改行する。",
+    "en": "Write one point per line. Put recording times at the end of the line. Start a new line for each point.",
+}
 DETAIL = {
     "ja": "・全体で4000字以内。頼みごと、日付、金額、件数は、小さいものも落とさない。理由、手順も残す。同じ件のやりとりは件名を付けて短くまとめ、共通の事情は一度だけ書く。該当なしなら「なし」\n・出力は上の5列のメモだけ。議事録はまだ書かない。各行は短い語句で、発言の言い回しや重複を省く",
     "en": '- Keep even minor requests, dates, amounts and counts. Include reasons and steps. Combine nearby requests and replies on the same matter in one short line naming the subject. Avoid repeating common details. Use at most 4000 characters in total. If empty, write only "None". Output only concise five-column notes in phrases. Do not write the minutes yet.',

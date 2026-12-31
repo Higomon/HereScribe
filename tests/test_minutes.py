@@ -6,6 +6,7 @@ from unittest.mock import patch
 from . import support
 import ollama
 import reports
+import report_pairs
 
 
 JA = ("【概要】", "【決定事項】", "【今後の対応】", "【保留事項】", "【議題ごとの要点】", "【次回】")
@@ -18,8 +19,14 @@ class Minutes(unittest.TestCase):
     def make(self, answers, body=SHORT, *, language="ja", pages=None, kind="minutes", template=None):
         self.sent, self.progress = [], []
         replies = iter(answers)
+        self.pair_requests = []
 
         def reply(model, prompt, **kw):
+            # 追加の照合だけ別に記録する。抜き出しと仕上げは以前と同じ応答列で検査する。
+            if report_pairs.INSTRUCTIONS[language] in prompt:
+                self.assertTrue(pages)
+                self.pair_requests.append((prompt, kw))
+                return ("なし" if language == "ja" else "None"), "stop"
             self.sent.append((prompt, kw))
             value = next(replies)
             return value if isinstance(value, tuple) else (value, "stop")
@@ -88,6 +95,7 @@ class Minutes(unittest.TestCase):
         pages = ["表紙の目印", "空色の灯り・目印甲", "野菜の種類" * 1800, "予備の灯り・目印乙"]
         for kind, edit in (("minutes", None), ("minutes", "二行で"), ("summary", None), ("custom-" + "a" * 16, "一行で")):
             self.make(["要点", "結果", "なし"], kind=kind, template=edit, pages=pages)
+            self.assertEqual(len(self.pair_requests), 1)
             first, *rest = [q for q, _ in self.sent]
             self.assertIn("<<<", first)
             self.assertIn("発言にない締切", first)
@@ -140,6 +148,10 @@ class Minutes(unittest.TestCase):
         with patch.dict(reports.config_file.values, num_ctx=8192):
             for lang in ("en", "ja"):
                 self.make(["ok"] * 100, LONG, pages=["灯り" * 6000], language=lang)
+                for q, kw in self.pair_requests:
+                    self.assertNotIn("system", kw)
+                    self.assertEqual(kw["limit"], 1200)
+                    self.assertLessEqual(len(q) + kw["limit"], 8192)
                 for q, kw in self.sent:
                     self.assertGreater(kw["limit"], 0)
                     self.assertLessEqual(len(q) + len(kw["system"]) + kw["limit"], 8192)

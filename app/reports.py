@@ -8,6 +8,7 @@ import ollama
 import minutes
 import report_materials
 import report_numbers
+import report_pairs
 
 NAMES = {
     "summary": "要約",
@@ -620,7 +621,7 @@ def _halves(text, limit=None):
 
 
 def _compose(body, opts, words, language, pages, standard, progress):
-    """標準議事録、または資料がある文書。抜き出しの初回だけ資料を渡す。"""
+    """標準議事録、または資料がある文書。表記の照合と最初の抜き出しだけに資料を渡す。"""
     template = opts["template"]
     reference = report_materials.Reference(pages) if pages else None
     extract = LANGUAGES[language]["extract"]
@@ -661,8 +662,15 @@ def _compose(body, opts, words, language, pages, standard, progress):
     document = minutes.Document(language) if standard else None
     core = minutes.layout(template, language, minutes.CORE) if standard else template
 
+    topics = minutes.layout(template, language, minutes.TOPICS) if standard else None
+    if standard and reference:
+        topics = minutes.ONE_POINT[language] + "\n" + topics
+
     def finish(source, fields, retries=2):
-        prompt = minutes.layout(template, language, fields) if fields else template
+        if fields == minutes.TOPICS:
+            prompt = topics
+        else:
+            prompt = minutes.layout(template, language, fields) if fields else template
         text = request(prompt, source)
         if text is not None:
             if document:
@@ -702,10 +710,30 @@ def _compose(body, opts, words, language, pages, standard, progress):
     reserved = min(material_limit, sum(len(s) + 1 for s in reference.parts)) if reference else 0
     size = min(LIMIT, available - reserved)
     chunks = split(body, size)
+    count = len(chunks)
+    total = count * (2 if reference else 1)
+    collected = 0
+    if reference:
+        # 後の区間で別の候補が出ることもあるので、すべての対を集めてから直す。
+        corrections = report_pairs.Corrections(body, pages, language)
+        offset = 0
+        for i, chunk in enumerate(chunks):
+            progress(f"発言を整理中（{i + 1}/{total}）", int(15 * i / count))
+            answer = report_pairs.propose(opts["model"], chunk, reference, language, room)
+            corrections.collect(answer, offset, offset + len(chunk))
+            offset += len(chunk)
+        collected = 15
     notes = []
+    offset = 0
     for i, chunk in enumerate(chunks):
-        progress(f"発言を整理中（{i + 1}/{len(chunks)}）", int(65 * i / len(chunks)))
-        notes.append(read(chunk, reference))
+        progress(f"発言を整理中（{total - count + i + 1}/{total}）", collected + int((65 - collected) * i / count))
+        if reference:
+            end = offset + len(chunk)
+            chunk = corrections.replace(offset, end)
+            offset = end
+        # 表記を直して長くなっても、資料と答えの分は空けておく。
+        for part in _divide(chunk, available - reserved):
+            notes.append(read(part, reference))
     all_notes = summary = "\n".join(notes)
     # 全体が入らないときだけ再整理。議題には最初に拾った詳細を残す。
     for turn in range(5):
@@ -724,7 +752,7 @@ def _compose(body, opts, words, language, pages, standard, progress):
         return finish(summary, ())
     progress(stage, 75)
     finish(summary, minutes.CORE)
-    size = min(4500, capacity(minutes.layout(template, language, minutes.TOPICS)))
+    size = min(4500, capacity(topics))
     groups = list(_divide(all_notes, size))
     if len(groups) > 1 and len(groups[-1]) < size // 2:
         groups[-2:] = _halves("".join(groups[-2:]), size)
