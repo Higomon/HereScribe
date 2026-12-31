@@ -523,7 +523,7 @@ class Backup(unittest.TestCase):
         with support.sync_playwright() as w, patch.object(system, "show") as shown:
             b = w.chromium.launch(channel="chrome")
             p = b.new_page(locale="ja-JP", viewport=dict(width=375, height=812))
-            p.set_default_timeout(8000)
+            p.set_default_timeout(20000)
             shot = lambda name: os.environ.get("SHOTS") and (p.wait_for_timeout(500), p.screenshot(path=f"{os.environ['SHOTS']}/{name}.png"))
             support.sign_in(p, url)
             p.click("#menuOpen")

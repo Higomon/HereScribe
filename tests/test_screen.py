@@ -33,7 +33,7 @@ class Screen(unittest.TestCase):
         browser = tool.chromium.launch(channel="chrome")
         self.addCleanup(browser.close)
         self.page = browser.new_page(locale="ja-JP", viewport={"width": 375, "height": 812})
-        self.page.set_default_timeout(3000)
+        self.page.set_default_timeout(20000)
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.submitted = []

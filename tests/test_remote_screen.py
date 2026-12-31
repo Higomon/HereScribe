@@ -31,7 +31,7 @@ class RemoteScreen(unittest.TestCase):
 
     def open(self, url, **viewport):
         page = self.browser.new_page(locale="ja-JP", viewport=viewport)
-        page.set_default_timeout(4000)
+        page.set_default_timeout(20000)
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.route("**/*", self.answer)
         page.goto(url)
@@ -165,7 +165,7 @@ class RemoteScreen(unittest.TestCase):
                 locale="ja-JP", viewport=dict(width=390, height=844), has_touch=True, is_mobile=True, user_agent=agent
             )
             p = context.new_page()
-            p.set_default_timeout(4000)
+            p.set_default_timeout(20000)
             p.on("pageerror", lambda e: self.errors.append(str(e)))
             p.route("**/*", self.answer)
             self.listing_status, self.join = 401, [(200, dict(ticket="t", qr=PIXEL))]

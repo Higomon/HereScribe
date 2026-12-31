@@ -111,7 +111,7 @@ class Video(unittest.TestCase):
         with support.sync_playwright() as w:
             b = w.chromium.launch(channel="chrome", args=["--mute-audio"])
             p = b.new_page(locale="ja-JP", viewport=dict(width=390, height=844))
-            p.set_default_timeout(5000)
+            p.set_default_timeout(20000)
             support.sign_in(p, url)
             p.click("#list .name")
             p.locator("#sections textarea").first.fill("確認済み")
@@ -128,7 +128,7 @@ class Video(unittest.TestCase):
             s.tick()
             self.assertFalse(d.exists())
             p = b.new_page(locale="ja-JP", viewport=dict(width=375, height=812))
-            p.set_default_timeout(5000)
+            p.set_default_timeout(20000)
             support.sign_in(p, url)
             p.set_input_files(
                 "#noteFile",

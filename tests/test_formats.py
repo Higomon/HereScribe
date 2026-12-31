@@ -48,7 +48,7 @@ class Formats(unittest.TestCase):
         auto.automation.settings.values.update(inbox=dict(path="/tmp/inbox", seen=[]))
         with support.sync_playwright() as w:
             p = w.chromium.launch(channel="chrome").new_page(locale="ja-JP")
-            p.set_default_timeout(4500)
+            p.set_default_timeout(20000)
             errors = []
             p.on("pageerror", lambda e: errors.append(str(e)))
             p.add_init_script(

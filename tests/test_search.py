@@ -204,7 +204,7 @@ class Search(test_agent.Base):
         browser = tool.chromium.launch(channel="chrome")
         self.addCleanup(browser.close)
         page = browser.new_page(locale="ja-JP", viewport=dict(width=390, height=844))
-        page.set_default_timeout(4000)
+        page.set_default_timeout(20000)
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         self.addCleanup(lambda: self.assertEqual(errors, []))

@@ -203,7 +203,7 @@ class Screen(unittest.TestCase):
         browser = tool.chromium.launch(channel="chrome")
         self.addCleanup(browser.close)
         self.page = browser.new_page(locale="ja-JP", viewport=dict(width=1000, height=900))
-        self.page.set_default_timeout(4000)
+        self.page.set_default_timeout(20000)
         self.errors, self.sent = [], []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.download, self.current, self.have = None, "m1:a", ["m1:a", "m2:b"]

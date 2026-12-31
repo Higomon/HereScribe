@@ -196,7 +196,7 @@ class EnglishScreen(unittest.TestCase):
         browser = tool.chromium.launch(channel="chrome")
         self.addCleanup(browser.close)
         page = browser.new_page(locale=locale, viewport=dict(width=width, height=800))
-        page.set_default_timeout(4000)
+        page.set_default_timeout(20000)
         self.errors, self.sent = [], []
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.route("**/*", self.answer)

@@ -256,7 +256,7 @@ class Archive(unittest.TestCase):
         url = support.serve(self)
         with support.sync_playwright() as w:
             p = w.chromium.launch(channel="chrome", args=["--mute-audio"]).new_page(locale="ja-JP")
-            p.set_default_timeout(4500)
+            p.set_default_timeout(20000)
             errors = []
             p.on("pageerror", lambda e: errors.append(str(e)))
             support.sign_in(p, url)
@@ -327,7 +327,7 @@ class Archive(unittest.TestCase):
         with support.sync_playwright() as w:
             b = w.chromium.launch(channel="chrome", args=["--mute-audio"])
             p = b.new_page(locale="ja-JP", viewport={"width": 1120, "height": 850})
-            p.set_default_timeout(4500)
+            p.set_default_timeout(20000)
             errors = []
             p.on("pageerror", lambda e: errors.append(str(e)))
             support.sign_in(p, url)

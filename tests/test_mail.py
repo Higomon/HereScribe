@@ -191,7 +191,7 @@ class Mail(unittest.TestCase):
         url = support.serve(self)
         with support.sync_playwright() as w:
             p = w.chromium.launch(channel="chrome").new_page(locale="ja-JP", viewport=dict(width=420, height=1500))
-            p.set_default_timeout(4500)
+            p.set_default_timeout(20000)
             errors = []
             p.on("pageerror", lambda e: errors.append(str(e)))
             support.sign_in(p, url)

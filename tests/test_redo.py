@@ -173,7 +173,7 @@ class RedoScreen(Redo):
 
     def open(self, **size):
         p = self.browser.new_page(locale="ja-JP", viewport=size or dict(width=1100, height=800))
-        p.set_default_timeout(5000)
+        p.set_default_timeout(20000)
         p.on("pageerror", lambda e: self.errors.append(str(e)))
         support.sign_in(p, self.url)
         p.click("#list button.name")

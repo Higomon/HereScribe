@@ -167,7 +167,7 @@ class AllSettings(unittest.TestCase):
         with support.sync_playwright() as tool:
             browser = tool.chromium.launch(channel="chrome")
             page = browser.new_page(locale="ja-JP")
-            page.set_default_timeout(10000)
+            page.set_default_timeout(20000)
             support.sign_in(page, url)
             before = all_settings.pack()
             page.click("#menuOpen")

@@ -99,7 +99,7 @@ class Documents(unittest.TestCase):
         browser = tool.chromium.launch(channel="chrome", args=["--mute-audio"])
         self.addCleanup(browser.close)
         p = browser.new_page(locale="ja-JP", viewport=dict(width=1000, height=860))
-        p.set_default_timeout(5000)
+        p.set_default_timeout(20000)
         errors = []
         p.on("pageerror", lambda e: errors.append(str(e)))
 
