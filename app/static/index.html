@@ -8,6 +8,7 @@
 <script src="./notes.js" defer></script>
 <script src="./documents.js" defer></script>
 <script src="./redo.js" defer></script>
+<script src="./materials.js" defer></script>
 <script src="./formats.js" defer></script>
 <script src="./backup.js" defer></script>
 <script src="./sounds.js" defer></script>
@@ -98,6 +99,12 @@
 <button id="attachFile" title="テキスト形式の辞書（.txt）" aria-label="辞書を選ぶ"><span id="attachText"></span><svg class="i" aria-hidden="true"><use href="#chev"/></svg></button>
 <button id="editFile" hidden>確認・編集</button>
 <button id="detachFile" hidden>外す</button>
+</div>
+<div id="materialOption" hidden>
+<div class="option"><span>会議資料</span><button id="materialAdd">追加</button></div>
+<input type="file" id="materialPick" hidden multiple accept=".pdf,.docx,.pptx,.xlsx">
+<small id="materialWarning" class="materialError" role="status" hidden>校正なし・会議資料は未使用</small>
+<div id="materialFiles" aria-live="polite"></div>
 </div>
 <small id="correctorHint" hidden></small>
 </div>
@@ -471,16 +478,22 @@
 <button id="redoOpen"><svg class="i" aria-hidden="true"><use href="#autoIcon"/></svg><span id="redoText">再文字起こし</span></button>
 <button id="voicesOpen" aria-haspopup="dialog" title="話者を分け直す"><svg class="i" aria-hidden="true"><use href="#peopleIcon"/></svg>話者分け</button>
 <button id="extract" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#bookIcon"/></svg>用語辞書</button>
+<button id="materialsOpen" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#folder"/></svg>会議資料<span id="materialCount"></span></button>
 </div>
 <div id="listen">
 <div id="redoBar" role="group" aria-label="再文字起こし" hidden>
 <div id="redoDict"><span>用語辞書</span>
 <select id="redoTerms" aria-label="再文字起こしに使う用語辞書"><option value="saved"></option><option value="none">使わない</option><option value="file">ファイルを選ぶ</option></select>
 <button id="redoEdit">編集</button><button id="redoPick" hidden>選ぶ</button><input type="file" id="redoFile" hidden accept=".txt"></div>
+<div id="redoMaterials" hidden>
+<label class="option" hidden><span>まとめるAI</span><select id="redoModel"></select></label>
+<small class="materialError" role="status" hidden>校正なし・会議資料は未使用</small>
+</div>
 <b id="redoCount" role="status"></b><button id="redoStop">停止</button><button id="redoCancel">キャンセル</button><button id="redoRun" class="primary">再文字起こし</button></div>
 <audio id="reviewAudio" preload="metadata" hidden></audio>
 <div id="doubtList" role="group" aria-labelledby="doubtTitle" hidden><b id="doubtTitle"></b><div id="doubtRows"></div><button id="doubtMore" hidden></button></div>
 <details id="omitted" hidden><summary id="omittedTitle"></summary><div id="omittedRows"></div><button id="omittedMore" hidden></button></details>
+<details id="materialChanges" hidden><summary id="materialTitle"></summary><div id="materialRows"></div></details>
 <p id="audioNote" role="status"></p>
 <button id="relink" hidden>手元の音声を選ぶ</button><input type="file" id="original" hidden>
 <div id="sections"></div>
@@ -503,6 +516,14 @@
 <ul id="redoList"></ul>
 <p id="redoSame"></p>
 <div class="controls"><button id="redoDrop">元のまま</button><button id="redoUse" class="primary">採用する</button></div>
+</dialog>
+<dialog id="materialsBox" class="fileDialog" aria-labelledby="materialsTitle">
+<div class="fileHead"><h2 id="materialsTitle">会議資料</h2><button id="materialsClose" aria-label="閉じる"><svg class="i"><use href="#close"/></svg></button></div>
+<div id="materialList"></div>
+<div id="materialStatus" role="status"></div>
+<small id="noteMaterialWarning" class="materialError" hidden>校正なし・会議資料は未使用</small>
+<div class="controls"><button id="noteMaterialAdd">追加</button><input type="file" id="noteMaterialPick" hidden multiple accept=".pdf,.docx,.pptx,.xlsx">
+<button id="materialRedo" class="primary" hidden>再文字起こし</button></div>
 </dialog>
 <dialog id="voicesBox" class="fileDialog" aria-labelledby="voicesTitle">
 <div class="fileHead"><h2 id="voicesTitle">話者を分け直す</h2><button id="voicesClose" aria-label="閉じる"><svg class="i"><use href="#close"/></svg></button></div>

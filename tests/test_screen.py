@@ -6,7 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from . import support
 import formats
@@ -15,6 +15,10 @@ STATIC = support.ROOT / "app/static"
 URL = "http://127.0.0.1:18750/"
 SETTINGS = dict(audioDays=0, resultDays=0, dictionary="0", models=["m1:a", "m2:b"], defaultModel="m2:b")
 AUDIO = dict(name="test.wav", mimeType="audio/wav", buffer=b"test")
+
+
+def material(name="星砂の旅.pdf"):
+    return dict(name=name, mimeType="application/octet-stream", buffer=b"synthetic")
 
 
 def dictionary(text):
@@ -94,6 +98,349 @@ class Screen(unittest.TestCase):
         with self.page.expect_request(lambda r: r.method == "PUT"):
             self.page.click("#start")
         return self.submitted[-1]
+
+    def material_service(self, items, corrector=True):
+        calls = []
+
+        def serve(route):
+            req = route.request
+            path = urlsplit(req.url).path
+            calls.append((req.method, path))
+            self.assertEqual(req.headers.get("x-voice"), "1")
+            if req.method == "POST":
+                name = unquote(req.headers["x-material-name"])
+                error = {"月の鍵.pdf": "encrypted", "欠けた星.docx": "broken"}.get(name)
+                item = dict(id=f"{len(items)+1:032x}", name=name, size=9, original=not error, count=0,
+                            state="failed" if error else "pending", reason=error, blankPages=[])
+                items.append(item)
+                return route.fulfill(status=422 if error else 201, json=item)
+            if req.method == "DELETE":
+                items[:] = [i for i in items if not path.endswith("/" + i["id"])]
+                return route.fulfill(json={})
+            if path.endswith("/original"):
+                return route.fulfill(body=b"synthetic", content_type="application/octet-stream")
+            if path.endswith("/materials"):
+                return route.fulfill(json=dict(items=items, editable=True, corrector=corrector))
+            return route.fulfill(json=dict(sections=[dict(text="氷河に星砂")], terms=[dict(text="星砂")]))
+
+        self.page.route(re.compile(r"/jobs/\w+/materials(?:/.*)?$"), serve)
+        return calls
+
+    def material_note(self, *, audio=True, imported=False, marks=None, put=None):
+        p = self.page
+        self.jobs[:] = [dict(id="2"*32, name="月面の旅.wav", kind="speech", state="done", created=1,
+                            hasText=True, hasAudio=audio, imported=imported, clear="none", outputs={})]
+        text = "🌙星砂と星砂"
+        part = dict(start=5, end=12, text=text, original=text, label="0:00:05", speaker="話者1",
+                    cues=[[1, 5, 6], [3, 6, 8], [4, 8, 9], [6, 9, 12]])
+        data = dict(parts=[part], version="0", footer="", templates={}, templateNames={}, material_changes=marks or [])
+        p.route("**/note", lambda r: put(r) if r.request.method == "PUT" else r.fulfill(json=data))
+        p.evaluate("refresh()")
+        p.click("#list .name")
+        p.wait_for_selector("#reader[open]")
+
+    def test_materials_before_audio(self):
+        """@inv INV-UI-BEFORE 複数選択とドロップ、1 件だけ外す、録音は最後。"""
+        p, items, sent = self.page, [], []
+        self.material_service(items)
+        p.on("request", lambda r: sent.append((r.method, urlsplit(r.url).path)) if r.method != "GET" and "/jobs" in r.url else None)
+        p.set_input_files("#pick", [AUDIO, dict(AUDIO, name="月.wav")])
+        self.assertTrue(p.is_hidden("#materialOption"))
+        p.set_input_files("#pick", AUDIO)
+        with p.expect_file_chooser() as picker:
+            p.click("#materialAdd")
+        self.assertTrue(picker.value.is_multiple())
+        picker.value.set_files([material("星砂.docx"), material("夢.xlsx"), material("星砂.docx")])
+        p.locator("#materialFiles button").nth(1).click()
+        p.evaluate("""() => {
+          const d=new DataTransfer();
+          d.items.add(new File(['synthetic'],'銀河.PPTX'));
+          window.dispatchEvent(new DragEvent('drop',{dataTransfer:d}));
+        }""")
+        self.assertEqual(p.locator("#materialFiles .materialName").all_text_contents(), ["星砂.docx", "星砂.docx", "銀河.PPTX"])
+        with p.expect_request(lambda r: r.method == "PUT" and r.url.endswith("1"*32)):
+            p.click("#start")
+        job = "/jobs/" + "1"*32
+        self.assertEqual(sent, [("POST", "/jobs")] + [("POST", job+"/materials")]*3 + [("PUT", job)])
+        self.assertEqual([i["name"] for i in items], ["星砂.docx", "星砂.docx", "銀河.PPTX"])
+
+    def test_material_cancel(self):
+        """@inv INV-UI-BEFORE 資料を送信中でも登録を取り消せる。"""
+        p = self.page
+        p.evaluate("""()=>{window.sent=[];window.XMLHttpRequest=class {
+          upload={};open(method,path){sent.push([method,path])} setRequestHeader(){} send(){}
+          abort(){window.aborted=true;this.status=0;this.onloadend()}
+        }}""")
+        p.set_input_files("#pick", AUDIO)
+        p.set_input_files("#materialPick", [material(), material()])
+        p.click("#start")
+        with p.expect_request(lambda r: r.method == "DELETE" and r.url.endswith("1"*32)):
+            p.click("#taskAction")
+        p.wait_for_selector("#start:enabled")
+        self.assertTrue(p.evaluate("window.aborted"))
+        self.assertEqual(p.evaluate("window.sent"), [["POST", "./jobs/" + "1"*32 + "/materials"]])
+        p.set_input_files("#pick", dict(AUDIO, name="次の月.wav"))
+        self.assertEqual(p.locator("#materialFiles .materialRow").count(), 0)
+
+    def test_bad_material_stops_before_audio(self):
+        """@inv INV-UI-BAD-RED 最後まで確認し、不備をまとめて赤く示す。大きな開始ボタンで一度に外す。"""
+        p, items, sent = self.page, [], []
+        self.material_service(items)
+        p.on("request", lambda r: sent.append(r.method) if r.method in ("PUT", "DELETE") else None)
+        p.set_input_files("#pick", AUDIO)
+        names = ["星砂の旅.pdf", "月の鍵.pdf", "欠けた星.docx", "銀の月.xlsx"]
+        p.set_input_files("#materialPick", [material(name) for name in names])
+        p.click("#start")
+        bad = p.locator("#materialFiles .materialRow").nth(1)
+        bad.get_by_text("パスワード付き").wait_for()
+        p.wait_for_selector("#start:enabled")
+        self.assertEqual(sent, ["DELETE"])
+        self.assertEqual([i["name"] for i in items], names)
+        rows = p.locator("#materialFiles .materialRow")
+        self.assertEqual(rows.nth(2).locator("small").inner_text(), "壊れている")
+        self.assertEqual(p.locator("#materialFiles button").all_text_contents(), ["外す"] * 4)
+        colors = rows.evaluate_all("rows=>rows.map(r=>getComputedStyle(r.querySelector('button')).color)")
+        self.assertEqual(len(set(colors)), 1)
+        self.assertNotEqual(colors[1], "rgb(192, 31, 58)")
+        for i in (1, 2):
+            self.assertEqual(rows.nth(i).locator(".materialName").evaluate("e=>getComputedStyle(e).color"), "rgb(192, 31, 58)")
+        self.assertEqual(bad.locator("small").evaluate("e=>getComputedStyle(e).color"), "rgb(192, 31, 58)")
+        self.assertIn("月の鍵.pdf", bad.inner_text())
+        self.assertEqual(p.inner_text("#start"), "使えない資料を外して開始")
+        with p.expect_request(lambda r: r.method == "PUT"):
+            p.click("#start")
+        self.assertEqual([i["name"] for i in items], names + ["星砂の旅.pdf", "銀の月.xlsx"])
+        self.assertEqual(sent, ["DELETE", "PUT"])
+
+    def test_bad_material_removed_by_hand(self):
+        """@inv INV-UI-BAD-RED 手で最後の不備を外した時点で、英語でも通常の開始に戻る。"""
+        p = self.page
+        self.material_service([])
+        p.set_input_files("#pick", AUDIO)
+        p.set_input_files("#materialPick", [material("月の鍵.pdf"), material("欠けた星.docx")])
+        p.click("#start")
+        p.locator("#start:enabled", has_text="使えない資料を外して開始").wait_for()
+        p.evaluate("useLanguage('en');relabel()")
+        p.locator("#materialFiles button").first.click()
+        self.assertEqual(p.inner_text("#start"), "Remove unusable files and start")
+        p.click("#materialFiles button")
+        self.assertEqual(p.inner_text("#start"), "Start transcription")
+
+    def test_material_retry_keeps_files(self):
+        """@inv INV-UI-BAD-RED 空き容量と通信の失敗では資料を残す。先に読めないと分かった分だけ外す。"""
+        p, sent, audio = self.page, [], []
+
+        def receive(route):
+            sent.append(unquote(route.request.headers["x-material-name"]))
+            if len(sent) == 1:
+                return route.fulfill(status=422, json=dict(reason="broken"))
+            if len(sent) == 2:
+                return route.fulfill(status=507, json={})
+            if len(sent) == 3:
+                return route.abort()
+            return route.fulfill(status=201, json={})
+
+        p.route("**/jobs/*/materials", receive)
+        p.on("request", lambda r: audio.append(r.url) if r.method == "PUT" else None)
+        p.set_input_files("#pick", AUDIO)
+        names = ["欠けた星.docx", "雲の地図.pdf", "星砂の旅.pdf"]
+        p.set_input_files("#materialPick", [material(name) for name in names])
+        p.click("#start")
+        p.locator("#materialFiles", has_text="空き容量不足").wait_for()
+        self.assertEqual(p.inner_text("#start"), "使えない資料を外して開始")
+        p.click("#start")
+        p.locator("#materialFiles", has_text="送信に失敗").wait_for()
+        self.assertEqual(sent, names[:2] + [names[1]])
+        self.assertFalse(audio)
+        self.assertEqual(p.inner_text("#start"), "文字起こしを開始")
+        with p.expect_request(lambda r: r.method == "PUT"):
+            p.click("#start")
+        self.assertEqual(sent, names[:2] + [names[1]] + names[1:])
+
+    def test_material_no_corrector(self):
+        """@inv INV-UI-NO-CORRECTOR 校正を切った場合と、AI がない場合。"""
+        p = self.page
+        p.set_input_files("#pick", AUDIO)
+        p.select_option("#corrector", "")
+        self.assertTrue(p.is_hidden("#materialWarning"))
+        p.set_input_files("#materialPick", material())
+        self.assertIn("未使用", p.inner_text("#materialWarning"))
+        self.assertTrue(p.is_visible("#materialWarning"))
+        p.select_option("#corrector", "m1:a")
+        self.assertTrue(p.is_hidden("#materialWarning"))
+        self.settings.update(models=[], defaultModel=None)
+        p.evaluate("refresh()")
+        p.wait_for_selector("#materialWarning")
+        self.assertEqual(p.locator("#materialWarning").evaluate("e=>getComputedStyle(e).color"), "rgb(192, 31, 58)")
+        p.click("#materialFiles button")
+        self.assertTrue(p.is_hidden("#materialWarning"))
+
+    def test_materials_after_audio(self):
+        """@inv INV-UI-AFTER 後から追加、原本、削除の確認、再文字起こしの選択。"""
+        p, items = self.page, []
+        calls = self.material_service(items, corrector=False)
+        self.material_note()
+        p.click("#materialsOpen")
+        with p.expect_file_chooser() as picker:
+            p.click("#noteMaterialAdd")
+        picker.value.set_files([material(), material("銀の月.xlsx")])
+        p.locator("#materialCount", has_text="2").wait_for()
+        self.assertIn("未使用", p.inner_text("#materialList"))
+        row = p.locator("#materialList .materialRow").first
+        with p.expect_download() as download:
+            row.get_by_text("開く", exact=True).click()
+        self.assertEqual(download.value.suggested_filename, "星砂の旅.pdf")
+        key = "/jobs/" + "2"*32 + "/materials/" + items[0]["id"]
+        self.assertIn(("GET", key+"/original"), calls)
+        row.get_by_text("外す").click()
+        p.click("#cancel")
+        self.assertEqual(len(items), 2)
+        row.get_by_text("外す").click()
+        p.click("#yes")
+        p.locator("#materialCount", has_text="1").wait_for()
+        self.assertIn(("DELETE", key), calls)
+        self.assertNotIn("星砂の旅", p.inner_text("#materialList"))
+        p.click("#materialRedo")
+        p.wait_for_selector("#redoBar")
+        self.assertTrue(p.is_checked("#sections .pick"))
+        self.assertEqual(p.input_value("#redoModel"), "")
+        p.select_option("#redoModel", "m1:a")
+        with p.expect_request(lambda r: r.url.endswith("/redo") and r.method == "POST") as post:
+            p.click("#redoRun")
+        self.assertEqual(post.value.post_data_json["corrector"], "m1:a")
+
+    def test_material_download_original_name(self):
+        """@inv INV-UI-AFTER 英語表示でも選んだ行の元の名前で保存する。"""
+        p = self.page
+        names = ["星砂の旅.docx", "銀の月 その2.docx"]
+        self.material_service([dict(id=f"{i:032x}", name=name, original=True, state="used")
+                               for i, name in enumerate(names)])
+        p.evaluate("useLanguage('en');relabel()")
+        self.material_note()
+        p.click("#materialsOpen")
+        with p.expect_download() as download:
+            p.locator("#materialList .materialRow").nth(1).get_by_text("Open", exact=True).click()
+        self.assertEqual(download.value.suggested_filename, names[1])
+
+    def test_materials_restored_and_expired(self):
+        """@inv INV-UI-AFTER 復元後は文字と用語だけ。音声がないときも再文字起こしは出ない。"""
+        p = self.page
+        self.material_service([dict(id="4"*32, name="星砂.pdf", original=False, state="used", count=1)])
+        self.material_note(imported=True)
+        p.click("#materialsOpen")
+        p.locator("#materialList", has_text="元ファイルなし").wait_for()
+        self.assertTrue(p.is_hidden("#materialRedo"))
+        self.assertEqual(p.locator("#materialList").get_by_text("開く").count(), 0)
+        p.click(".materialText summary")
+        p.locator(".materialText", has_text="氷河に星砂").wait_for()
+        self.assertEqual(p.locator(".materialText div").first.inner_text(), "星砂")
+        p.click("#materialsClose")
+        p.click("#back")
+        p.wait_for_selector("#reader", state="hidden")
+        self.material_note(audio=False)
+        p.click("#materialsOpen")
+        p.wait_for_selector("#materialList .materialRow")
+        self.assertTrue(p.is_hidden("#materialRedo"))
+
+    def test_material_change_with_pending_edits(self):
+        """@inv INV-UI-DOUBT 時刻と本文位置。入力直後でも同じ語の 2 回目だけを戻す。"""
+        p, saved = self.page, []
+        self.material_service([])
+        marks = [dict(index=0, at=i, end=i+2, before="ほしずな", term="星砂", kind="専門用語") for i in (1, 4)]
+
+        def put(route):
+            saved.append(route.request.post_data_json["changes"]["0"])
+            moved = [dict(m, at=m["at"]+2, end=m["end"]+2) for m in marks]
+            route.fulfill(json=dict(version=str(len(saved)), material_changes=moved if len(saved)==1 else moved[:1]))
+
+        self.material_note(marks=marks, put=put)
+        self.assertTrue(p.is_hidden("#doubtList"))
+        self.assertTrue(p.is_hidden("#materialRows"))
+        p.click("#materialTitle")
+        self.assertIn("2か所", p.inner_text("#materialTitle"))
+        second = p.locator("#materialRows > div").nth(1)
+        self.assertEqual(second.locator(".materialWord").inner_text(), "ほしずな → 星砂")
+        p.evaluate("()=>{document.querySelector('#reviewAudio').play=async()=>{window.played=note.clip.time}}")
+        second.get_by_text("0:09").click()
+        self.assertEqual(p.evaluate("window.played"), 9)
+        second.locator(".materialWord").click()
+        field = p.locator("#sections textarea")
+        self.assertEqual(field.evaluate("e=>[e.selectionStart,e.selectionEnd]"), [5, 7])
+        p.evaluate("""()=>{
+            const f=document.querySelector('#sections textarea');
+            f.value='追記'+f.value; f.oninput();
+            document.querySelector('#materialRows').lastElementChild.lastElementChild.click();
+        }""")
+        p.locator("#materialTitle", has_text="1か所").wait_for()
+        self.assertEqual(saved, ["追記🌙星砂と星砂", "追記🌙星砂とほしずな"])
+        self.assertEqual(field.input_value(), saved[-1])
+        self.assertEqual(p.locator("#materialRows > div").count(), 1)
+
+    def test_material_change_conflict(self):
+        """@inv INV-UI-DOUBT 保存が競合したときは入力と印の両方を残す。"""
+        p = self.page
+        self.material_service([])
+        mark = dict(index=0, at=1, end=3, before="ほしずな", term="星砂", kind="専門用語")
+        self.material_note(marks=[mark], put=lambda r: r.fulfill(status=409, json={}))
+        p.click("#materialTitle")
+        field = p.locator("#sections textarea")
+        field.fill("🌙星砂と星砂と手直し")
+        p.locator("#materialRows").get_by_text("元に戻す").click()
+        p.wait_for_selector("#saved.error")
+        self.assertEqual(field.input_value(), "🌙星砂と星砂と手直し")
+        self.assertEqual(p.locator("#materialRows > div").count(), 1)
+
+    def test_materials_english(self):
+        """@inv INV-UI-ENGLISH 全理由と処理段階、名前は訳さず HTML にもしない。"""
+        p = self.page
+        p.set_input_files("#pick", AUDIO)
+        p.set_input_files("#materialPick", [material("追加.pdf"), material("<b>星.pdf")])
+        p.evaluate("useLanguage('en');relabel()")
+        self.assertIn("Meeting materials", p.inner_text("#materialOption"))
+        self.assertIn("追加.pdf", p.inner_text("#materialFiles"))
+        self.assertIn("<b>星.pdf", p.inner_text("#materialFiles"))
+        self.assertEqual(p.locator("#materialFiles b").count(), 0)
+        reasons = ["broken", "encrypted", "mismatch", "large", "timeout", "empty", "noModel", "noTerms",
+                   "extract", "correction", "partial", "blankPages", "textOmitted"]
+        self.material_service([dict(id=f"{i:032x}", name="空.pdf", original=False,
+                                    state="partial" if i>=10 else "failed", reason=r,
+                                    blankPages=[3, 5] if r=="blankPages" else []) for i, r in enumerate(reasons)])
+        self.material_note()
+        p.click("#materialsOpen")
+        p.wait_for_selector("#materialList .materialRow")
+        statuses = p.locator("#materialList small.materialError").all_text_contents()
+        self.assertEqual(len(statuses), len(reasons))
+        self.assertNotRegex("".join(statuses), r"[ぁ-んァ-ヶ一-龠（）]")
+        self.assertIn("Partially read (image-only pages: 3, 5)", statuses)
+        self.assertIn("Password protected", statuses)
+        self.assertEqual(p.evaluate("speechStep({stage:'資料を読んでいます'})"), "Reading meeting materials")
+
+    def test_materials_phone(self):
+        """@inv INV-UI-PHONE 390px、暗い表示。長い名前と校正の一覧、指で押す高さ。"""
+        p = self.page
+        p.set_viewport_size(dict(width=390, height=844))
+        p.emulate_media(color_scheme="dark")
+        name = "moon"*50+".pdf"
+        p.set_input_files("#pick", AUDIO)
+        p.set_input_files("#materialPick", material(name))
+        self.assertEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
+        for selector in ("#materialAdd", "#materialFiles button"):
+            self.assertGreaterEqual(p.locator(selector).bounding_box()["height"], 44)
+        self.material_service([dict(id="5"*32, name=name, original=True, state="partial", reason="blankPages", blankPages=[3, 5])])
+        self.material_note(marks=[dict(index=0, at=1, end=3, before="ほしずな", term="星砂")])
+        p.click("#materialTitle")
+        p.locator("#reader").evaluate("e=>Promise.all(e.getAnimations().map(a=>a.finished.catch(()=>{})))")
+        for selector in ("#materialsOpen", "#materialRows button"):
+            for b in p.locator(selector).all():
+                self.assertGreaterEqual(b.bounding_box()["height"], 44)
+        self.assertTrue(p.locator("#reader").evaluate("e=>e.scrollWidth<=e.clientWidth"))
+        p.click("#materialsOpen")
+        p.wait_for_selector("#materialList button")
+        p.locator("#materialsBox").evaluate("e=>Promise.all(e.getAnimations().map(a=>a.finished.catch(()=>{})))")
+        self.assertTrue(p.locator("#materialsBox").evaluate("e=>e.scrollWidth<=e.clientWidth"))
+        self.assertIn("3・5", p.inner_text("#materialList"))
+        for b in p.locator("#materialsBox button:visible").all():
+            self.assertGreaterEqual(b.bounding_box()["height"], 44)
 
     def test_video_and_audio_limits(self):
         p = self.page

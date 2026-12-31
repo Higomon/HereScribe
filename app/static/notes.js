@@ -31,7 +31,9 @@ async function syncNote(jobs){
     return;
   }
   const expired=note.job.hasAudio&&!j.hasAudio;
+  const changed=note.job.state!==j.state;
   note.job=j;
+  if(changed)loadMaterials(note);
   if(expired){
     attachPlayer(localAudio.forPlayback(j.id));
     if($('saveBox').open)describeAudio(j);
@@ -63,6 +65,7 @@ function updateTabs(){
   $('makeMinutes').disabled=busy;
   $('voicesOpen').hidden=n.page!=='text'||!j.hasAudio||!!j.imported;$('voicesOpen').disabled=busy;
   syncRedo();
+  syncMaterialActions(n);
   if(n.sound!==undefined)syncHear();
   // 仕分けた抜粋は会話記録の下、生成した文書は作成文書の下に並べる。
   const made=j.outputs||{},split=!n.dropped?.keys.includes('split')&&made.split;
@@ -185,10 +188,11 @@ class NoteSession{
   async store(pending){
     try{
       const rows=[...pending];
-      await this.send({changes:Object.fromEntries(rows.map(([i,v])=>[i,v.text])),
+      const r=await this.send({changes:Object.fromEntries(rows.map(([i,v])=>[i,v.text])),
         speakers:Object.fromEntries(rows.filter(([,v])=>v.speaker).map(([i,v])=>[i,v.speaker]))});
       for(const [i,v] of rows)if(this.dirty.get(i)===v)this.dirty.delete(i);
       if(!this.open)return;
+      updateMaterialChanges(this,r);
       $('saved').textContent=this.dirty.size?t('保存中…'):t('保存済み');
       $('saved').className='';
       $('retry').hidden=true;
@@ -207,6 +211,7 @@ async function openNote(job){
   const data=await api('/jobs/'+job.id+'/note');
   if(note)return;
   note=new NoteSession(data,job);
+  openNoteMaterials(note);
   hearWish='clear';
   showName();
   $('noteEnd').textContent=(job.quality&&!job.quality.model?t('AIによる校正をしていない文字起こしです。'):job.quality?.missed?job.quality.missed+t('区間は校正できず、認識結果をそのまま載せています。'):t('AIによる文字起こしです。'))+t('人名・数字・決定事項は音声でご確認ください。');
@@ -240,6 +245,7 @@ function showName(){
 function drawSections(){
   note.rows=[];
   $('sections').replaceChildren(...note.parts.map(makeSection));
+  drawMaterialChanges(note);
   countDoubts();
 }
 function reviewReason(reason){
@@ -277,7 +283,7 @@ function doubtsOf(i,field){
       try{
         if(!await n.flush())return;
         const r=await api(noteUrl(n)+'/doubts','POST',JSON.stringify({id:d.id,use:true,version:n.version}));
-        n.version=r.version;showNew(n,r.index,r.text);gone();
+        n.version=r.version;showNew(n,r.index,r.text);updateMaterialChanges(n,r);gone();
       }finally{field.readOnly=false;if(undo)undo.disabled=false}
     }),button(t('無視'),'','',done));
     box.append(node('b','',t('抜けの可能性')),line,acts);
@@ -381,7 +387,7 @@ async function change(n,send,then){
     if(!await n.flush()||n!==note)return;
     const r=await send();
     if(!n.open)return;
-    n.parts=r.parts;n.doubts=r.doubts;n.lastJoin=null;
+    n.parts=r.parts;n.doubts=r.doubts;n.material_changes=r.material_changes;n.lastJoin=null;
     const top=$('reader').scrollTop,ready=$('dockTotal').textContent&&!$('dock').hidden;
     const going=n.selected>=0&&!n.flow;
     n.selected=-1;drawSections();
@@ -459,7 +465,7 @@ async function closeNote(automatic=false){
     if(!confirm(t('未保存の修正を破棄して閉じますか？')))return false;
   }
   commitDrop(true);
-  for(const id of ['saveBox','speakerBox','glossary','formatBox','voicesBox','redoBox','reader'])$(id).close();
+  for(const id of ['saveBox','speakerBox','glossary','formatBox','voicesBox','materialsBox','redoBox','reader'])$(id).close();
   return true;
 }
 function timestamp(t){
@@ -797,6 +803,7 @@ function attachPlayer(file){
   releasePlayer();
   n.flow=false;$('dock').hidden=true;
   for(const row of n.rows)row.play.disabled=true;
+  for(const b of $('materialRows').querySelectorAll('.hear'))b.disabled=!file&&!n.job.hasAudio;
   $('relink').textContent=isVideo(n.job.name)?t('音声付きノート・元動画を選ぶ'):t('音声付きノート・元音声を選ぶ');
   if(!file&&!n.job.hasAudio){
     $('reader').classList.add('noHear');
@@ -826,6 +833,7 @@ function attachPlayer(file){
       updateTime(row);
       row.play.disabled=false;
     }
+    if(n.material_changes?.some(m=>!n.parts[m.index].end))drawMaterialChanges(n);
   };
   a.onpause=a.onplay=()=>{paintPlayer();paintDock()};
   a.onended=()=>{n.flow=false;selectRow(-1);paintDock()};
@@ -1286,6 +1294,8 @@ function setupNotes(){
     leaveSearch();
     $('overviewPane').replaceChildren();
     $('sections').replaceChildren();
+    $('noteMaterialPick').onchange=null;
+    $('materialList').replaceChildren();$('materialRows').replaceChildren();$('materialStatus').textContent='';
     $('renameNote').firstElementChild.textContent=$('noteName').value='';
     for(const id of ['noteMeta','minutesText','instruction','minutesState'])$(id).textContent='';
     $('instruction').value='';

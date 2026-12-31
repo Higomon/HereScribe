@@ -12,6 +12,7 @@ function pickSections(on,first=-1){
   $('redoBar').hidden=!on;
   for(const box of $('sections').querySelectorAll('.pick'))box.remove();
   for(const row of n.rows)row.section.querySelector('.edit').inert=on;  // 選んでいる間は、本文を直せない
+  setupRedoMaterials(n,on);
   if(!on)return;
   hush();
   if(n.rows.length===1)first=0;  // 1 つしかなければ、選ぶまでもない
@@ -52,7 +53,7 @@ async function runRedo(){
   $('redoRun').disabled=true;
   try{
     if(!await n.flush())throw Object.assign(new Error(),{code:409});
-    await api(noteUrl(n)+'/redo','POST',JSON.stringify({version:n.version,sections,...{none:{terms:[]},file:{terms:redoWords?.rows}}[$('redoTerms').value]}));
+    await api(noteUrl(n)+'/redo','POST',JSON.stringify({version:n.version,sections,...redoMaterialModel(),...{none:{terms:[]},file:{terms:redoWords?.rows}}[$('redoTerms').value]}));
     n.reviewed=false;
     Object.assign(n.job,{kind:'redo',state:'queued',redo:false});
     if(n===note){pickSections(false);syncRedo()}  // 待つ間に別のノートを開いていれば、そちらの画面は変えない
@@ -66,12 +67,12 @@ function syncRedo(){
   const n=note,j=n.job,busy=redoing(j);
   $('redoText').textContent=j.redo?t('結果を確認'):t('再文字起こし');
   $('redoOpen').hidden=n.page!=='text'||!j.hasAudio||!!j.imported;
-  $('redoOpen').disabled=['queued','running','restarting','stopping'].includes(j.state);
+  $('redoOpen').disabled=!!n.sendingMaterials||['queued','running','restarting','stopping'].includes(j.state);
   $('reader').classList.toggle('canRedo',n.page==='text'&&!!j.hasAudio&&!j.imported&&!j.redo&&!$('redoOpen').disabled);
   $('reader').classList.toggle('redoing',busy);
   if(busy){
     $('noteETA').hidden=true;
-    $('redoCount').textContent=j.state==='queued'?t('再文字起こしの順番待ち'):t('再文字起こし中 ')+(j.percent||0)+'%';
+    $('redoCount').textContent=j.state==='queued'?t('再文字起こしの順番待ち'):j.stage==='資料を読んでいます'?say(j.stage):t('再文字起こし中 ')+(j.percent||0)+'%';
     $('redoStop').disabled=j.state==='stopping';
   }
   if(busy||n.redoing)$('redoBar').hidden=!busy;
@@ -126,6 +127,7 @@ async function reviewRedo(){
       const done=await api(noteUrl(n)+'/redo','PUT',JSON.stringify({id,version,rows:used.map(r=>rows.indexOf(r))}));
       n.version=done.version;n.job.redo=false;
       for(const [i,text] of Object.entries(done.texts))showNew(n,Number(i),text);
+      updateMaterialChanges(n,done);
       refresh();
     }catch(e){message(problem(e))}
     $('redoBox').close();

@@ -63,6 +63,7 @@ PAGES = {
     "/notes.js": "notes.js",
     "/documents.js": "documents.js",
     "/redo.js": "redo.js",
+    "/materials.js": "materials.js",
     "/formats.js": "formats.js",
     "/backup.js": "backup.js",
     "/sounds.js": "sounds.js",

@@ -9,6 +9,15 @@ let lang=(()=>{
 })();
 let locale;
 const EN={
+  '会議資料':'Meeting materials','校正なし・会議資料は未使用':'Correction off · Meeting materials won’t be used',
+  '使えない資料を外して開始':'Remove unusable files and start','開く':'Open','使用済み':'Used','元ファイルなし':'Original unavailable','文字と用語':'Text and terms',
+  '会議資料を外しますか？':'Remove this meeting material?','ノート内の写し・文字・用語を削除':'Deletes the copy, text and terms in this note',
+  '資料の表記に直した語　':'Corrections from meeting materials · ',
+  '壊れている':'Damaged file','パスワード付き':'Password protected','拡張子と中身が不一致':'File type and extension don’t match',
+  '大きすぎる':'File too large','読み取り時間の上限超過':'Reading timed out','文字のない PDF（画像だけ）':'Image-only PDF (no text)','文字なし':'No text',
+  '校正用のAIなし':'No AI for correction','用語なし':'No terms found','用語の抽出に失敗':'Term extraction failed','校正に失敗':'Correction failed',
+  '一部だけ読めた':'Partially read','（画像のみのページ ':' (image-only pages: ','容量のため文字を省略':'Text omitted due to size limit',
+  '読み取りに失敗':'Couldn’t read file','空のファイル':'Empty file','形式か名前が不正':'Invalid file type or name','空き容量不足':'Not enough space','送信に失敗':'Upload failed',
   'ノート一覧に戻る':'Back to notes','概要':'Overview','会話記録':'Conversation','作成文書':'Documents','すべて':'All','未分類':'Unclassified',
   '元の録音 ':'Source file ','AIによる下書き':'AI draft','振り返り':'Recap','決定事項':'Decisions','約束・依頼':'Commitments and requests','要約を開く':'Open summary','要約を作る':'Create summary',
   '要約を作ると、ここで振り返れます。':'Create a summary to see it here.',
@@ -369,6 +378,7 @@ const EN={
 };
 // Mac の側（Python）から届く文。
 const SERVER={
+  '資料を読んでいます':'Reading meeting materials',
   '録音が見つかりません。保存先をつないで、もう一度お試しください。':'The recording was not found. Connect its location and try again.','HereScribeを終了できず、更新を中止しました。もう一度お試しください。':'HereScribe could not be closed, so the update was cancelled. Please try again.',
   '配布元を確認できません。通信を確かめてください。':'Cannot check for updates. Check your internet connection.','配布元のものと確かめられないため、使いませんでした。':'The update could not be verified, so it was not used.',
   '更新の用意ができませんでした。通信と空き容量を確かめてください。':'The update could not be prepared. Check your connection and free space.','新しい版を開けなかったため、前の版に戻しました。':'The new version did not open, so the previous one was restored.',

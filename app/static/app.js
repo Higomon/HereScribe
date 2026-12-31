@@ -77,7 +77,7 @@ const message=(text,success=false)=>{
 async function api(path,method='GET',body=null,version=null){
   const headers={'X-Voice':'1'};
   if(version!==null)headers['X-Note-Version']=version;
-  const sound=method==='GET'&&/\/(audio|clear)$/.test(path);
+  const sound=method==='GET'&&/\/(audio|clear|original)$/.test(path);
   await opened;
   const res=await fetch('.'+path,{method,headers,body,cache:'no-store',signal:AbortSignal.timeout(sound||path==='/search'||method==='POST'&&/^\/(auto|place)$/.test(path)?610000:away?40000:12000)});
   if(!res.ok){
@@ -99,7 +99,7 @@ function reset(){
   $('audio').removeAttribute('src');
   $('audio').load();
   if(blob) URL.revokeObjectURL(blob);
-  file=blob=attachment=null;batch=[];showOptions();
+  file=blob=attachment=null;batch=[];meetingFiles.clear();showOptions();
   $('cap').selectedIndex=0;
   chooseDefaultCorrector();
   $('pick').value='';
@@ -125,6 +125,7 @@ function choose(files){
     URL.revokeObjectURL(blob);
   }
   $('notice').textContent='';
+  meetingFiles.clear();
   batch=audio.length>1?audio:[];
   file=batch.length?{name:batch.length+t('件の録音'),size:batch.reduce((n,f)=>n+f.size,0)}:audio[0];
   showOptions();
@@ -172,7 +173,7 @@ function speechStep(job){
   if(stage==='変換'||stage==='区切り')return t('音声を準備中');
   if(stage==='校正')return t('文章を校正中');
   if(stage.includes('話者'))return t('話者を識別中');
-  if(stage==='再生用MP3を作成中'||stage==='ノートの名前を作成中')return say(stage);
+  if(stage==='資料を読んでいます'||stage==='再生用MP3を作成中'||stage==='ノートの名前を作成中')return say(stage);
   return stage?t('文字起こし中'):t('処理を開始中');
 }
 function taskHint(job){
@@ -241,6 +242,9 @@ async function cancelUpload(id){
   xhr.canceled=true;
   xhr.abort();
   if(tracked?.id===id)trackUpload(null);
+  await discardUpload(id);
+}
+async function discardUpload(id){
   try{
     await api('/jobs/'+id,'DELETE');
   }catch(e){
@@ -338,7 +342,7 @@ async function start(event,again){
   let sending;
   renderDictionary();
   try{
-    const same=!batch.length&&!again&&await sameNote(f);
+    const same=!batch.length&&!again&&!meetingFiles.hasUnusable&&await sameNote(f);
     if(file!==f)return;
     if(same){
       askSame(same,()=>start(null,true));
@@ -349,9 +353,11 @@ async function start(event,again){
     $('audio').pause();
     const options={terms,maxSpeakers,corrector,language:$('language').value};
     if(batch.length){const files=batch;reset();sending=sendBatch(files,options);return}
+    meetingFiles.prepare();
     trackUpload({id:null,state:'ready'});
     const {id}=await api('/jobs','POST',JSON.stringify({name:f.name,size:f.size,...options}));
     tracked.id=id;
+    if(meetingFiles.items.length&&!await meetingFiles.send(id))return;
     sending=send(id,f);
   }catch(e){trackUpload(null);message(problem(e))}
   finally{Promise.resolve(sending).finally(rest);submitting=false;renderDictionary();refresh()}
@@ -388,8 +394,9 @@ async function start(event,again){
   });
   window.ondragover=e=>{e.preventDefault();$('drop').classList.add('active')};
   window.ondragleave=e=>{if(!e.relatedTarget)$('drop').classList.remove('active')};
-  window.ondrop=e=>{e.preventDefault();$('drop').classList.remove('active');if(!document.querySelector('dialog[open]'))choose(e.dataTransfer.files)};
+  window.ondrop=e=>{e.preventDefault();$('drop').classList.remove('active');if(!document.querySelector('dialog[open]')&&!meetingFiles.drop(e.dataTransfer.files))choose(e.dataTransfer.files)};
   for(let i=1;i<8;i++)$('cap').add(new Option(i+t('人'),i));
+  setupMaterials();
   setupNotes();
   setupSearch();
   updateStart();
@@ -839,6 +846,7 @@ function updateStart(){
   $('start').disabled=!!(file&&file.size>(availableBytes??Infinity))||!!tracked||submitting||!!(attachment&&!attachment.rows);
   $('language').disabled=$('cap').disabled=$('corrector').disabled=submitting||!!tracked;
   $('nextFile').disabled=submitting;
+  meetingFiles.update();
 }
 function renderDictionary(){
   if(tracked){updateStart();return}
@@ -1509,7 +1517,7 @@ function relabel(){
     for(const j of latest.items){const row=$('j-'+j.id);if(row&&!row.inert)render(j,row)}
   }
   if(tracked)paintUpload(latest?.items.find(j=>j.id===tracked.id)||tracked);
-  renderDictionary();rewriteMenu();
+  meetingFiles.draw();renderDictionary();rewriteMenu();
 }
 const markLanguage=()=>{for(const b of $('languages').children)b.setAttribute('aria-pressed',String(b.lang===lang))};
 // 音声のフォルダも、この言語の名前で作る。音声が入ったあとは変わらない。
