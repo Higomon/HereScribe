@@ -5,6 +5,9 @@ import re
 import audio_files
 import config as config_file
 import ollama
+import minutes
+import report_materials
+import report_numbers
 
 NAMES = {
     "summary": "要約",
@@ -45,13 +48,13 @@ DEFAULTS = {
 【次にすること】
 ・〔すること〕（担当：〔名前〕、期限：〔日付〕）""",
     "minutes": """決まり
-・欠席者が次に動けるよう、1項目1件、80字以内。空の見出しは「なし」
-・同じ件の最後の回答・訂正まで読み、同じ内容は1か所だけに書く
+・欠席者が次に動けるよう、理由、条件、数値、手順まで書く。1項目1件、160字以内。空の見出しは「なし」
+・同じ件の最後の回答・訂正まで読み、同じ内容は1か所だけに書く。根拠の時刻は1項目につき重要なものを3つまで
 ・決定事項：この場で採用・変更を明言、または合意した内容だけ。既定の連絡、例示、意向は除く
-・今後の対応：会議後の依頼・引き受け・決定に伴う具体的作業。担当や期限がなくても作業が明確なら載せる。完了済みは除く
+・今後の対応：会議後の依頼・引き受け・決定に伴う具体的作業。何についての作業かも明記する。担当や期限がなくても作業が明確なら載せる。完了済みは除く
 ・担当は依頼先か引受人。役割や部署、「該当者」も可。その場の全員への頼みは「出席者」。頼んだ本人と取り違えない。資料にない話者番号は作らない。期限は作業の締切だけ。担当・期限の不明分は「未定」
 ・保留事項：結論が出なかった点と選択肢。回答済みの質問は除く
-・議題ごとの要点：同じ話題をまとめ初出順に12議題まで、各4点まで。重要な連絡・日程・数値、主な案と理由、異論・懸念を優先。決定や作業の再掲、雑談、私生活は省く
+・議題ごとの要点：話に出た議題を初出順にすべて載せる。同じ話題や関連する小さな連絡は共通の見出しにまとめる。日程・数値、主な案と理由、異論・懸念を具体的に書く。「報告があった」だけの行、決定や作業の再掲、雑談、私生活は省く
 ・意味の通らない語は文脈で確かな場合だけ直す。重要なら分かる範囲に「（要確認）」を付け、ほかは省く
 ・次回は末尾まで確認し、この会議の次回だけを書く。つじつまの合わない日時には「（要確認）」を付ける。概要でも案と決定を区別する
 
@@ -236,15 +239,15 @@ KEY POINTS
 NEXT STEPS
 - <Task> (Owner: <name>, Due: <date>)""",
     "minutes": """Rules
-- Write so that someone who was not there can take the next step. One matter per item, 40 words or less. Write "None" under a heading with nothing to report
-- Read to the last answer or correction on each matter, and write the same thing in one place only
-- Decisions: only what was clearly adopted, changed or agreed on this occasion. Leave out notices of existing rules, examples and intentions
-- Action items: concrete tasks asked for, taken on, or needed for a decision after the meeting. If the task is clear, list it even without an owner or deadline. Leave out finished tasks
-- Owner: the person asked or who took it on, not who asked. A role is fine; "Everyone" if all present were asked. Do not invent speaker numbers. Due: only the date the task is due. Write "TBD" if unknown
-- Open issues: points without a conclusion, and the options. Leave out questions that were answered
-- Topics: group what was said about the same subject, in the order it first came up, up to 12 topics and four points each. Give priority to important notices, dates and figures, the main ideas with their reasons, objections and worries. Leave out repeats of decisions and tasks, small talk and private matters
-- Correct a misheard word only if the context makes it certain. If it matters, add "(to be checked)" to the part you understand; otherwise leave it out
-- Next meeting: check to the very end. Add "(to be checked)" if the date or time does not add up. Keep ideas and decisions apart in the overview too
+- Help absent readers act. Use one item per matter, up to 60 words. Include reasons, conditions, figures and steps. Write "None" under empty headings
+- Check final replies and corrections. State each fact once. Cite up to three key recording times per item
+- Decisions: only what was clearly adopted, changed or agreed here. Exclude earlier rules, examples and intentions
+- Action items: name the subject of every concrete task requested, accepted or needed after the meeting, even without an owner or deadline. Omit finished work
+- Owner: name whoever was asked or agreed to act. A role or department is fine. Use "Everyone" for all present. Do not invent speaker numbers. Due means the task deadline. Use "TBD" for unknowns
+- Open issues: unresolved questions and options. Omit answered questions
+- Topics: cover all topics in order of first mention. Group related minor items together. Give specific notices, dates, figures, proposals, reasons, objections and concerns. Omit empty lines like "an update was given", repeated decisions or tasks, small talk and private matters
+- Correct misheard words only when certain. Mark important uncertainties "(to be checked)" and omit other unclear words
+- Next meeting: read to the end. Mark inconsistent dates or times "(to be checked)". Distinguish proposals from decisions in the overview too
 
 Layout
 OVERVIEW
@@ -531,12 +534,15 @@ def settings(data):
     return config
 
 
+CUT = "AI の回答が途中で切れました。別のモデルでお試しください。"
+
+
 def ask(model, prompt, body, words):
     # 本文に波かっこがあっても崩れないよう、format ではなく置き換えで入れる。
     question = words["question"].replace("{prompt}", prompt).replace("{body}", body)
     text, reason = ollama.generate(model, question, system=words["system"], temperature=0.1)
     if not text or reason == "length":
-        raise ollama.OllamaError("AI の回答が途中で切れました。別のモデルでお試しください。")
+        raise ollama.OllamaError(CUT)
     return text
 
 
@@ -563,13 +569,13 @@ def caution(body, parts, unsure, language="ja"):
     return body
 
 
-def split(body):
+def split(body, size=LIMIT):
     """なるべく発言の境目で分ける。"""
     chunks, offset = [], 0
     while offset < len(body):
-        end = min(offset + LIMIT, len(body))
+        end = min(offset + size, len(body))
         if end < len(body):
-            boundary = body.rfind("\n[", offset + LIMIT // 2, end)
+            boundary = body.rfind("\n[", offset + size // 2, end)
             if boundary > offset:
                 end = boundary + 1
         chunks.append(body[offset:end])
@@ -591,21 +597,171 @@ def times_last(text):
     return "\n".join(map(tidy, text.split("\n")))
 
 
-def generate(body, config, progress, language="ja"):
+def _divide(text, size):
+    """要点は行単位で分ける。長すぎる1行も末尾まで渡す。"""
+    start = 0
+    while start < len(text):
+        end = start + size
+        if end < len(text):
+            end = text.rfind("\n", start + size // 2, end) + 1 or end
+        yield text[start:end]
+        start = end
+
+
+def _halves(text, limit=None):
+    """途切れた範囲だけを、中央に近い行末で二分する。"""
+    mid = len(text) // 2
+    if not mid:
+        return [text]
+    edge = max(mid // 2 + 1, len(text) - (limit or len(text)))
+    breaks = [m.end() for m in re.finditer("\n", text) if edge <= m.end() <= len(text) - edge]
+    at = min(breaks, key=lambda n: abs(n - mid), default=mid)
+    return [text[:at], text[at:]]
+
+
+def _compose(body, opts, words, language, pages, standard, progress):
+    """標準議事録、または資料がある文書。抜き出しの初回だけ資料を渡す。"""
+    template = opts["template"]
+    reference = report_materials.Reference(pages) if pages else None
+    extract = LANGUAGES[language]["extract"]
+    if standard:
+        extract = extract.rsplit("\n", 1)[0] + "\n" + minutes.DETAIL[language]
+    extract = extract.replace("{prompt}", template)
+    guide = report_materials.GUIDE[language]
+    # 1字1トークンを目安に、システム文、質問の枠、モデル固有の区切りの分を先に引く。
+    room = config_file.values["num_ctx"] - len(words["system"]) - len(words["question"]) - 512
+
+    def capacity(prompt):
+        free = room - len(prompt)
+        return free - min(8192, free // 3)
+
+    def request(prompt, source):
+        limit = min(8192, room - len(prompt) - len(source))
+        if limit < 1:
+            raise ollama.OllamaError("本文が長すぎて、文書にまとめられませんでした。")
+        question = words["question"].format(body=source, prompt=prompt)
+        text, reason = ollama.generate(opts["model"], question, system=words["system"], temperature=0.1, limit=limit)
+        if not text.strip() or reason in ("length", "error"):
+            return None
+        return text
+
+    def read(chunk, ref, retries=2):
+        prompt = extract
+        if ref:
+            excerpt = ref.select(chunk, material_limit)
+            prompt = guide.format(excerpt, extract=extract)
+        text = request(prompt, chunk)
+        if text is not None:
+            return text
+        if not retries:
+            raise ollama.OllamaError(CUT)
+        return "\n".join(read(part, ref, retries - 1) for part in _halves(chunk))
+
+    stage = title(opts["kind"]) + "を作成中"
+    document = minutes.Document(language) if standard else None
+    core = minutes.layout(template, language, minutes.CORE) if standard else template
+
+    def finish(source, fields, retries=2):
+        prompt = minutes.layout(template, language, fields) if fields else template
+        text = request(prompt, source)
+        if text is not None:
+            if document:
+                document.add(text, fields)
+            return text
+        if not retries:
+            raise ollama.OllamaError(CUT)
+        if len(fields) > 1:
+            # 決定・依頼には最後の訂正まで必要なので、発言ではなく欄を分ける。
+            mid = len(fields) // 2
+            finish(source, fields[:mid], retries - 1)
+            finish(source, fields[mid:], retries - 1)
+        elif fields == minutes.TOPICS:
+            for part in _halves(source):
+                finish(part, fields, retries - 1)
+        else:
+            return finish(source, fields, retries - 1)
+
+    if not reference and len(body) <= min(LIMIT, capacity(template)):
+        progress(stage, 90)
+        finish(body, tuple(range(6)))
+        return document.render()
+
+    if reference and capacity(extract + "\n\n" + guide) < 512:
+        # 最小の文脈で長い独自様式を使うときも、様式そのものは一字も削らない。
+        brief = ("後で次の文書を作るため、必要な発言を時刻つきで短く抜き出す。依頼・数値・訂正を残す。"
+                 if language == "ja" else
+                 "Extract short timestamped notes for the following document. Preserve requests, figures and corrections.")
+        extract = brief + "\n<<<\n" + template + "\n>>>"
+    available = capacity(extract + ("\n\n" + guide if reference else ""))
+    if available < 2:
+        raise ollama.OllamaError("本文が長すぎて、文書にまとめられませんでした。")
+    material_limit = 0
+    if reference:
+        material_limit = min(4500, max(available // 4, available - LIMIT))
+    # 短い資料でも、次第の優先枠は実際の資料の長さではなく、渡せる上限から決める。
+    reserved = min(material_limit, sum(len(s) + 1 for s in reference.parts)) if reference else 0
+    size = min(LIMIT, available - reserved)
+    chunks = split(body, size)
+    notes = []
+    for i, chunk in enumerate(chunks):
+        progress(f"発言を整理中（{i + 1}/{len(chunks)}）", int(65 * i / len(chunks)))
+        notes.append(read(chunk, reference))
+    all_notes = summary = "\n".join(notes)
+    # 全体が入らないときだけ再整理。議題には最初に拾った詳細を残す。
+    for turn in range(5):
+        if len(summary) <= capacity(core):
+            break
+        progress(stage, 65 + turn * 2)
+        parts = _divide(summary, min(LIMIT, capacity(extract)))
+        shorter = "\n".join(read(part, None) for part in parts)
+        if len(shorter) >= len(summary):
+            break
+        summary = shorter
+    if len(summary) > capacity(core):
+        raise ollama.OllamaError("本文が長すぎて、文書にまとめられませんでした。")
+    if not standard:
+        progress(stage, 90)
+        return finish(summary, ())
+    progress(stage, 75)
+    finish(summary, minutes.CORE)
+    size = min(4500, capacity(minutes.layout(template, language, minutes.TOPICS)))
+    groups = list(_divide(all_notes, size))
+    if len(groups) > 1 and len(groups[-1]) < size // 2:
+        groups[-2:] = _halves("".join(groups[-2:]), size)
+    for i, group in enumerate(groups):
+        progress(stage, 85 + int(14 * (i + 1) / (len(groups) + 1)))
+        finish(group, minutes.TOPICS)
+    return document.render()
+
+
+def generate(body, config, progress, language="ja", materials=None):
     words = LANGUAGES[language]
     opts = settings(config)
+    if opts["kind"] == "minutes" and "template" not in config:
+        opts["template"] = words["defaults"]["minutes"]
     model, prompt = opts["model"], opts["template"]
     source = body
     if any(mark.partition("{0}")[0] in body for mark in UNHEARD[language]):
         words = dict(words, extract=words["extract"] + CAUTION[language], question=words["question"] + CAUTION[language])
     if not body.strip():
         raise ollama.OllamaError("本文が空のため、文書を作れません。")
+    pages = [page for page in materials or () if page.strip()]
+    standard = opts["kind"] == "minutes" and config.get("template", prompt) == words["defaults"]["minutes"]
+
+    def complete(made):
+        text = check_times(LISTED.sub(r"\1] [", made), source)
+        text = times_last(text) if re.search("時刻|time", prompt, re.I) else CITED.sub("", text)
+        if pages:
+            text = report_numbers.mark(text, source, pages, language)
+        return text + "\n"
+
+    if standard or pages:
+        return complete(_compose(body, opts, words, language, pages, standard, progress))
     limit = LIMIT
     for _ in range(6):
         if len(body) <= limit:
             progress(title(opts["kind"]) + "を作成中", 90)
-            text = check_times(LISTED.sub(r"\1] [", ask(model, prompt, body, words)), source)
-            return (times_last(text) if re.search("時刻|time", prompt, re.I) else CITED.sub("", text)) + "\n"
+            return complete(ask(model, prompt, body, words))
         chunks, pieces = split(body), []
         for i, chunk in enumerate(chunks):
             progress(f"発言を整理中（{i + 1}/{len(chunks)}）", int(85 * i / len(chunks)))
