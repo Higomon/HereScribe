@@ -142,7 +142,8 @@ def ensure_local(model):
         raise OllamaError("外部に送信するモデルは使えません。")
 
 
-def generate(model, prompt, *, system=None, temperature=0, limit=4096, timeout=900, cancel=None, as_json=False):
+def generate(model, prompt, *, system=None, temperature=0, limit=4096, timeout=900, cancel=None,
+             as_json=False, keep_lines=False):
     """(本文, 終わった理由) を返す。校正と文書作成で文脈の長さをそろえ、モデルの読み直しを避ける。"""
     body = dict(
         model=model,
@@ -160,7 +161,8 @@ def generate(model, prompt, *, system=None, temperature=0, limit=4096, timeout=9
     answer = call("POST", "/api/generate", body, timeout, **({"cancel": cancel} if cancel else {}))
     if answer.get("remote_host") or answer.get("remote_model"):
         raise OllamaError("外部に送信するモデルは使えません。")
-    return str(answer.get("response") or "").strip(), str(answer.get("done_reason") or "")
+    text = str(answer.get("response") or "")
+    return (text if keep_lines else text.strip()), str(answer.get("done_reason") or "")
 
 
 def release(model):

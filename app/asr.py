@@ -590,7 +590,7 @@ def refill(answer, cands, language, ask):
     return dropped.restore(answer, dropped.find(cands, answer, language), language)
 
 
-def correct(recognized, model, progress, glossary=None, around=None):
+def correct(recognized, model, progress, glossary=None, around=None, *, material_terms=None):
     """区間ごとに候補を 1 本にする。失敗した区間は残った候補の先頭を使う。model が無ければ校正しない。
 
     around（前後の文の一覧）が無ければ、隣の区間の認識結果を前後の文として見せる。
@@ -601,6 +601,12 @@ def correct(recognized, model, progress, glossary=None, around=None):
     english = recognized.get("language") == "en"
     language, make = ("en", fuse_prompt_en) if english else ("ja", fuse_prompt)
     extra = terms.hint(glossary, language)
+    guide, changes = None, {}
+    if model and material_terms:
+        from material_correction import Guide
+
+        ollama.ensure_local(model)
+        guide = Guide(material_terms, glossary, language)
     nothing = ("(unknown)", "(unknown)") if english else ("（この前は不明）", "（この後は不明）")
     texts, lost, kept, misses = [], [], 0, 0
     for i, chunk in enumerate(chunks):
@@ -611,21 +617,24 @@ def correct(recognized, model, progress, glossary=None, around=None):
             after = first[i + 1][:180] if i + 1 < len(first) else nothing[1]
             if around:
                 before, after = (x or y for x, y in zip(around[i], nothing))
+            hints = extra + guide.hint(heard) if guide else extra
             try:
                 if misses >= 3:
                     raise ollama.OllamaError("校正を中断しました。")
-                answer, reason = ollama.generate(model, make(heard, before, after, extra))
+                answer, reason = ollama.generate(model, make(heard, before, after, hints))
                 misses = 0
             except ollama.OllamaError as exc:
                 print(exc, file=sys.stderr, flush=True)
                 answer, reason = "", "error"
                 misses += 1
             if answer and reason != "length" and not too_long(answer, heard):
-                text = refill(answer, heard, language, lambda more: ollama.generate(model, make(heard, before, after, extra + more)))
+                text = refill(answer, heard, language, lambda more: ollama.generate(model, make(heard, before, after, hints + more)))
+                if guide:
+                    text, changes[i] = guide.check(text, heard)
             else:
                 kept += 1
         if glossary:
-            text = terms.apply_pairs(text, glossary["pairs"], language)[0]
+            text = terms.apply_pairs(text, glossary["pairs"], language, changes.get(i))[0]
         texts.append(text)
         lost.append(dropped.find(heard, text, language) if model and text else [])
     result = dict(
@@ -637,7 +646,9 @@ def correct(recognized, model, progress, glossary=None, around=None):
         model=model,
         uncorrected=kept,
     )
-    for row, raw in zip(result["chunks"], recognized["chunks"]):
+    for i, (row, raw) in enumerate(zip(result["chunks"], recognized["chunks"])):
+        if changes.get(i):
+            row["material_changes"] = changes[i]
         if row["text"].strip() and raw.get("review"):
             row["review"] = raw["review"]
         if not row["text"].strip() and (left := omitted(raw)):

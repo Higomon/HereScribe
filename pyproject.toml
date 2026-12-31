@@ -11,6 +11,7 @@ dependencies = [
   "scipy==1.18.1",
   "sudachipy==0.7.0",
   "sudachidict-core==20261015",
+  "pypdf==7.4.2",
   # Apple シリコン
   "mlx-audio==0.5.7; sys_platform == 'darwin'",
   "mlx-whisper==0.4.3; sys_platform == 'darwin'",

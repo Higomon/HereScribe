@@ -66,13 +66,22 @@ def parse(raw):
     return {"terms": terms, "pairs": pairs}
 
 
-def apply_pairs(text, pairs, language="ja"):
+def apply_pairs(text, pairs, language="ja", changes=None):
     """長い語から 1 回だけ置き換える。A→B→C と連鎖しない。英語では、単語の途中を置き換えない。"""
     if not pairs or not text:
         return text, 0
     table = dict(pairs)
     words = "|".join(map(re.escape, sorted(table, key=len, reverse=True)))
     pattern = re.compile(rf"(?<!\w)(?:{words})(?!\w)" if language == "en" else words)
+    if changes:
+        # 最終本文に位置を合わせる。辞書で上書きされた資料の印は残さない。
+        for match in reversed(list(pattern.finditer(text))):
+            delta = len(table[match[0]]) - len(match[0])
+            changes[:] = [c for c in changes if c["end"] <= match.start() or c["at"] >= match.end()]
+            for change in changes:
+                if change["at"] >= match.end():
+                    change["at"] += delta
+                    change["end"] += delta
     return pattern.subn(lambda m: table[m.group(0)], text)
 
 
