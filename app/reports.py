@@ -3,6 +3,7 @@
 import re
 
 import audio_files
+import config as config_file
 import ollama
 
 NAMES = {
@@ -48,11 +49,11 @@ DEFAULTS = {
 ・同じ件の最後の回答・訂正まで読み、同じ内容は1か所だけに書く
 ・決定事項：この場で採用・変更を明言、または合意した内容だけ。既定の連絡、例示、意向は除く
 ・今後の対応：会議後の依頼・引き受け・決定に伴う具体的作業。担当や期限がなくても作業が明確なら載せる。完了済みは除く
-・担当は依頼先か引受人。役割も可。資料にない話者番号は作らない。期限は作業の締切だけ。担当・期限の不明分は「未定」
+・担当は依頼先か引受人。役割や部署、「該当者」も可。その場の全員への頼みは「出席者」。頼んだ本人と取り違えない。資料にない話者番号は作らない。期限は作業の締切だけ。担当・期限の不明分は「未定」
 ・保留事項：結論が出なかった点と選択肢。回答済みの質問は除く
 ・議題ごとの要点：同じ話題をまとめ初出順に12議題まで、各4点まで。重要な連絡・日程・数値、主な案と理由、異論・懸念を優先。決定や作業の再掲、雑談、私生活は省く
 ・意味の通らない語は文脈で確かな場合だけ直す。重要なら分かる範囲に「（要確認）」を付け、ほかは省く
-・次回は末尾まで確認し、この会議の次回だけを書く。概要でも案と決定を区別する
+・次回は末尾まで確認し、この会議の次回だけを書く。つじつまの合わない日時には「（要確認）」を付ける。概要でも案と決定を区別する
 
 様式
 【概要】
@@ -239,11 +240,11 @@ NEXT STEPS
 - Read to the last answer or correction on each matter, and write the same thing in one place only
 - Decisions: only what was clearly adopted, changed or agreed on this occasion. Leave out notices of existing rules, examples and intentions
 - Action items: concrete tasks asked for, taken on, or needed for a decision after the meeting. If the task is clear, list it even without an owner or deadline. Leave out finished tasks
-- The owner is the person asked or the person who took it on; a role is fine. Do not invent speaker numbers. The deadline is only the date the task is due. Write "TBD" for an unknown owner or deadline
+- Owner: the person asked or who took it on, not who asked. A role is fine; "Everyone" if all present were asked. Do not invent speaker numbers. Due: only the date the task is due. Write "TBD" if unknown
 - Open issues: points without a conclusion, and the options. Leave out questions that were answered
 - Topics: group what was said about the same subject, in the order it first came up, up to 12 topics and four points each. Give priority to important notices, dates and figures, the main ideas with their reasons, objections and worries. Leave out repeats of decisions and tasks, small talk and private matters
 - Correct a misheard word only if the context makes it certain. If it matters, add "(to be checked)" to the part you understand; otherwise leave it out
-- For the next meeting, check to the very end, and write only the next session of this meeting. Keep ideas and decisions apart in the overview too
+- Next meeting: check to the very end. Add "(to be checked)" if the date or time does not add up. Keep ideas and decisions apart in the overview too
 
 Layout
 OVERVIEW
@@ -420,7 +421,7 @@ LANGUAGES = dict(
         "・発言先頭の時刻を写す。内容に件名を入れ、別件は分ける\n"
         "・決定はその場の採用・合意だけ。既定・完了は報告、希望は提案。後の回答・撤回・訂正も残し、変更は前後を書く\n"
         "・否定、条件、例外、数値、単位は原文どおり。数値には対象と必要な行動を添え、目安を上限や期限に変えない。意味があいまいなら推測せず（要確認）\n"
-        "・担当は依頼先か引受人。名前で呼ばれて引き受けた人は、その名前で書く。話者番号は作らない。期限は作業の締切だけ。通知日や実施日と分け、担当・期限の不明分は「－」\n"
+        "・担当は依頼先か引受人。役割や部署、「該当者」も可。その場の全員への頼みは「出席者」。頼んだ本人と取り違えない。名前で呼ばれて引き受けた人は、その名前で書く。話者番号は作らない。期限は作業の締切だけ。通知日や実施日と分け、担当・期限の不明分は「－」\n"
         "・依頼、締切、金額、安全や守秘の手順を優先し、終わりの挨拶のあとまで見て、次回の月・日・時刻を発言どおり残す。主な案・理由、異論、結論か未決点も残す。雑談と重複は省き、長ければ事例の細部を削る\n"
         "・全体で2000字以内。該当なしなら「なし」",
     ),
@@ -435,12 +436,13 @@ LANGUAGES = dict(
         "- Copy the time at the start of the statement. Name the subject in the content, and keep separate matters apart\n"
         "- A decision is only what was adopted or agreed on this occasion. Existing rules and finished work are reports, wishes are proposals. Keep later answers, withdrawals and corrections, and give both the old and the new version of a change\n"
         "- Keep negations, conditions, exceptions, figures and units as spoken. Say what each figure applies to and what it requires, and do not turn a rough guide into a limit or deadline. Do not guess at unclear words; add (to be checked)\n"
-        '- The owner is the person asked or the person who took it on, by name if they are addressed by name. Do not invent speaker numbers. The deadline is only the date the task is due, not the date of a notice or an event. Write "-" if unknown\n'
+        '- The owner is the person asked or the person who took it on, by name if they are addressed by name; a role or department is fine. If all those present were asked, write "Everyone". Do not confuse the owner with the person who asked. Do not invent speaker numbers. The deadline is only the date the task is due, not the date of a notice or an event. Write "-" if unknown\n'
         "- Give priority to requests, deadlines, amounts and procedures for safety or confidentiality. Read past the closing words and keep the month, day and time of the next meeting as spoken. Also keep the main ideas with their reasons, objections, and the conclusion or the open point. Leave out small talk and repeats, and cut details of examples first\n"
         '- 800 words or less in total. If nothing is needed, write only "None"',
     ),
 )
 LIMIT = 11000
+ANSWER = 8500  # 文脈の長さのうち、テンプレートと答えに残す分
 # 誤認識の印がある発言の、AI への見せ方。{0} は文字起こしの文。画面の本文や、保存する文書には出さない。
 # 文の前に短い印を付けるだけでは、咳を拾った「はい。」を承諾とみなすことがあった。
 UNHEARD = dict(
@@ -598,8 +600,9 @@ def generate(body, config, progress, language="ja"):
         words = dict(words, extract=words["extract"] + CAUTION[language], question=words["question"] + CAUTION[language])
     if not body.strip():
         raise ollama.OllamaError("本文が空のため、文書を作れません。")
+    limit = LIMIT
     for _ in range(6):
-        if len(body) <= LIMIT:
+        if len(body) <= limit:
             progress(title(opts["kind"]) + "を作成中", 90)
             text = check_times(LISTED.sub(r"\1] [", ask(model, prompt, body, words)), source)
             return (times_last(text) if re.search("時刻|time", prompt, re.I) else CITED.sub("", text)) + "\n"
@@ -607,10 +610,9 @@ def generate(body, config, progress, language="ja"):
         for i, chunk in enumerate(chunks):
             progress(f"発言を整理中（{i + 1}/{len(chunks)}）", int(85 * i / len(chunks)))
             pieces.append(ask(model, words["extract"].replace("{prompt}", prompt), chunk, words))
-        reduced = "\n".join(pieces)
-        if len(reduced) >= len(body):
-            break
-        body = reduced
+        # 抜き出した要点は、一度に渡せる長さならそのまま使う。もう一度抜き出すと、要点が落ちるか、縮まずに終わる
+        limit = max(LIMIT, min(2 * LIMIT, config_file.values["num_ctx"] - ANSWER))
+        body = min(body, "\n".join(pieces), key=len)  # 縮まなければ、もう一度試す
     raise ollama.OllamaError("本文が長すぎて、文書にまとめられませんでした。")
 
 

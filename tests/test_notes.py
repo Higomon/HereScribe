@@ -111,6 +111,17 @@ class Notes(unittest.TestCase):
             self.assertEqual(texts[-1], "要点\n要点\n要点")
             self.assertEqual(ask.call_args.args[1], config["template"])
 
+    def test_long_records_are_condensed_only_as_needed(self):
+        config = dict(kind="summary", template="議題ごとに整理", model=support.MODEL)
+        body = "あ" * 50_000
+        for lengths, calls in (((3000,) * 5, 6), ((11_000,) * 5 + (3000,) * 5, 11)):  # 一度で渡せる長さなら、要点を抜き出し直さない。縮まなければ、もう一度試す
+            answers = ["い" * n for n in lengths] + ["文書"]
+            with patch.object(reports, "ask", side_effect=answers) as ask:
+                self.assertEqual(reports.generate(body, config, lambda *_: None), "文書\n")
+                self.assertEqual(ask.call_count, calls)
+        with patch.object(reports, "ask", return_value="い" * 11_000), self.assertRaises(reports.ollama.OllamaError):
+            reports.generate(body, config, lambda *_: None)
+
 
 class Breaks(unittest.TestCase):
     """改行して話者を分ける、戻す、人数を決めて分け直す。"""

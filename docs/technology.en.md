@@ -131,7 +131,7 @@ Redoing a section transcribes only the pieces that contain it, compares the resu
 ## 6. Summaries, minutes and your own templates
 
 - Text of up to 11,000 characters goes to the LLM in one request, together with the template.
-- Longer text is split between utterances, the points the template needs are extracted from each part, and this repeats until the result fits.
+- Longer text is split between utterances, the points the template needs are extracted from each part, and the document is written from those points together. They are condensed once more only if they exceed 22,000 characters.
 - A statement mostly covered by a "Possible transcription error" mark is given to the LLM as a reply that could not be confirmed. A short label before the words was not enough: a cough heard as "yes" was still taken as acceptance, so the wording itself is changed.
 - Times cited in a document are checked against the transcript. **Times that do not appear there are removed.**
 
