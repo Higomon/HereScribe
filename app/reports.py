@@ -724,16 +724,18 @@ def _compose(body, opts, words, language, pages, standard, progress, *, all_page
             offset += len(chunk)
         collected = 15
     notes = []
+    turns = minutes.TurnTimes(body) if standard else None
     offset = 0
     for i, chunk in enumerate(chunks):
         progress(f"発言を整理中（{total - count + i + 1}/{total}）", collected + int((65 - collected) * i / count))
+        end = offset + len(chunk)
         if reference:
-            end = offset + len(chunk)
             chunk = corrections.replace(offset, end)
-            offset = end
         # 表記を直して長くなっても、資料と答えの分は空けておく。
         for part in _divide(chunk, available - reserved):
-            notes.append(read(part, reference))
+            text = read(part, reference)
+            notes.append(turns.align(text, offset, end) if turns else text)
+        offset = end
     all_notes = summary = "\n".join(notes)
     # 全体が入らないときだけ再整理。議題には最初に拾った詳細を残す。
     for turn in range(5):

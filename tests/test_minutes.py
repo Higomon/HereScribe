@@ -1,5 +1,6 @@
 """資料と発言はすべて架空。Ollama に届く文と、画面に渡す文書を調べる。"""
 
+import hashlib
 import unittest
 from unittest.mock import patch
 
@@ -79,6 +80,140 @@ class Minutes(unittest.TestCase):
             self.assertNotIn("BAD", result)
             self.assertEqual(result.count("Good"), 1)
             self.assertTrue(result.endswith(next_time + "\nLater\n"))
+
+    def test_topic_tail(self):
+        """@inv INV-MIN-ONE-FILE 議題の末尾で繰り返した欄から、重複しない内容だけを残す。"""
+        for decisions in ("決まり", "【決定】", "■決定事項"):
+            topics = ("【議題ごとの要点】\n■作業手順の見直し\n・学校に配る400枚を広報に頼む [0:00:03]\n"
+                      "■作業\n・箱を運ぶ\n■次回の展示\n・会場を予約\n■その他\n・棚の確認\n"
+                      f"{decisions}\n・チラシは2000枚刷る [0:00:03]\n・チラシは2000枚刷る [0:00:12]\n・チラシは200枚刷る\n"
+                      "【作業】\n・学校に配る400枚を広報に頼む\n・会場を予約しない\n"
+                      "保留\n・印刷の可否\n【次回】\n・5月21日に配布")
+            doc = self.make(["要点", "【決定事項】\n1. チラシは2000枚刷る。 [0:00:03]\n【次回】\n5月20日に配布",
+                             topics], pages=["チラシ"])
+            for topic in ("作業手順の見直し", "作業", "次回の展示", "その他"):
+                self.assertEqual(doc.count("■" + topic + "\n"), 1)
+            self.assertEqual(doc.count("チラシは2000枚刷る"), 2)
+            self.assertIn("1. チラシは2000枚刷る。 [0:00:03]", doc)
+            self.assertIn("・チラシは2000枚刷る [0:00:12]", doc)
+            for text in ("学校に配る400枚", "チラシは200枚刷る", "箱を運ぶ",
+                         "会場を予約しない", "印刷の可否", "5月20日に配布", "5月21日に配布"):
+                self.assertEqual(doc.count(text), 1, doc)
+            self.assertNotRegex(doc, r"(?m)^■?(決まり|決定(?:事項)?|保留|次回)$")
+
+    def test_extra_repeats_task_and_details(self):
+        """@inv INV-MIN-ONE-FILE 欄に分けた担当や期限、括弧の理由まで同じ行で確認。通常の行はそのまま。"""
+        core = ("【今後の対応】\n・警備会社への連絡をする｜担当：話者1｜期限：未定 [0:00:03]\n"
+                "・他の業者に見積もりを依頼する｜担当：話者1｜期限：今週の金曜日 [0:00:03]\n"
+                "・学校に配る400枚を配る｜担当：広報の担当｜期限：未定 [0:00:12]\n"
+                "・図面を全員出す｜担当：出席者｜期限：今週中")
+        topics = ("■会場\n・警備会社への連絡をする（話者1） [0:00:03]\n"
+                  "■配布\n・英語のチラシを作るかどうかは次回\n"
+                  "・増刷するかどうかは予算がまだわからないため次回に持ち越し [0:00:12]")
+        tail = ("\n【作業】\n・警備会社への連絡をする（話者1） [0:00:03]\n"
+                "・他の業者に見積もりを今週の金曜日までに依頼する（話者1） [0:00:03]\n"
+                "・学校に配る400枚を広報の担当にお願いする 広報の担当 [0:00:12]\n"
+                "・図面を今週中に全員出す（出席者）\n保留\n・英語のチラシを作るかどうか：次回\n"
+                "・増刷するかどうか（予算がまだわからないため） 次回 [0:00:12]")
+        expected = self.make(["要点", core, topics], pages=["配布"])
+        self.assertIn(core, expected)
+        self.assertIn(topics, expected)
+        self.assertEqual(self.make(["要点", core, topics + tail], pages=["配布"]), expected)
+
+    def test_extra_needs_one_matching_row(self):
+        """@inv INV-MIN-ONE-FILE 同じ時刻の別件や値・担当・否定の違いを残す。別行の情報を合算しない。"""
+        core = ("【今後の対応】\n・印刷会社に封筒の見積もりを依頼する｜担当：話者1｜期限：今週の金曜日 [0:00:03]\n"
+                "・印刷会社に封筒の見積もりを依頼する｜担当：話者2｜期限：来週の金曜日 [0:00:03]\n"
+                "・学校に配る400枚を配る｜担当：広報｜期限：5月20日 [0:00:03]")
+        topics = "■案内\n・展示の案内を送る [0:00:03]\n・会場の点検を中止 [0:00:03]"
+        keep = [
+            "印刷会社に名札の見積もりを今週の金曜日までに依頼する（話者1）",
+            "印刷会社に封筒の見積もりを今週の金曜日までに依頼する（話者2）",
+            "印刷会社に封筒の見積もりを今週の木曜日までに依頼する（話者1）",
+            "印刷会社に封筒の見積もりを今週の金曜日までに依頼しない（話者1）",
+            "学校に配る40枚を配る（広報）", "学校に配る400枚を配る（広報補佐）",
+            "学校に配る400枚を5月21日までに配る（広報）", "展示の案内を送る（話者1）", "会場の点検を実施",
+        ]
+        tail = "\n".join(f"・{s} [0:00:03]" for s in keep)
+        doc = self.make(["要点", core, topics + "\n作業\n" + tail], pages=["案内"])
+        self.assertIn("■補足\n" + tail, doc)
+
+    def test_extra_without_time_or_with_different_time(self):
+        """@inv INV-MIN-ONE-FILE 時刻が欠けた行は欄の移動だけ許す。異なる根拠時刻は残す。"""
+        core = ("ACTION ITEMS\n- Book the hall | Owner: Green team | Due: Friday [0:00:03]")
+        tail = ("■ Venue\n- Ask about keys\nTasks\n- Book the hall (Green team)\n"
+                "- Book the hall (Green team) [0:00:12]\n- Book the hall (Red team)\n- Do not book the hall")
+        doc = self.make(["notes", core, tail], pages=["Venue"], language="en")
+        self.assertIn("■ Additional points\n- Book the hall (Green team) [0:00:12]\n"
+                      "- Book the hall (Red team)\n- Do not book the hall", doc)
+
+    def test_english_topic_tail_and_later_group(self):
+        """@inv INV-MIN-ONE-FILE 後の区間にある行も照合。欄の名前を含む議題は残す。"""
+        first = ("TOPICS\n■ Tasks\n- Print maps\n■ Next meeting arrangements\n- Find a hall\n"
+                 "## Decisions\n- Print maps.\nTasks\n- Do not print maps\n"
+                 "OPEN ISSUES\n- Check costs\nNext meeting:\n- Meet in May")
+        doc = self.make(["a" * 3500, "b" * 2000, "None", first, "■ Budget\n- Check costs"],
+                        LONG, language="en")
+        self.assertIn("■ Tasks\n- Print maps\n■ Next meeting arrangements", doc)
+        self.assertEqual(doc.count("Print maps"), 1)
+        self.assertEqual(doc.count("Check costs"), 1)
+        self.assertIn("Do not print maps", doc)
+        self.assertIn("Meet in May", doc)
+        self.assertNotRegex(doc, r"(?im)^■ (decisions|open issues|next meeting)$")
+
+    def test_mid_turn_notes(self):
+        """@inv INV-MIN-TIMES 抜き出しの時刻だけを発言と照合。仕上げで作られた時刻は削除。"""
+        body = ("[0:00:00] 話者1：\n他の業者にも、今週の金曜日までに見積もりを頼んでもらえますか。\n"
+                "[0:00:28] 話者1：\n学校に配る400枚は広報の担当にお願いします。\n"
+                "[0:00:56] 話者1：\n最後に鍵の受け渡し表を今週中に全員が出してください。")
+        notes = ("0:00:15｜依頼｜他の業者にも今週の金曜日までに見積もりを依頼する｜話者1｜今週の金曜日\n"
+                 "[0:00:32]｜依頼｜学校に配る400枚を広報の担当にお願いする｜広報の担当｜－\n"
+                 "0:00:33｜依頼｜学校に配る500枚を広報の担当にお願いする｜広報の担当｜－\n"
+                 "0:00:53｜依頼｜鍵の受け渡し表を今週中に全員が出す｜出席者｜今週中\n"
+                 "0:00:28｜報告｜不明｜－｜－\n1:00:00｜依頼｜鍵の受け渡し表を今週中に全員が出す｜－｜－")
+        result = self.make([notes, "【今後の対応】\n・見積もり [0:00:00]",
+                            "■配布\n・学校に配る400枚を広報の担当にお願いする [0:00:35]"], body, pages=["広報"])
+        expected = notes.replace("0:00:15", "0:00:00").replace("0:00:32", "0:00:28")
+        for question, _ in self.sent[1:]:
+            self.assertIn(expected, question)
+        self.assertIn("[0:00:00]", result)
+        self.assertNotIn("[0:00:35]", result)
+        self.make([notes, "ok"], body, pages=["広報"], template="一行で")
+        self.assertIn(notes, self.sent[-1][0])
+
+    def test_split_turn(self):
+        """@inv INV-MIN-TIMES 発言の先頭と末尾が別の区間でも、前後の発言にまたがらない。"""
+        body = ("[0:00:03]\nReview the plan. " + "x" * 11000 +
+                " Send the revised drawings.\n[0:01:10]\nThe meeting ends.\n[0:01:30]\nGoodbye.")
+        notes = ("0:00:40 | request | Send the revised drawings | Pat | -\n"
+                 "0:01:20 | request | Send the revised drawings | Pat | -")
+        self.make(["0:00:10 | report | Review the plan | - | -", notes, "None", "None"], body, language="en")
+        self.assertIn("0:00:03 | report | Review the plan", self.sent[2][0])
+        self.assertIn(notes.replace("0:00:40", "0:00:03"), self.sent[2][0])
+
+    def test_similar_but_different_turn(self):
+        """@inv INV-MIN-TIMES 似た表現でも対象や否定の違う発言、別の区間の発言を根拠にしない。"""
+        body = ("[0:00:00]\n図書館の案内を今週中に全員が配る。会場の設営は明日までに行わない。\n"
+                "[0:00:30]\n" + "空" * 11000 + "\n[0:01:00]\n図書館の案内を今週中に全員が配る。")
+        first = ("0:00:10｜決定｜美術館の案内を今週中に全員が配る｜－｜－\n"
+                 "0:00:20｜決定｜会場の設営は明日までに行う｜－｜－")
+        second = "0:00:05｜報告｜図書館の案内を今週中に全員が配る｜－｜－"
+        self.make([first, second, "なし", "なし"], body)
+        self.assertIn(first + "\n" + second, self.sent[2][0])
+
+    def test_short_clean_requests_and_document(self):
+        """@inv INV-MIN-SHORT 正常な資料付き議事録。変更前の各依頼（system と本文）と出力を固定。"""
+        doc = self.make(["0:00:03｜決定｜空色の灯りを置く｜－｜－", "【決定事項】\n1. 空色の灯りを置く [0:00:03]",
+                         "【議題ごとの要点】\n■作業\n・予備も頼む [0:00:12]"], pages=["空色の灯り"])
+        self.assertEqual(doc, "【概要】\nなし\n\n【決定事項】\n1. 空色の灯りを置く [0:00:03]\n\n【今後の対応】\nなし\n\n"
+                              "【保留事項】\nなし\n\n【議題ごとの要点】\n■作業\n・予備も頼む [0:00:12]\n\n【次回】\nなし\n")
+        self.assertEqual([hashlib.sha256((kw.get("system", "") + "\0" + q).encode()).hexdigest()
+                          for q, kw in self.pair_requests + self.sent], [
+            "9f042986ebc03f8a894afccd8e71d4fde1aff5a61afef4454aa962a8f7aa0d09",
+            "cbe8d78b7cf94a9919cc074c1a2db743621c39adffd93902ecd288d111773372",
+            "c01a9ed67ebd21372f36a6723713b51548bab23027e78ac7eb68f7da69207c03",
+            "44328225af53a18c16ee068d691d8404165d81766184e6de99f8a507bd9c7091",
+        ])
 
     def test_caution_citations_and_trailing_times(self):
         """@inv INV-MIN-TIMES 誤認識の注意、根拠の照合、行末の時刻を両方に。"""

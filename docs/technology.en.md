@@ -155,7 +155,7 @@ When the model writes the entire document at once, small requests and updates ca
 3. **Take notes.** The model gets the corrected speech and up to 4,500 characters of material. It is asked to keep both dates if they conflict for the same event. It gets no materials when condensing notes or drafting the document.
 4. **Label details from materials.** HereScribe checks the document against the speech before those replacements and the materials. It adds “(from materials)” to dates, times and figures found only in the materials. Under **NEXT MEETING**, it checks dates, times and places again against a narrower selection of speech. See [what the label covers](guide.en.md#meeting-materials).
 
-If a “Possible transcription error” mark covers most of a reply, the model is told that the reply could not be confirmed. HereScribe checks recording timestamps cited in the document against the transcript and removes unmatched citations.
+If a “Possible transcription error” mark covers most of a reply, the model is told that the reply could not be confirmed. For standard minutes, if a timestamp in the extracted notes falls within an utterance, HereScribe moves it to the start of that utterance only when the text matches. HereScribe checks recording timestamps cited in the document against the transcript and removes unmatched citations.
 
 ## 7. Speed and memory
 

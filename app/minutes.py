@@ -1,5 +1,7 @@
 """標準の議事録。指定した欄だけを書かせ、見出しと議題の並びはここで決める。"""
 
+from bisect import bisect_right
+from difflib import SequenceMatcher
 import re
 import unicodedata
 
@@ -53,6 +55,72 @@ KEEP = re.compile(r"[\d〇零一二三四五六七八九十百千万億兆年月
                   r"request|ask|please|need|must|due|deadline|day|week|month|year|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec", re.I)
 TIME = re.compile(r"\[\d+:\d\d:\d\d\]")
 DECORATION = " \t#*_~`【】［］[]()（）「」『』◆■●★-=：:・>"
+
+
+TURN = re.compile(r"^\[(\d{1,4}:[0-5]\d:[0-5]\d)\](?:[ \t]+[^\n]*[：:][ \t]*$)?", re.M)
+NOTE = re.compile(r"^([ \t・*-]*\[?)(\d{1,4}:[0-5]\d:[0-5]\d)(\]?[ \t]*[|｜][^|｜\n]*[|｜]([^|｜\n]+))", re.M)
+NEGATIVE = re.compile(r"ない|なし|ません|中止|禁止|不可|不要|\b(?:no|not|never|without)\b|n't\b")
+
+
+def _seconds(label):
+    h, m, s = map(int, label.split(":"))
+    return h * 3600 + m * 60 + s
+
+
+def _supported(content, speech):
+    """種類・担当・期限の一致を根拠にせず、内容欄を発言の一文と照合する。"""
+    content = unicodedata.normalize("NFKC", content).casefold()
+    words = re.sub(r"\W", "", content)
+    if len(words) < 4:
+        return False
+    numbers = re.findall(r"\d+(?:\.\d+)?", content)
+    negative = NEGATIVE.findall(content)
+    speech = unicodedata.normalize("NFKC", speech).casefold()
+    # 共通の述語が長くても、内容の書き出しが発言にないときは別件とみなす。
+    if words[:3] not in re.sub(r"\W", "", speech):
+        return False
+    for sentence in re.split(r"[。！？!?\n]|\.(?=\s)", speech):
+        if negative != NEGATIVE.findall(sentence):
+            continue
+        if numbers and numbers != re.findall(r"\d+(?:\.\d+)?", sentence):
+            continue
+        source = re.sub(r"\W", "", sentence)
+        if words in source:
+            return True
+        # 言い回しが変わっても、同じ順で連続して一致する部分が内容の大半を占める場合だけ。
+        if 10 <= len(words) <= 512 and len(source) >= 8:
+            blocks = SequenceMatcher(None, words, source).get_matching_blocks()
+            matched = sum(block.size for block in blocks if block.size >= 3)
+            if matched >= 8 and matched * 3 >= len(words) * 2:
+                return True
+    return False
+
+
+class TurnTimes:
+    """発言を分割する前の本文に戻って、抜き出しの先頭時刻だけを照合する。"""
+
+    def __init__(self, body):
+        self.body = body
+        self.turns = list(TURN.finditer(body))
+        self.times = [_seconds(turn[1]) for turn in self.turns]
+        if self.times != sorted(self.times):
+            self.times = []
+
+    def align(self, notes, start, end):
+        def adjust(match):
+            at = _seconds(match[2])
+            i = bisect_right(self.times, at) - 1
+            # 次の開始時刻がなければ、その発言の途中かどうかは判断できない。
+            if i < 0 or i + 1 >= len(self.times) or at == self.times[i]:
+                return match[0]
+            turn, following = self.turns[i:i + 2]
+            if turn.end() >= end or following.start() <= start:
+                return match[0]
+            if not _supported(match[4], self.body[turn.end():following.start()]):
+                return match[0]
+            return match[1] + turn[1] + match[3]
+
+        return NOTE.sub(adjust, notes)
 
 
 def _empty(line, topic):
@@ -123,20 +191,132 @@ def _add_point(points, line):
             points[key] += " " + stamp
 
 
+# 議題だけを頼んでも、最後に別の欄を短い名前で書き直すことがある。
+FIELD_NAMES = {
+    "概要", "決まり", "決定", "決定事項", "作業", "今後の対応", "保留", "保留事項", "次回",
+    "overview", "decisions", "decision", "tasks", "actions", "action items", "open issues", "pending",
+    "pending items", "next meeting",
+}
+
+
+def _field_name(line):
+    bare = re.sub(r"^\d+[.、．)]\s*", "", line.strip(DECORATION))
+    return bare.strip(DECORATION).casefold()
+
+
+def _topic_tail(lines):
+    """通常の議題が続くなら、途中の「■作業」などはそのまま議題として扱う。"""
+    start = None
+    has_points = False
+    for i, raw in enumerate(lines):
+        line = raw.strip()
+        if not line or line.startswith("```"):
+            continue
+        name = _field_name(line)
+        if name in FIELD_NAMES:
+            if has_points and start is None:
+                start = i
+        elif line.startswith(("■", "### ")) or re.fullmatch(r"【[^】]+】", line) or name in ("topics", "議題ごとの要点"):
+            start = None
+            has_points = False
+        else:
+            has_points = True
+    return start
+
+
+def _point(line):
+    # 番号・箇条書き・文末の句点を除く。根拠時刻は本文と別に比較する。
+    line = re.sub(r"^(?:[・•]|[-*]\s+|\d+[.、．)](?!\d)\s*(?=\S))\s*", "", line.strip())
+    text = unicodedata.normalize("NFKC", TIME.sub("", line)).rstrip("。. ")
+    return text, frozenset(TIME.findall(line))
+
+
+ACTION = re.compile(r"(.+?)\s*\|\s*(?:担当|Owner):\s*([^|]+?)\s*\|\s*(?:期限|Due):\s*([^|]+)")
+
+
+def _without_fields(text, owner, due):
+    """比較先の一行と同じ担当・期限が、文末や文中に移った場合だけ取り除く。"""
+    for value in (owner + "、" + due, owner, due):
+        suffixes = ("(" + value + ")", ":" + value, " " + value)
+        suffix = next((s for s in suffixes if text.endswith(s)), None)
+        if suffix:
+            text = text.removesuffix(suffix).rstrip()
+            break
+    endings = ("までに", "まで", "に") if due.endswith("中") else ("までに", "まで")
+    for ending in endings:
+        phrase = due + ending
+        if phrase in text:
+            return text.replace(phrase, "", 1)
+    return text.removesuffix(" by " + due)
+
+
+def _covered(extra, row):
+    text, times = extra
+    other, stamps = row
+    if times and stamps and times != stamps:
+        return False
+    if text == other:
+        return True
+    if NEGATIVE.findall(text.casefold()) != NEGATIVE.findall(other.casefold()):
+        return False
+
+    # 担当・期限も含めて同じ行で裏付ける。別の行から補わない。
+    action = ACTION.fullmatch(other)
+    if action:
+        other, owner, due = action.groups()
+        text = _without_fields(text, owner, due)
+        if text == other:
+            return True
+
+    # 括弧の理由や「件名：次回」と「件名は次回」。語は省かない。
+    detail = re.fullmatch(r"(.+?)\(([^()]+)\)\s*(.*)", text)
+    if detail:
+        text = detail[1] + ":" + detail[2] + detail[3]
+    with_particle = text.replace(":", "は", 1)
+    if text == other or with_particle == other:
+        return True
+    if not times or not stamps:  # 時刻で裏付けられないときは、表記をそろえた完全一致まで。
+        return False
+
+    # 同じ時刻でも別件はある。語の一致率だけでは消さず、差を説明できる形に限る。
+    if detail and detail[3] and other.startswith(with_particle + "に"):
+        return True
+    if action:
+        # 「…を担当者にお願いする」。依頼する動作も本文中にすでにある場合に限る。
+        for ending in ("にお願いする", "に依頼する"):
+            prefix = text.removesuffix(owner + ending)
+            if prefix != text and prefix.endswith("を") and other.startswith(prefix):
+                verb = other[len(prefix):]
+                if len(verb) >= 2 and verb in prefix:
+                    return True
+    # 主格の「が」の有無だけが違う場合。
+    return len(other) == len(text) + 1 and any(
+        other[:i] + other[i + 1:] == text for i, c in enumerate(other) if c == "が"
+    )
+
+
 class Document:
     def __init__(self, language):
         self.headings = HEADINGS[language]
         self.none = "なし" if language == "ja" else "None"
         self.sections = [[] for _ in self.headings]
         self.topics = {}
+        self.extra = []
 
     def add(self, answer, fields):
         # 頼んでいない欄が混じっても前の欄に入れない。単独の議題欄は見出し抜けも受け取る。
         current = fields[0]
         topic = key = ""
-        for raw in answer.splitlines():
+        lines = answer.splitlines()
+        tail = _topic_tail(lines) if fields == TOPICS else None
+        for i, raw in enumerate(lines):
             line = raw.strip()
             if not line or line.startswith("```"):
+                continue
+            if tail is not None and i >= tail:
+                name = _field_name(line)
+                if name not in FIELD_NAMES and name.strip("。.•") not in ("", "なし", "none"):
+                    self.extra.append(line)
                 continue
             head, line = _heading(line, self.headings)
             if head is not None:
@@ -172,6 +352,20 @@ class Document:
             if topic:
                 rows.append("■" + (" " if self.none == "None" else "") + topic)
             rows.extend(items.values())
+        if self.extra:
+            # 後から別の区間で出る内容とも照合。独自の行を決定や依頼と決めつけない。
+            known = {_point(line) for i in CORE for line in self.sections[i]}
+            known.update(_point(line) for _, items in self.topics.values() for line in items.values())
+            extra = []
+            seen = set()
+            for line in self.extra:
+                point = _point(line)
+                if point[0] and point not in seen and not any(_covered(point, row) for row in known):
+                    extra.append(line)
+                    seen.add(point)
+            if extra:
+                rows.append("■補足" if self.none == "なし" else "■ Additional points")
+                rows.extend(extra)
         self.sections[4] = rows
         return "\n\n".join(head + "\n" + ("\n".join(items) or self.none)
                             for head, items in zip(self.headings, self.sections))
