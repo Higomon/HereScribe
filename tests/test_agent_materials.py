@@ -185,10 +185,11 @@ class Guides(unittest.TestCase):
                 chapter = text.split("\n## 6. ", 1)[1].split("\n## 7. ", 1)[0]
                 notes = int(re.search(r"\d+", minutes.DETAIL[language])[0])
                 # 見出しごとに照合。議題の分割と資料の抜き出しは同じ文字数でも別の上限。
-                routes, drafting, materials = chapter.split("\n### ")
+                routes, drafting, review, materials = chapter.split("\n### ")
                 for section, limits in (
                     (routes, [reports.LIMIT] * 3 + [reports.ANSWER, reports.LIMIT, 2 * reports.LIMIT]),
                     (drafting, [notes, topics]),
+                    (review, []),
                     (materials, [passage, window, pairs, numerator / denominator, excerpts]),
                 ):
                     numbers = re.findall(r"\d+(?:,\d{3})+|\d+\.\d+|\d{2,}", section)

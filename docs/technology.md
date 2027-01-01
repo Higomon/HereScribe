@@ -151,6 +151,16 @@
 - **概要・決定事項・今後の対応・保留事項・次回** — 後の訂正や撤回も反映できるよう、全区間の要点からまとめて作成。入りきらないときだけ、要点をさらに短くする
 - **議題ごとの要点** — 最初に抜き出した要点を最大 4,500 字ずつに分け、別々に作成。重複する議題や行をまとめ、プログラムが全欄を標準の順に並べる。空欄は「なし」
 
+### 仕上げたあとの見直し
+
+標準の議事録だけ、最後に AI がもう一度点検する。AI の答えは行の番号と短い引用だけ。文書を直すのはプログラム。
+
+- **用件から外れた話** — 私生活や、会議の目的と関係のない世間話を「議題ごとの要点」から省く。連絡・依頼・期限のある行、決定や作業と同じ時刻の行は残す。半分を超える行が対象になったら、判断を信用せず何も省かない
+- **重複した補足** — 抜き出した要点のうち、仕上げで落ちたものは「■補足」に載せる。ほかの欄に同じ件があれば補足から外し、担当や提出先など足りない情報だけを元の行に「（補足：…）」で移す。数値・日付・担当・否定が食い違えば、両方を残す
+- **作業と重なる決定** — 「今後の対応」に同じ作業があるときだけ、「決定事項」から外す
+
+AI の答えが途中で切れたり、形が崩れたりしたときは、見直し前の文書をそのまま使う。テンプレートを編集した議事録と、ほかの文書は対象外。
+
 ### 会議資料の使い方
 
 1. **区間に近い箇所を選ぶ** — 資料を約 240 字、発言を 500 字ずつに分割。隣り合う文字の組で TF-IDF のコサイン類似度を計算し、発言のどこかで高い点を取った箇所を採用。次第や次回の日程を優先し、該当がなければ冒頭を確保。選んだ箇所は元の順に戻す。「業務のまとめ」「プライベートのまとめ」では先にその側の発言と共通の語句がある箇所に絞る
@@ -241,7 +251,7 @@
 | 抜けの検査 | [app/dropped.py](../app/dropped.py) |
 | 話者の判定、本文との対応付け | [app/diarize.py](../app/diarize.py)、[app/speakers.py](../app/speakers.py)、[app/align.py](../app/align.py) |
 | ノートの資料の読み出しと受け渡し | [app/material_store.py](../app/material_store.py)、[app/worker.py](../app/worker.py) |
-| 文書の作成、標準の議事録の組み立て | [app/reports.py](../app/reports.py)、[app/minutes.py](../app/minutes.py) |
+| 文書の作成、標準の議事録の組み立て | [app/reports.py](../app/reports.py)、[app/minutes.py](../app/minutes.py)、[app/minute_review.py](../app/minute_review.py)、[app/minute_details.py](../app/minute_details.py) |
 | 資料の選択、聞き違いの照合、出典の印 | [app/report_materials.py](../app/report_materials.py)、[app/report_pairs.py](../app/report_pairs.py)、[app/report_numbers.py](../app/report_numbers.py) |
 | 聞くための音 | [app/clear_voice.py](../app/clear_voice.py)、[app/listening.py](../app/listening.py) |
 | スマホとの接続 | [app/remote.py](../app/remote.py) |

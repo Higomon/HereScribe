@@ -148,6 +148,16 @@ When the model writes the entire document at once, small requests and updates ca
 - **Overview, decisions, action items, open issues and next meeting** draw on the combined notes so that later corrections and withdrawals can inform earlier points. HereScribe condenses these notes only if they won’t fit.
 - **Topics** draws on the original notes in groups of up to 4,500 characters. The model writes each group separately. HereScribe merges duplicate topics and points, puts all sections in the standard order and fills empty sections with “None”.
 
+### The final check
+
+Standard minutes get one more pass from the model. It answers only with row numbers and short quotes, and the program makes the changes.
+
+- **Off-topic talk.** Private conversation and small talk unrelated to the meeting are left out of **Topics**. Rows with notices, requests or deadlines stay, as do rows that share a timestamp with a decision or action item. If more than half of the rows are flagged, HereScribe distrusts the answer and leaves everything in.
+- **Repeated points.** Notes that were lost while drafting go under **Additional points**. If the same matter already appears elsewhere, HereScribe removes the repeat and moves any missing detail, such as an owner or destination, to the original row as “(additional detail: …)”. Both rows stay if their figures, dates, owners or negations conflict.
+- **Decisions that are really tasks.** A row leaves **Decisions** only when the same task is listed under **Action items**.
+
+If the answer is cut off or malformed, HereScribe keeps the document as it was before the check. Edited minutes templates and other documents skip this step.
+
 ### How meeting materials are used
 
 1. **Find relevant passages.** HereScribe compares passages of about 240 characters with 500-character stretches of speech. It scores each passage by its best match anywhere in the segment, using cosine similarity on TF-IDF vectors of adjacent character pairs. It gives priority to the agenda and next meeting details, or takes the opening passage if neither is found. Selected passages go back into their original order. For **Business digest** and **Private digest**, an initial filter keeps only passages that share terms with speech in that category.
@@ -248,7 +258,7 @@ See the [test conditions and full results](accuracy.md#gpt-oss-swallow-を試し
 | Lost-speech check | [app/dropped.py](../app/dropped.py) |
 | Speakers and matching to text | [app/diarize.py](../app/diarize.py), [app/speakers.py](../app/speakers.py), [app/align.py](../app/align.py) |
 | Reading and passing on a note’s materials | [app/material_store.py](../app/material_store.py), [app/worker.py](../app/worker.py) |
-| Document generation and assembly of standard minutes | [app/reports.py](../app/reports.py), [app/minutes.py](../app/minutes.py) |
+| Document generation and assembly of standard minutes | [app/reports.py](../app/reports.py), [app/minutes.py](../app/minutes.py), [app/minute_review.py](../app/minute_review.py), [app/minute_details.py](../app/minute_details.py) |
 | Passage selection, spelling checks and source labels | [app/report_materials.py](../app/report_materials.py), [app/report_pairs.py](../app/report_pairs.py), [app/report_numbers.py](../app/report_numbers.py) |
 | Clear voice | [app/clear_voice.py](../app/clear_voice.py), [app/listening.py](../app/listening.py) |
 | Phone connection | [app/remote.py](../app/remote.py) |
