@@ -6,6 +6,7 @@ import audio_files
 import config as config_file
 import ollama
 import minutes
+import minute_review
 import report_materials
 import report_numbers
 import report_pairs
@@ -626,7 +627,8 @@ def _compose(body, opts, words, language, pages, standard, progress, *, all_page
     reference = report_materials.Reference(pages) if pages else None
     extract = LANGUAGES[language]["extract"]
     if standard:
-        extract = extract.rsplit("\n", 1)[0] + "\n" + minutes.DETAIL[language]
+        extract = "\n".join((extract.rsplit("\n", 1)[0], minutes.TASKS[language],
+                             minutes.PRIVATE[language], minutes.DETAIL[language]))
     extract = extract.replace("{prompt}", template)
     guide = report_materials.GUIDE[language]
     # 1字1トークンを目安に、システム文、質問の枠、モデル固有の区切りの分を先に引く。
@@ -689,10 +691,15 @@ def _compose(body, opts, words, language, pages, standard, progress, *, all_page
         else:
             return finish(source, fields, retries - 1)
 
-    if not reference and len(body) <= min(LIMIT, capacity(template)):
-        progress(stage, 90)
-        finish(body, tuple(range(6)))
+    def reviewed():
+        minute_review.review(document, body, opts["model"], language, config_file.values["num_ctx"])
         return document.render()
+
+    all_fields = tuple(range(6))
+    if not reference and len(body) <= min(LIMIT, capacity(minutes.layout(template, language, all_fields))):
+        progress(stage, 90)
+        finish(body, all_fields)
+        return reviewed()
 
     if reference and capacity(extract + "\n\n" + guide) < 512:
         # 最小の文脈で長い独自様式を使うときも、様式そのものは一字も削らない。
@@ -700,6 +707,8 @@ def _compose(body, opts, words, language, pages, standard, progress, *, all_page
                  if language == "ja" else
                  "Extract short timestamped notes for the following document. Preserve requests, figures and corrections.")
         extract = brief + "\n<<<\n" + template + "\n>>>"
+        if standard:
+            extract += "\n" + minutes.TASKS[language] + "\n" + minutes.PRIVATE[language]
     available = capacity(extract + ("\n\n" + guide if reference else ""))
     if available < 2:
         raise ollama.OllamaError("本文が長すぎて、文書にまとめられませんでした。")
@@ -761,7 +770,7 @@ def _compose(body, opts, words, language, pages, standard, progress, *, all_page
     for i, group in enumerate(groups):
         progress(stage, 85 + int(14 * (i + 1) / (len(groups) + 1)))
         finish(group, minutes.TOPICS)
-    return document.render()
+    return reviewed()
 
 
 def generate(body, config, progress, language="ja", materials=None):

@@ -21,8 +21,12 @@ class Minutes(unittest.TestCase):
         self.sent, self.progress = [], []
         replies = iter(answers)
         self.pair_requests = []
+        self.reviews = []
 
         def reply(model, prompt, **kw):
+            if kw.get("as_json"):
+                self.reviews.append((prompt, kw))
+                return '{}', "stop"
             # 追加の照合だけ別に記録する。抜き出しと仕上げは以前と同じ応答列で検査する。
             if report_pairs.INSTRUCTIONS[language] in prompt:
                 self.assertTrue(pages)
@@ -202,17 +206,18 @@ class Minutes(unittest.TestCase):
         self.assertIn(first + "\n" + second, self.sent[2][0])
 
     def test_short_clean_requests_and_document(self):
-        """@inv INV-MIN-SHORT 正常な資料付き議事録。変更前の各依頼（system と本文）と出力を固定。"""
+        """@inv INV-MIN-SHORT 正常な資料付き議事録。各依頼（system と本文）と出力を固定。"""
         doc = self.make(["0:00:03｜決定｜空色の灯りを置く｜－｜－", "【決定事項】\n1. 空色の灯りを置く [0:00:03]",
                          "【議題ごとの要点】\n■作業\n・予備も頼む [0:00:12]"], pages=["空色の灯り"])
         self.assertEqual(doc, "【概要】\nなし\n\n【決定事項】\n1. 空色の灯りを置く [0:00:03]\n\n【今後の対応】\nなし\n\n"
                               "【保留事項】\nなし\n\n【議題ごとの要点】\n■作業\n・予備も頼む [0:00:12]\n\n【次回】\nなし\n")
         self.assertEqual([hashlib.sha256((kw.get("system", "") + "\0" + q).encode()).hexdigest()
-                          for q, kw in self.pair_requests + self.sent], [
+                          for q, kw in self.pair_requests + self.sent + self.reviews], [
             "9f042986ebc03f8a894afccd8e71d4fde1aff5a61afef4454aa962a8f7aa0d09",
-            "cbe8d78b7cf94a9919cc074c1a2db743621c39adffd93902ecd288d111773372",
-            "c01a9ed67ebd21372f36a6723713b51548bab23027e78ac7eb68f7da69207c03",
+            "872468108303f55126e338f00534924dee1b5ff74c263d651fb7cb3fbe18e076",
+            "24935a6b48cf1ad1fa25cb26eaf36a7d090c3691e2d7fe6da2fb312fd19101d2",
             "44328225af53a18c16ee068d691d8404165d81766184e6de99f8a507bd9c7091",
+            "5751cded1a9b277d8f7eb17023ad781c909ebb3c8378f20cf6aba8b0eeb0b8b3",
         ])
 
     def test_caution_citations_and_trailing_times(self):
@@ -289,6 +294,8 @@ class Minutes(unittest.TestCase):
                     self.assertLessEqual(len(q) + kw["limit"], 8192)
                 for q, kw in self.sent:
                     self.assertGreater(kw["limit"], 0)
+                    self.assertLessEqual(len(q) + len(kw["system"]) + kw["limit"], 8192)
+                for q, kw in self.reviews:
                     self.assertLessEqual(len(q) + len(kw["system"]) + kw["limit"], 8192)
         with patch.object(ollama, "generate", side_effect=ollama.OllamaError("")) as mock:
             with self.assertRaises(ollama.OllamaError):

@@ -72,7 +72,7 @@ AXL（えーえっくすえる）→AXR（えーえっくすあーる）"""
                                      "Zentar → Zentor\nOx → Or\nComet → Brook", "en"), "Zentor Zentary Ox Comet")
         self.generate("Try Zentar.", ["Zentor"], ("Zentar → Zentor", "stop"), language="en")
         self.assertIn("Try Zentor.", self.calls[1][0])
-        self.assertIn("one point per line", self.calls[-1][0])
+        self.assertIn("one point per line", self.calls[3][0])
 
     def test_english_figures_and_codes(self):
         """@inv INV-MIN-MATERIAL-MARK 英字が混じっても日付、金額、数量は型番と区別する。"""
@@ -125,11 +125,11 @@ AXL（えーえっくすえる）→AXR（えーえっくすあーる）"""
         pages = ["資料固有の印 AX32"]
         pair = ("AX31（えーえっくすさんいち）→AX32（えーえっくすさんに）", "stop")
         result = self.generate(body, pages, pair)
-        check, extract, main, topics = [q for q, _ in self.calls]
+        check, extract, main, topics, review = [q for q, _ in self.calls]
         self.assertIn(body, check)
         self.assertIn("AX32を使う", extract)
         self.assertIn("<<<", extract)
-        self.assertNotIn("資料固有の印", main + topics)
+        self.assertNotIn("資料固有の印", main + topics + review)
         self.assertIn("1点1行", topics)
         self.assertIn("行末", topics)
         self.assertIn("AX32（資料より）を使う [0:00:01]", result)

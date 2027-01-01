@@ -157,7 +157,7 @@ def generate(model, prompt, *, system=None, temperature=0, limit=4096, timeout=9
     if system:
         body["system"] = system
     if as_json:
-        body["format"] = "json"
+        body["format"] = "json" if as_json is True else as_json  # 辞書なら、答えの形（JSON Schema）
     answer = call("POST", "/api/generate", body, timeout, **({"cancel": cancel} if cancel else {}))
     if answer.get("remote_host") or answer.get("remote_model"):
         raise OllamaError("外部に送信するモデルは使えません。")

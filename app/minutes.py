@@ -16,9 +16,21 @@ ONE_POINT = {
     "ja": "議題の要点は1点1行。根拠の時刻は必ず行末に置く。別の点は読点でつながず改行する。",
     "en": "Write one point per line. Put recording times at the end of the line. Start a new line for each point.",
 }
+TASKS = {
+    "ja": "・口頭の引き受けは条件も書き、相手への確認依頼は別の作業にする。",
+    "en": "- Keep spoken commitments with their conditions. List requested checks separately.",
+}
+ACTION_RULE = {
+    "ja": "・決定は今後のやり方・条件・採否への最終合意。作業そのものや渡し方は今後の対応へ。分担を決めたら各人の作業も書く。小さな依頼も対象・相手が違えば別の行にする。許可が条件なら、許可を確かめる側の確認作業も必ず別の1行にする。発言にない作業や担当は作らない。",
+    "en": "- Decisions are final agreements on future practice, conditions or adoption. Put tasks and handoffs under ACTION ITEMS. Also list each person's work under an agreed division of duties. Give even small requests separate lines for different objects or recipients. When permission is a condition, always give the responsible party's permission check its own line. Do not invent tasks or owners.",
+}
+PRIVATE = {
+    "ja": "・私生活（家族・収入・健康）や人柄・人事のうわさは省く。小さな連絡は残す。",
+    "en": "- Omit private family, income and health matters and personal or staffing gossip. Keep minor notices.",
+}
 DETAIL = {
-    "ja": "・全体で4000字以内。頼みごと、日付、金額、件数は、小さいものも落とさない。理由、手順も残す。同じ件のやりとりは件名を付けて短くまとめ、共通の事情は一度だけ書く。該当なしなら「なし」\n・出力は上の5列のメモだけ。議事録はまだ書かない。各行は短い語句で、発言の言い回しや重複を省く",
-    "en": '- Keep even minor requests, dates, amounts and counts. Include reasons and steps. Combine nearby requests and replies on the same matter in one short line naming the subject. Avoid repeating common details. Use at most 4000 characters in total. If empty, write only "None". Output only concise five-column notes in phrases. Do not write the minutes yet.',
+    "ja": "・全体で4000字以内。頼みごと、日付、金額、件数は、小さいものも落とさない。「しない」方針や理由、手順も残す。同じ件のやりとりは件名を付けて短くまとめ、共通の事情は一度だけ書く。該当なしなら「なし」\n・出力は上の5列のメモだけ。議事録はまだ書かない。各行は短い語句で、発言の言い回しや重複を省く",
+    "en": '- Keep even minor requests, dates, amounts and counts. Include decisions not to act, reasons and steps. Combine nearby requests and replies on the same matter in one short line naming the subject. Avoid repeating common details. Use at most 4000 characters in total. If empty, write only "None". Output only concise five-column notes in phrases. Do not write the minutes yet.',
 }
 
 
@@ -32,6 +44,8 @@ def layout(template, language, fields):
     if 2 not in fields:
         omitted.append("担当" if language == "ja" else "owner")
     rules = [line for line in rules.splitlines() if not line.lstrip("・- ").casefold().startswith(tuple(omitted))]
+    if 2 in fields:
+        rules.extend((TASKS[language], ACTION_RULE[language], PRIVATE[language]))
     if fields == TOPICS:
         rules.append(
             "・この区間は会議の一部。決定・作業・保留・次回は別に記録する。結論や担当の再掲は避ける。"
@@ -302,6 +316,8 @@ class Document:
         self.sections = [[] for _ in self.headings]
         self.topics = {}
         self.extra = []
+        self.changes = {"off": [], "move": [], "repeat": []}
+        self.reviewed = None
 
     def add(self, answer, fields):
         # 頼んでいない欄が混じっても前の欄に入れない。単独の議題欄は見出し抜けも受け取る。
@@ -346,7 +362,7 @@ class Document:
             if item not in rows:
                 rows.append(item)
 
-    def render(self):
+    def draft(self):
         rows = []
         for topic, items in self.topics.values():
             if topic:
@@ -366,6 +382,11 @@ class Document:
             if extra:
                 rows.append("■補足" if self.none == "なし" else "■ Additional points")
                 rows.extend(extra)
-        self.sections[4] = rows
+        sections = self.sections.copy()
+        sections[4] = rows
+        return sections
+
+    def render(self):
+        sections = self.reviewed or self.draft()
         return "\n\n".join(head + "\n" + ("\n".join(items) or self.none)
-                            for head, items in zip(self.headings, self.sections))
+                            for head, items in zip(self.headings, sections))
