@@ -50,6 +50,8 @@ def pack(folder, view):
             original=p["original"],
             speaker=p["initialSpeaker"],
         )
+        if p.get("tag"):
+            row["tags"] = [p["aiTag"], p["handTag"]]
         if p.get("cues"):
             row["cues"] = p["cues"]
         if p["original"] != p["text"]:
@@ -66,6 +68,8 @@ def pack(folder, view):
         footer=note["footer"],
         documents=docs,
     )
+    if note.get("tagRule"):
+        data["tagRule"] = note["tagRule"]
     if note.get("material_changes"):
         data["material_changes"] = note["material_changes"]
     if view.get("businessOnly"):  # まだできていない文書も、業務の分だけから作る
@@ -180,6 +184,11 @@ def check_marks(rows, data):
 def checks(data, parts):
     """以前の版にない確認事項。本文にない位置は受け付けない。"""
     extra = {}
+    if "tagRule" in data:
+        rule = string(data["tagRule"], 64)
+        if not re.fullmatch("[0-9a-f]{64}", rule):
+            raise ValueError
+        extra["tagRule"] = rule
     if "materials" in data:
         extra["materials"] = check_materials(data["materials"])
     if "material_changes" in data:
@@ -258,7 +267,7 @@ def unpack(raw):
         or len(docs) > 1000
     ):
         raise ValueError
-    original, changes, speakers = [], {}, {}
+    original, changes, speakers, tags = [], {}, {}, {}
     last = 0
     for i, row in enumerate(parts):
         if not isinstance(row, dict):
@@ -308,6 +317,12 @@ def unpack(raw):
                 previous, onset = pos, left
             if cues:
                 original[-1]["cues"] = cues
+        if "tags" in row:
+            pair = row["tags"]
+            if (not isinstance(pair, list) or len(pair) != 2 or not any(pair)
+                    or any(tag not in (None, *reports.PARTS) for tag in pair)):
+                raise ValueError
+            tags[i] = pair
         if "edit" in row:
             changes[str(i)] = string(row["edit"], 20000, empty=True)
         if "rename" in row:
@@ -341,6 +356,11 @@ def unpack(raw):
             asked=asked,
             **({"source": reports.planned_source(doc)} if "source" in doc else {}),
         )
+        if "excluded" in doc:
+            count = doc["excluded"]
+            if type(count) is not int or not 0 <= count <= LIMIT:
+                raise ValueError
+            documents[key]["excluded"] = count
     only = data.get("businessOnly", {})
     if not isinstance(only, dict) or len(only) > 1000 or not all(reports.can_make(k) and not reports.multiple(k) for k in only):
         raise ValueError
@@ -355,6 +375,7 @@ def unpack(raw):
         audioFingerprint=fingerprint,
         extractedFingerprint=extracted,
         parts=original,
+        tags=tags,
         footer=string(data.get("footer"), 200000, empty=True),
         changes=changes,
         speakers=speakers,
@@ -371,6 +392,12 @@ def restore(folder, data):
     version = note_store.update(
         folder, dict(version="0", changes=data["changes"], speakers=data["speakers"])
     )
+    if data.get("tags"):
+        # 読み込んだノートの新しい番号に合わせる。
+        note = note_store.read(folder)
+        for i, pair in data["tags"].items():
+            note_store.set_tags(note["parts"][i], *pair)
+        note_store.save_tags(folder, note, data.get("tagRule"))
     Materials(folder).restore(data.get("materials", []))
     if "material_changes" in data:
         (folder / "material_changes").write_text(json.dumps(data["material_changes"], ensure_ascii=False))
@@ -386,5 +413,6 @@ def restore(folder, data):
             asked=doc["asked"],
             **({"source": doc["source"]} if "source" in doc else {}),
             version="prior" if doc["stale"] else version,
+            **({"excluded": doc["excluded"]} if "excluded" in doc else {}),
         )
     return version, records

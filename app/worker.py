@@ -266,16 +266,17 @@ def add_speakers(text, timings, meta):
         return "※ 話者分離に失敗しました。本文のみ保存しました。\n"
 
 
-def sort_talk(options, language, *, followed_by_document=False):
-    """業務とプライベートに分けて、それぞれのファイルにする。"""
-    parts = note_store.read(folder)["parts"]
+def sort_talk(options, language, *, followed_by_document=False, resort=True):
+    """片側だけの文書は今ある印を使い、仕分けを頼まれたときだけ基準を替える。"""
+    note = note_store.read(folder)
+    parts = note["parts"]
     if not any(p["text"].strip() for p in parts):
         raise ollama.OllamaError("本文が空のため、文書を作れません。")
-
-    def progress(stage, percent):
-        report(stage, percent // 3 if followed_by_document else percent)
-
-    files = reports.split_files(parts, reports.sort_parts(parts, options, progress, language), language)
+    if not followed_by_document or not any(p.get("tag") for p in parts):
+        if not resort:
+            raise ollama.OllamaError("本文が変わり、仕分けの作り直しが必要です。もう一度、文書を作ってください。")
+        tag_parts(note, options, language, followed_by_document)
+    files = reports.split_files(parts, language=language)
     # 作業中は前の仕分けを使えるようにし、一覧を最後に確定する。
     staged = work / "sorted"
     staged.mkdir(mode=system.PRIVATE)
@@ -283,27 +284,43 @@ def sort_talk(options, language, *, followed_by_document=False):
         save(staged / kind, text)
 
 
+def tag_parts(note, options, language, followed_by_document):
+    def progress(stage, percent):
+        report(stage, percent // 3 if followed_by_document else percent)
+
+    rule = reports.tag_rule(options, language)
+    parts = note["parts"]
+    changed = note.get("tagRule") != rule
+    rows = [dict(p, tag=None) if changed and p.get("aiTag") else p for p in parts]
+    if all(p.get("tag") for p in rows):
+        return
+    marks = reports.sort_parts(rows, options, progress, language)
+    for part, row, mark in zip(parts, rows, marks, strict=True):
+        if not row.get("tag"):
+            note_store.set_tags(part, mark, part.get("handTag"))
+    if "version" in note and not note_store.save_tags(folder, note, rule):
+        raise ollama.OllamaError("本文が変わり、仕分けの作り直しが必要です。もう一度、文書を作ってください。")
+
+
 def sorted_talk(meta, options, language):
-    """仕分けのある場所。仕分けがまだか、そのあとで本文を直していれば、先に仕分ける。"""
+    """仕分けのある場所。本文が変わっていればタブも作り直す。"""
     sorted_at = meta.get("records", {}).get(reports.SPLIT, {}).get("version")
     if sorted_at != meta.get("minutesVersion", "0") or not (folder / reports.SPLIT).is_file():
-        # 頼んだあとで本文を直すと、仕分けも作り直しになる。了解のないまま、前の仕分けを消さない
-        if sorted_at and not meta.get("resort", True):
-            raise ollama.OllamaError("本文が変わり、仕分けの作り直しが必要です。もう一度、文書を作ってください。")
         sort_talk(dict(formats.find(reports.SPLIT, language), model=options["model"]), language,
-                  followed_by_document=True)
+                  followed_by_document=True, resort=not sorted_at or meta.get("resort", True))
     return work / "sorted" if (work / "sorted" / reports.SPLIT).is_file() else folder
 
 
-def cautioned(body, language):
+def cautioned(body, language, parts=None):
     """咳などを拾ったかもしれない発言を、合意や回答として文書に書かせない。"""
     doubts = folder / "doubts"
-    parts = note_store.read(folder)["parts"]
+    if parts is None:
+        parts = note_store.read(folder)["parts"]
     rows = json.loads(doubts.read_text()) if doubts.is_file() else []
     return reports.caution(body, parts, dropped.unsure(rows, parts), language)
 
 
-def document(body, options, language, sorted_now=False):
+def document(body, options, language, sorted_now=False, parts=None):
     # 仕分けから続けて作るときは残りの進捗を使う。再整理でも表示を戻さない。
     start = 33 if sorted_now else 0
     last = start
@@ -313,7 +330,7 @@ def document(body, options, language, sorted_now=False):
         last = max(last, start + (100 - start) * percent // 100)
         report(stage, last)
 
-    return reports.generate(cautioned(body, language), options, progress, language,
+    return reports.generate(cautioned(body, language, parts), options, progress, language,
                             materials=Materials(folder).pages())
 
 
@@ -337,7 +354,21 @@ def minutes():
         return sort_talk(options, language)
     if options.get("source"):
         return one_side(meta, options, language)
-    save(options["kind"], document(note_store.transcript(folder, footer=False), options, language))
+    kind = options["kind"]
+    if kind not in ("minutes", "meeting"):
+        return save(kind, document(note_store.transcript(folder, footer=False), options, language))
+    parts = note_store.read(folder)["parts"]
+    if any(p.get("tag") for p in parts):
+        kept = [p for p in parts if p.get("tag") != "private"]
+        excluded = len(parts) - len(kept)
+        save(work / "excluded", str(excluded))
+        if not kept:
+            return save(kind, reports.nothing("business", language))
+        if excluded:
+            options["filtered"] = True
+        parts = kept
+    body = note_store.text(dict(parts=parts), footer=False)
+    save(kind, document(body, options, language, parts=parts))
 
 
 def main():

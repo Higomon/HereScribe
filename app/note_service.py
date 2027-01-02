@@ -70,11 +70,17 @@ class Note:
             self._alive(text=True)
             note = note_store.read(self.folder)
             jobs.catch_up(self.j)
+            language = jobs.language(self.j)
+            if note.get("tagRule"):
+                meeting = reports.tag_rule(dict(judge="meeting"), language)
+                note["tagJudge"] = "meeting" if note["tagRule"] == meeting else "day"
             note.update(
+                duration=self.j.get("duration"),
                 doubts=dropped.located(self._doubts(), note["parts"]),
-                templates=formats.templates(jobs.language(self.j)),
+                templates=formats.templates(language),
                 templateNames=reports.NAMES,
             )
+            note["defaultJudge"] = reports.default_judge(note, language)
             if "material_changes" in note:
                 note["material_changes"] = material_marks.located(note["material_changes"], note["parts"])
             return note
@@ -93,6 +99,29 @@ class Note:
                 done["parts"] = note_store.read(self.folder)["parts"]
                 done["doubts"] = dropped.located(self._doubts(), done["parts"])
             return done
+
+    def change_tag(self, version, ref, tag):
+        with jobs.lock:
+            self._alive(text=True)
+            version = note_store.change_tag(self.folder, version, ref, tag)
+            if version is None:
+                raise Stale
+            jobs.update(self.j, version=version)
+            if reports.SPLIT in self.j.get("records", {}) and not jobs.busy(self.j):
+                jobs.rebuild_split(self.j, note_store.read(self.folder))
+            return dict(version=version)
+
+    def rebuild_split(self, version):
+        with jobs.lock:
+            self._alive(text=True)
+            if reports.SPLIT not in self.j.get("records", {}):
+                raise Gone
+            note = note_store.read(self.folder)
+            if jobs.busy(self.j) or note["version"] != version:
+                raise Stale
+            if not any(p.get("tag") for p in note["parts"]):
+                raise ValueError
+            jobs.rebuild_split(self.j, note)
 
     def rename(self, title):
         with jobs.lock:

@@ -3,11 +3,13 @@
 import contextlib
 from collections import Counter
 from difflib import SequenceMatcher
+from functools import wraps
 from itertools import groupby
 from pathlib import Path
 import json
 import re
 import secrets
+import time
 
 import material_marks
 import system
@@ -60,6 +62,10 @@ def marks(folder, state):
     return json.loads(file.read_text()) if file.is_file() else []
 
 
+def set_tags(part, ai, hand):
+    part.update(aiTag=ai, handTag=hand, tag=hand or ai)
+
+
 def read(folder: Path):
     timings = folder / "timings"
     exact = json.loads(timings.read_text()) if timings.is_file() else []
@@ -92,7 +98,12 @@ def read(folder: Path):
     # 初回は順番から決め、分割・結合でずれた分だけ changes に保存する。
     for i, row in enumerate(rows):
         row["refs"] = state.get("refs", {}).get(str(i), [f"s{i + 1}"])
+        tags = state.get("tags", {}).get(row["refs"][0])
+        if tags:
+            set_tags(row, *tags)
     note = dict(parts=[tidy(p) for p in rows], version=state["version"], footer=footer)
+    if "tagRule" in state:
+        note["tagRule"] = state["tagRule"]
     if changes := marks(folder, state):
         note["material_changes"] = changes
     return note
@@ -166,6 +177,21 @@ def split(part, at, speaker):
     ]
 
 
+def locked(change):
+    """仕分け中の印の保存と、受付からの手直しを順に行う。"""
+    @wraps(change)
+    def run(folder, *args, **kwargs):
+        with (folder / "changes.lock").open("a+b") as file:
+            until = time.monotonic() + 10
+            while not system.hold(file):
+                if time.monotonic() > until:
+                    raise OSError
+                time.sleep(0.02)
+            return change(folder, *args, **kwargs)
+    return run
+
+
+@locked
 def insert(folder, version, start, end, text, speaker):
     """本文に入れなかった音を、時刻の順に、新しい区間として足す。戻り値は（版, 区間の番号）。版が違えば None。
 
@@ -216,12 +242,18 @@ def join(parts, i):
     parts[i - 1 : i + 1] = [dict(a, end=b["end"], original=original, text=text, cues=cues)]
     if "refs" in a and "refs" in b:
         parts[i - 1]["refs"] = a["refs"] + b["refs"]
+        if a.get("tag") or b.get("tag"):
+            ai = a.get("aiTag") if a.get("aiTag") == b.get("aiTag") else "unsure"
+            same = a.get("tag") == b.get("tag")
+            hand = (a["tag"] if same else "unsure") if a.get("handTag") or b.get("handTag") else None
+            set_tags(parts[i - 1], ai, hand)
     if a["base"] != b["base"]:  # 元は別の区間。ひとまとまりとして保存する
         for p in parts:
             if p["base"] in (a["base"], b["base"]):
                 p.update(base=a["base"], last=b["last"], initialSpeaker=a["initialSpeaker"])
 
 
+@locked
 def update(folder, payload, *, accepted=None, result=None):
     if not isinstance(payload, dict) or not isinstance(payload.get("changes"), dict):
         raise ValueError
@@ -252,6 +284,40 @@ def update(folder, payload, *, accepted=None, result=None):
     if previous and result is not None:
         result["material_changes"] = material_marks.located(changes, parts)
     return version
+
+
+@locked
+def change_tag(folder, version, ref, tag):
+    """人が付けた印だけを変える。None で AI の印に戻す。"""
+    note = read(folder)
+    if version != note["version"]:
+        return None
+    part = next((p for p in note["parts"] if ref in p["refs"]), None)
+    if part is None or tag not in (None, "business", "private", "unsure"):
+        raise ValueError
+    set_tags(part, part.get("aiTag"), tag)
+    return write(folder, note["parts"])
+
+
+def store_tags(state, parts, rule):
+    tags = {p["refs"][0]: [p.get("aiTag"), p.get("handTag")] for p in parts if p.get("tag")}
+    if tags:
+        state["tags"] = tags
+    if tags and rule:
+        state["tagRule"] = rule
+    else:
+        state.pop("tagRule", None)
+
+
+@locked
+def save_tags(folder, note, rule):
+    """AI の印は本文の版を進めない。仕分け中に手直しされたら保存しない。"""
+    state = edits(folder)
+    if state["version"] != note["version"]:
+        return False
+    store_tags(state, note["parts"], rule)
+    commit(folder, state)
+    return True
 
 
 def write(folder, parts, *, alternate=None, started=None, material_changes=None):
@@ -285,13 +351,18 @@ def write(folder, parts, *, alternate=None, started=None, material_changes=None)
         state["alternate"] = True
     if started is not None:
         state["relabelled"] = started
+    store_tags(state, parts, prior.get("tagRule"))
+    commit(folder, state)
+    return version
+
+
+def commit(folder, state):
     encoded = json.dumps(state, ensure_ascii=False).encode()
     if len(encoded) > 8_000_000:
         raise ValueError
     temp = folder / "changes.tmp"
     temp.write_bytes(encoded)
     system.swap(temp, folder / "changes")
-    return version
 
 
 VAGUE = re.compile(r"／|^(?:|話者不明|Unknown speaker)$")
@@ -320,6 +391,8 @@ def relabel(folder, fresh, started=None):
         base.append(dict(row, speaker=speaker))
         source = q["from"]
         refs = ["x" + secrets.token_hex(8)] if source in seen else old[source]["refs"]
+        if source not in seen and old[source].get("tag"):
+            set_tags(row, old[source]["aiTag"], old[source]["handTag"])
         seen.add(source)
         parts.append(dict(row, refs=refs, base=i, speaker=speaker, initialSpeaker=speaker, text=q.get("text", q["original"])))
     temp = folder / "speakers.tmp"

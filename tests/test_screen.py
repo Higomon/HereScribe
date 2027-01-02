@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 from . import support
 import formats
+import reports
 
 STATIC = support.ROOT / "app/static"
 URL = "http://127.0.0.1:18750/"
@@ -1086,6 +1087,239 @@ class Screen(unittest.TestCase):
         if os.environ.get("SHOTS"):
             self.page.wait_for_timeout(500)
             self.page.screenshot(path=f"{os.environ['SHOTS']}/{name}.png")
+
+    def tag_note(self, tagged=True, duration=60, hold=None):
+        """画面試験と撮影で使う架空の会議。"""
+        import io
+        import wave
+
+        p = self.page
+        sound = io.BytesIO()
+        with wave.open(sound, "wb") as w:
+            w.setparams((1, 1, 8000, 0, "NONE", ""))
+            w.writeframes(bytes([128]) * 8000 * 60)
+        turns = [
+            ("青木", "business", "春の展示会は、木の名札を百枚用意します。"),
+            ("森", "private", "週末は家族で海辺のキャンプ場に行きました。"),
+            ("青木", "unsure", "旅行の前に、名札の見積もりをお願いできますか。"),
+            ("森", "business", "金曜日までに見積もりを送ります。"),
+            ("青木", "private", "うちの犬も海が好きなんです。"),
+            ("森", "unsure", "その件は帰ってから確認します。"),
+        ]
+        parts = [dict(start=i*10, end=i*10+10, label=f"0:00:{i*10:02}", text=text, original=text,
+                      speaker=who, refs=[f"s{i+1}"]) for i, (who, _, text) in enumerate(turns)]
+        job = dict(id="3"*32, name="春の展示会 準備会議.wav", state="done", kind="speech", language="ja",
+                   duration=duration, hasText=True, hasAudio=True, clear="none", created=1798000000, outputs={})
+        self.jobs[:] = [job]
+        data = dict(parts=parts, version="0", footer="", templates={}, templateNames={})
+        sent = []
+
+        def finish(judge):
+            data["tagJudge"] = judge
+            for part, (_, tag, _) in zip(parts, turns):
+                part.update(tag=tag, handTag=None, aiTag=tag)
+            parts[4].update(aiTag="unsure", handTag="private")
+            for key, name in zip(("split", "business", "private", "unsure", "minutes", "meeting"),
+                                 ("業務とプライベートの仕分け", "業務", "プライベート", "未分類", "議事録", "打ち合わせ記録")):
+                job["outputs"][key] = dict(name=name, model="m2:b", finished=1798000100, mark="1/0", stale=False)
+                if key in ("minutes", "meeting"):
+                    job["outputs"][key].update(excluded=2)
+
+        def update(route):
+            req = route.request
+            key = urlsplit(req.url).path.split("/")[-1]
+            if req.method == "GET":
+                if key == "note":
+                    data.update(duration=job["duration"], templates=formats.templates(job["language"]))
+                    data["defaultJudge"] = reports.default_judge(data, job["language"])
+                    return route.fulfill(json=data)
+                return route.fulfill(content_type="text/plain; charset=utf-8",
+                                     body="【決定事項】\n1. 春の展示会に木の名札を百枚用意する [0:00:00]\n\n"
+                                          "【今後の対応】\n・名札の見積もりを送付｜担当：森｜期限：金曜日 [0:00:30]")
+            body = req.post_data_json
+            sent.append((key, body))
+            if req.method == "POST":
+                if body["kind"] == "split":
+                    finish(body["judge"])
+                return route.fulfill(status=202, json={})
+            if body["version"] != data["version"]:
+                return route.fulfill(status=409, json={})
+            if key == "note":
+                for i, text in body["changes"].items():
+                    parts[int(i)]["text"] = text
+            else:
+                part = next(part for part in parts if body["ref"] in part["refs"])
+                part.update(handTag=body["tag"], tag=body["tag"] or part["aiTag"])
+                for kind in ("minutes", "meeting"):
+                    job["outputs"][kind]["stale"] = True
+                job["outputs"]["split"]["finished"] += 1
+            job["version"] = data["version"] = str(int(data["version"])+1)
+            if hold is not None and not hold:
+                hold.append(route)
+            else:
+                route.fulfill(json=dict(version=data["version"]))
+
+        def audio(route):
+            # 途中から再生できるよう、受付と同じ範囲を返す。
+            data = sound.getvalue()
+            lo, hi = 0, len(data) - 1
+            headers = {"Accept-Ranges": "bytes"}
+            value = route.request.header_value("range")
+            if value:
+                match = re.fullmatch(r"bytes=(\d{0,15})-(\d{0,15})", value)
+                if not match or not any(match.groups()):
+                    return route.fulfill(status=416, json={})
+                start, end = match.groups()
+                if start:
+                    lo = int(start)
+                    if end:
+                        hi = min(hi, int(end))
+                else:
+                    lo = max(0, len(data) - int(end))
+                if lo > hi:
+                    return route.fulfill(status=416, json={})
+                headers["Content-Range"] = f"bytes {lo}-{hi}/{len(data)}"
+            headers["Content-Length"] = str(hi - lo + 1)
+            route.fulfill(status=206 if value else 200, headers=headers, content_type="audio/wav", body=data[lo:hi+1])
+
+        if tagged:
+            finish("meeting")
+        p.route(re.compile(r"/jobs/\w+/(note|tag|minutes|meeting)$"), update)
+        p.route("**/jobs/*/audio", audio)
+        p.evaluate("refresh()")
+        p.click("#list button.name")
+        p.wait_for_selector("#dock")
+        return sent
+
+    def test_tag_choice(self):
+        """@inv INV-TAG-VISIBLE 初めての仕分け、4 時間の境目、前回の選択。"""
+        p = self.page
+        sent = self.tag_note(False, 14399)
+        self.assertEqual(p.locator(".partTag").count(), 0)
+        p.click("#makeMinutes")
+        p.click('[data-kind="split"]')
+        self.assertEqual(p.get_attribute('[data-judge="meeting"]', "aria-pressed"), "true")
+        self.assertTrue(p.is_hidden("#formatOpen"))
+        p.click("#dismiss")
+        self.jobs[0]["duration"] = 14400
+        p.evaluate("refresh()")
+        p.wait_for_function("note.job.duration===14400")
+        p.click("#makeMinutes")
+        p.click('[data-kind="split"]')
+        self.assertEqual(p.get_attribute('[data-judge="day"]', "aria-pressed"), "true")
+        self.assertTrue(p.is_visible("#formatOpen"))
+        p.click('[data-judge="meeting"]')
+        p.click("#generate")
+        p.wait_for_selector("#businessTab[aria-pressed=true]")
+        self.assertEqual(sent[-1][1]["judge"], "meeting")
+        p.click("#makeMinutes")
+        self.assertEqual(p.get_attribute('[data-judge="meeting"]', "aria-pressed"), "true")
+        self.assertTrue(p.is_hidden("#formatOpen"))
+
+    def test_tag_custom_day(self):
+        """@inv INV-TAG-VISIBLE 変更済みの基準と英語表示。"""
+        p = self.page
+        support.start(self, formats, STORE=Path(self.enterContext(tempfile.TemporaryDirectory())) / "formats.json")
+        formats.save("split", "架空の基準", "ja")
+        p.evaluate("useLanguage('en')")
+        sent = self.tag_note(False)
+        p.click("#makeMinutes")
+        p.click('[data-kind="split"]')
+        self.assertEqual(p.get_attribute('[data-judge="day"]', "aria-pressed"), "true")
+        p.click("#generate")
+        p.wait_for_selector("#businessTab[aria-pressed=true]")
+        self.assertEqual(sent[-1][1]["template"], "架空の基準")
+        self.assertEqual(sent[-1][1]["judge"], "day")
+        self.assertIn("Private", p.inner_text("#privateTab"))
+        self.assertIn("Unclassified", p.inner_text("#unsureTab"))
+
+    def test_tag_visible(self):
+        """@inv INV-TAG-VISIBLE 全文の印、除外からの移動、区間再生、仕分け中。"""
+        p = self.page
+        p.set_viewport_size(dict(width=390, height=844))
+        self.tag_note()
+        self.assertEqual(p.locator("#sections .partTag").all_inner_texts(), ["プライベート", "未分類"] * 2)
+        for key in ("minutes", "meeting"):
+            p.click("#docsTab")
+            p.click("#" + key + "Tab")
+            self.assertTrue(p.is_hidden("#dock"))
+            self.assertEqual(p.inner_text("#excluded"), "プライベート 2件を除外")
+            p.click("#excluded")
+            self.assertEqual(p.get_attribute("#privateTab", "aria-pressed"), "true")
+            self.assertEqual(p.locator(".tagRow").count(), 2)
+            self.assertTrue(p.is_hidden("#splitList"))
+        p.locator(".tagTime").first.click()
+        p.wait_for_function("note.selected===1 && !document.querySelector('#reviewAudio').paused")
+        self.assertGreaterEqual(p.evaluate("document.querySelector('#reviewAudio').currentTime"), 10)
+        self.assertTrue(p.is_visible("#dock"))
+        p.locator(".tagTime").first.click()
+        for key in ("business", "unsure"):
+            p.click("#" + key + "Tab")
+            self.assertTrue(p.is_hidden("#splitList"))
+            p.locator(".tagTime").first.click()
+            p.wait_for_function("!document.querySelector('#reviewAudio').paused")
+            self.assertTrue(p.is_visible("#dock"))
+            p.click("#dockPlay")
+            self.assertTrue(p.evaluate("document.querySelector('#reviewAudio').paused"))
+        p.press("#dockSeek", "Home")
+        self.assertEqual(p.evaluate("document.querySelector('#reviewAudio').currentTime"), 0)
+        p.click("#privateTab")
+        self.jobs[0].update(kind="minutes", reportKind="split", state="running", percent=15)
+        p.evaluate("refresh()")
+        p.wait_for_selector(".tagRow .partTag:disabled")
+        self.assertIn("仕分け中", p.inner_text("#noteETA"))
+        self.assertLessEqual(p.evaluate("document.querySelector('#reader').scrollWidth"), 390)
+
+    def test_tag_undo(self):
+        """@inv INV-TAG-UNDO @inv INV-TAG-SAME-TABS 手動の印を元に戻し、AI の印にも戻せる。"""
+        p = self.page
+        p.set_viewport_size(dict(width=390, height=844))
+        p.emulate_media(color_scheme="dark")
+        sent = self.tag_note()
+        p.click("#privateTab")
+        p.locator(".tagRow .partTag").last.press("Enter")
+        p.wait_for_selector("#tagMenu[open]")
+        p.keyboard.press("ArrowDown")
+        p.keyboard.press("Enter")
+        p.wait_for_selector("#undoBar")
+        self.assertEqual(p.inner_text("#unsureTab"), "未分類 3")
+        self.assertEqual(p.locator(".tagRow").count(), 1)
+        p.click("#undoDrop")
+        p.wait_for_function("note.version==='2'")
+        self.assertEqual(sent[-1][1]["tag"], "private")
+        self.assertEqual(p.locator(".tagRow").count(), 2)
+        p.locator(".tagRow .partTag").last.click()
+        p.click("#tagMenu .restoreTag")
+        p.wait_for_function("note.version==='3'")
+        self.assertIsNone(sent[-1][1]["tag"])
+        p.click("#unsureTab")
+        self.assertIn("犬も海", p.inner_text("#minutesText"))
+        self.assertIn("犬も海", p.evaluate("currentText(note)"))
+        p.click("#allSpeech")
+        self.assertEqual(p.locator("#sections .partTag[data-tag=unsure]").count(), 3)
+
+    def test_tag_pending(self):
+        """@inv INV-TAG-UNSAVED @inv INV-TAG-STALE 本文の保存待ちに連続で選んでも最後の印。"""
+        p, waiting = self.page, []
+        sent = self.tag_note(hold=waiting)
+        field = p.locator("#sections textarea").nth(1)
+        field.fill("書き換えた発言")
+        badge = p.locator("#sections .partTag").first
+        for tag in ("business", "unsure"):
+            badge.click()
+            p.click("#tagMenu [data-tag=" + tag + "]")
+        self.assertEqual([k for k, _ in sent], ["note"])
+        waiting[0].fulfill(json=dict(version="1"))
+        p.wait_for_function("note.version==='3'")
+        self.assertEqual([(k, b["version"]) for k, b in sent], [("note", "0"), ("tag", "1"), ("tag", "2")])
+        self.assertEqual(field.input_value(), "書き換えた発言")
+        self.assertEqual(badge.get_attribute("data-tag"), "unsure")
+        p.click("#unsureTab")
+        self.assertIn("書き換えた発言", p.inner_text("#minutesText"))
+        p.click("#docsTab")
+        p.locator("#minutesState", has_text="変更前に作成").wait_for()
+        p.click("#makeMinutes")
+        self.assertEqual(p.get_attribute('[data-kind="minutes"]', "aria-pressed"), "true")
 
     def test_split_list_opens_inside_its_parts(self):
         p = self.page

@@ -19,6 +19,8 @@ TOOLS = [
         dict(
             id=KEY,
             kind=dict(type="string", enum=[*reports.NAMES, "custom"], default="minutes"),
+            judge=dict(type="string", enum=["meeting", "day"],
+                       description="For split only. Defaults to the app's choice. Only day uses custom sorting rules."),
             instructions=dict(
                 type="string",
                 maxLength=4000,
@@ -72,7 +74,9 @@ TOOLS = [
 ]
 
 
-def create_document(cookie, id, kind="minutes", instructions=None, name=None, model=None, confirm=None):
+def create_document(cookie, id, kind="minutes", instructions=None, name=None, model=None, confirm=None, judge=None):
+    if judge and kind != reports.SPLIT:
+        raise Failed("Use judge only with split.")
     now = listing(cookie)["settings"]
     if model and model not in now["models"]:
         raise Failed("This model is not installed. settings shows the installed ones.")
@@ -93,9 +97,14 @@ def create_document(cookie, id, kind="minutes", instructions=None, name=None, mo
     if kind not in made and kind not in reports.NAMES and name:  # 同じ名前の文書を作り直すときは、別のものを増やさない
         kind = next((k for k, row in made.items() if row["name"] == name and k not in (*reports.NAMES, *reports.PARTS)), kind)
     data = dict(kind=kind, model=model, template=instructions or note["templates"].get(kind), resort=not made.get(reports.SPLIT))
+    if kind == reports.SPLIT:
+        data["judge"] = judge or reports.default_judge(note, j["language"], instructions)
     parts = [k for k in made if k in (*reports.PARTS, reports.SPLIT)]
-    if parts and (kind == reports.SPLIT or (reports.needs_split(kind) or business_only(j, kind, name)) and made.get(reports.SPLIT, dict(stale=True))["stale"]):
-        agreed(confirm, "sort the talk again and replace the business, private and unsure parts" + (" and this document" if kind in made else ""), id, name or kind, instructions, note["version"], made)
+    side = reports.needs_split(kind) or business_only(j, kind, name)
+    needs_sort = side and made.get(reports.SPLIT, dict(stale=True))["stale"] and not any(p.get("tag") for p in note["parts"])
+    if parts and (kind == reports.SPLIT or needs_sort):
+        agreed(confirm, "sort the talk again and replace the business, private and unsure parts" + (" and this document" if kind in made else ""),
+               id, name or kind, data["template"], data.get("judge"), note["version"], made)
         data["resort"] = True
     elif kind in made:
         agreed(confirm, "replace the document of this kind that is already in the note", id, kind, made[kind]["finished"])

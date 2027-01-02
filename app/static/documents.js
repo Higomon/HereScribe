@@ -158,6 +158,7 @@ async function dropDocument(id){
   if(n!==note)return;
   const kind=whole?'split':id,name=whole?t('仕分け'):$(id+'Tab').dataset.name;
   const keys=Array.from($('documentTabs').querySelectorAll('[id$=Tab]')).map(b=>b.id.slice(0,-3)),at=keys.indexOf(id);
+  clearTagUndo(n);
   n.dropped={kind,keys:whole?splitKeys:[kind],timer:setTimeout(commitDrop,ENDED)};
   const left=keys.filter(k=>!n.dropped.keys.includes(k)&&PARTS.includes(k)===whole&& !$(k+'Tab').disabled);
   n.doc=null;
@@ -195,7 +196,11 @@ async function commitDrop(leaving=false){
 }
 const saveDocument=async n=>!n.doc||n.doc.flush();
 function setupDocuments(){
-  $('undoDrop').onclick=undoDrop;
+  $('undoDrop').onclick=()=>{
+    const last=note?.tagUndo;
+    if(last)queueTag(note,last.p,last.tag,true);
+    else undoDrop();
+  };
   $('minutesText').addEventListener('focusout',()=>{if(note)saveDocument(note)});
   $('reviewAudio').addEventListener('play',paintTimes);
   $('reviewAudio').addEventListener('pause',paintTimes);

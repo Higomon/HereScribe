@@ -49,8 +49,8 @@ TOOLS = [
     ),
     tool(
         "status",
-        "Show the progress of one recording, or of all recordings when id is omitted. While work is running, give "
-        "wait_seconds 45 instead of asking again and again.",
+        "Show progress for one recording, or all if id is omitted. excluded_private counts private sections left out of each document. "
+        "Use wait_seconds 45 while work is running.",
         dict(id=KEY, wait_seconds=SECONDS),
         read_only=True,
     ),

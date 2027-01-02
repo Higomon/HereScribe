@@ -3,7 +3,7 @@ let note=null;  // 開いているノート（NoteSession）。閉じれば null
 const formatHints=()=>({
   summary:t('結論と要点を短く'),minutes:t('決定事項・担当・議題ごとの要点'),
   meeting:t('要望・合意・持ち帰り'),report:t('目的・結果・今後の方針'),
-  actions:t('次にすること・担当・期限'),split:t('業務・私用・要確認に分ける'),
+  actions:t('次にすること・担当・期限'),
   workday:t('業務の概要・振り返り・ToDo'),homeday:t('私用の概要・振り返り・ToDo')
 });
 const unknown=name=>name==='話者不明'||name==='Unknown speaker';
@@ -30,6 +30,9 @@ async function syncNote(jobs){
     }
     return;
   }
+  const n=note;
+  await syncTags(n,j);
+  if(!n.open)return;
   const expired=note.job.hasAudio&&!j.hasAudio;
   const changed=note.job.state!==j.state;
   note.job=j;
@@ -60,7 +63,13 @@ function updateTabs(){
   const voices=speakerCount?t('　／　話者 ')+speakerCount+t('人（推定）'):'';
   $('noteMeta').textContent=(j.recorded?dateText(j.recorded)+t(' 録音')+(j.guess?t('（日付は推定）'):''):dateText(j.created)+(j.imported?t(' インポート'):t(' 受付')))+voices+(j.audioLost?j.audioLost==='away'?t('　／　音声の保存先が未接続'):t('　／　音声ファイルなし'):'')+(j.audioExpires||j.expires?t('　／　削除予定　')+[j.audioExpires?t('音声 ')+dateText(j.audioExpires):'',j.expires?t('ノート ')+dateText(j.expires):''].filter(Boolean).join('　'):'');
   $('noteSource').textContent=(j.from?j.from+(j.original?'　／　':''):'')+(j.original?t('元のファイル名　')+j.original+(j.parts?t('　ほか')+(j.parts-1)+t('件を結合'):''):'');
-  $('noteETA').textContent=completion(j);
+  const sorting=busy&&j.kind==='minutes'&&j.reportKind==='split';
+  if(n.sorting!==sorting){
+    n.sorting=sorting;
+    if(sorting){$('tagMenu').close();clearTagUndo(n)}
+    for(const b of $('reader').querySelectorAll('.partTag'))b.disabled=sorting;
+  }
+  $('noteETA').textContent=[sorting?t('仕分け中'):'',completion(j)].filter(Boolean).join(' · ');
   $('noteETA').hidden=!$('noteETA').textContent;
   $('makeMinutes').disabled=busy;
   $('voicesOpen').hidden=n.page!=='text'||!j.hasAudio||!!j.imported;$('voicesOpen').disabled=busy;
@@ -69,12 +78,15 @@ function updateTabs(){
   if(n.sound!==undefined)syncHear();
   // 仕分けた抜粋は会話記録の下、生成した文書は作成文書の下に並べる。
   const made=j.outputs||{},split=!n.dropped?.keys.includes('split')&&made.split;
+  const tagged=hasTags(n),parts=tagged&&PARTS.includes(n.page),showParts=split||parts;
   const making=busy&&j.kind==='minutes'?j.reportKind:'',gone=n.dropped?.keys||[];
-  const tabs=Object.entries(made).filter(([id])=>id!=='split'&&!(split&&PARTS.includes(id))&&!gone.includes(id))
+  const tabs=Object.entries(made).filter(([id])=>id!=='split'&&!(showParts&&PARTS.includes(id))&&!gone.includes(id))
     .map(([id,v])=>[id,say(v.name||n.templateNames[id])]);
-  if(split)PARTS.forEach((id,i)=>{if(id!=='unsure'||made[id])tabs.push([id,t(PART_NAMES[i])])});
+  // 仕分けのファイルを消した後でも、議事録から除外した発言を見られる。
+  if(showParts)PARTS.forEach(id=>{if(tagged||id!=='unsure'||made[id])tabs.push([id,tagName(id)])});
   if(making&&!tabs.some(([id])=>id===making)&&!(making==='split'&&split))tabs.push([making,say(j.reportTitle)||t('文書')]);
-  $('splitList').hidden=!split||!PARTS.includes(n.page);
+  $('splitList').hidden=!split||!PARTS.includes(n.page)||tagged;
+  $('playback').hidden=n.page!=='text'&&!parts;
   if(split&&n.split!==split.finished){n.split=split.finished;$('splitList').open=false;$('splitText').textContent=''}
   const tag=JSON.stringify(tabs);
   if(tag!==n.tabTag){
@@ -95,18 +107,27 @@ function updateTabs(){
   $('allSpeech').hidden=!speech;
   $('allSpeech').setAttribute('aria-pressed',n.page==='text');
   $('subTabs').hidden=overview||!tabs.some(([id])=>PARTS.includes(id)===speech);
+  $('subTabs').classList.toggle('tagged',tagged&&speech);
   $('noDocs').hidden=n.page!=='docs'||!$('subTabs').hidden;
   if(overview)drawOverview(n);
   for(const [id,name] of tabs){
     const btn=$(id+'Tab');
     btn.parentElement.hidden=PARTS.includes(id)!==speech;
     btn.setAttribute('aria-pressed',n.page===id);
-    btn.disabled=!made[id]&&!(split&&PARTS.includes(id));
-    btn.textContent=name+(id===making?' '+(j.state==='queued'?t('順番待ち'):(j.percent||0)+'%'):'');
-    btn.nextElementSibling.hidden=n.page!==id||busy;
+    btn.disabled=!made[id]&&!(showParts&&PARTS.includes(id));
+    const count=tagged&&PARTS.includes(id)?' '+n.parts.filter(p=>partTag(p)===id).length:'';
+    btn.textContent=name+count+(id===making?' '+(j.state==='queued'?t('順番待ち'):(j.percent||0)+'%'):'');
+    btn.nextElementSibling.hidden=n.page!==id||busy||parts&&!split;
   }
   const out=j.outputs?.[n.page];
-  if(out){
+  const excluded=out?.excluded;
+  $('excluded').hidden=!excluded||!tagged;
+  if(excluded)$('excluded').textContent=t('プライベート {n}件を除外').replace('{n}',excluded);
+  $('minutesActions').hidden=parts;
+  if(parts){
+    $('minutesState').textContent='';
+    if(n.loaded!=='tags/'+n.page+'/'+n.version)drawTagged(n);
+  }else if(out){
     $('minutesState').textContent=(out.stale?t('本文か仕分けの変更前に作成。再生成で反映できます。　'):'')+
       dateText(out.finished)+t(' 作成　')+out.model+t('　／　AIによる下書き')+(out.edited?t('　／　手直しあり'):'');
     // 直している間は、読み直してカーソルを飛ばさない。作り直されたときは、新しい文書に替える
@@ -155,7 +176,7 @@ function selectTab(key){
 class NoteSession{
   constructor(data,job){
     Object.assign(this,data,{job,dirty:new Map(),rows:[],tones:new Map(),page:'text',selected:-1});
-    this.saving=null;this.timer=0;this.blocked=false;this.reshaping=false;
+    this.tagQueue=[];this.saving=null;this.timer=0;this.blocked=false;this.reshaping=false;
   }
   get open(){return this===note}
   edit(i,text=this.parts[i].text){
@@ -176,14 +197,24 @@ class NoteSession{
   async flush(){
     clearTimeout(this.timer);
     if(!await saveDocument(this))return false;
-    if(this.saving)await this.saving;
-    if(!this.open||this.blocked)return false;
-    if(!this.dirty.size)return true;
-    if(this.saving)return this.flush();
-    this.saving=this.store(new Map(this.dirty));
-    await this.saving;
-    this.saving=null;
-    return !this.dirty.size;
+    while(this.open&&!this.blocked){
+      if(this.saving){await this.saving;continue}
+      if(!this.dirty.size&&!this.tagQueue.length)return true;
+      // 本文の次に印を送り、返った版で次の変更を保存する。
+      const send=this.dirty.size?this.store(new Map(this.dirty)):storeTag(this,this.tagQueue.shift());
+      this.saving=send.catch(e=>{
+        this.tagQueue.length=0;
+        if(!this.open)return;
+        if(e.code===409){
+          this.blocked=true;
+          $('saved').className='error';
+          $('saved').textContent=t('別の画面で更新されました。変更をダウンロードして開き直してください。');
+        }else message(problem(e));
+      }).finally(()=>{this.saving=null});
+      await this.saving;
+    }
+    this.tagQueue.length=0;
+    return false;
   }
   async store(pending){
     try{
@@ -245,6 +276,7 @@ function showName(){
 function drawSections(){
   note.rows=[];
   $('sections').replaceChildren(...note.parts.map(makeSection));
+  paintFullTags(note);
   drawMaterialChanges(note);
   countDoubts();
 }
@@ -387,6 +419,7 @@ async function change(n,send,then){
     if(!await n.flush()||n!==note)return;
     const r=await send();
     if(!n.open)return;
+    clearTagUndo(n);
     n.parts=r.parts;n.doubts=r.doubts;n.material_changes=r.material_changes;n.lastJoin=null;
     const top=$('reader').scrollTop,ready=$('dockTotal').textContent&&!$('dock').hidden;
     const going=n.selected>=0&&!n.flow;
@@ -465,7 +498,7 @@ async function closeNote(automatic=false){
     if(!confirm(t('未保存の修正を破棄して閉じますか？')))return false;
   }
   commitDrop(true);
-  for(const id of ['saveBox','speakerBox','glossary','formatBox','voicesBox','materialsBox','redoBox','reader'])$(id).close();
+  for(const id of ['tagMenu','saveBox','speakerBox','glossary','formatBox','voicesBox','materialsBox','redoBox','reader'])$(id).close();
   return true;
 }
 function timestamp(t){
@@ -802,7 +835,7 @@ function attachPlayer(file){
   if(n.selected>=0)selectRow(-1);
   releasePlayer();
   n.flow=false;$('dock').hidden=true;
-  for(const row of n.rows)row.play.disabled=true;
+  for(const row of n.rows){row.play.disabled=true;if(row.tagTime)row.tagTime.disabled=true}
   for(const b of $('materialRows').querySelectorAll('.hear'))b.disabled=!file&&!n.job.hasAudio;
   $('relink').textContent=isVideo(n.job.name)?t('音声付きノート・元動画を選ぶ'):t('音声付きノート・元音声を選ぶ');
   if(!file&&!n.job.hasAudio){
@@ -819,7 +852,7 @@ function attachPlayer(file){
     $('dock').hidden=true;
     $('audioNote').textContent=t('音声を再生できません。元ファイルを選び直してください。');
     $('relink').hidden=false;
-    for(const row of n.rows)row.play.disabled=true;
+    for(const row of n.rows){row.play.disabled=true;if(row.tagTime)row.tagTime.disabled=true}
   };
   a.onloadedmetadata=()=>{
     const unverified=file&&!n.job.audioFingerprint;
@@ -832,6 +865,7 @@ function attachPlayer(file){
     for(const row of n.rows){
       updateTime(row);
       row.play.disabled=false;
+      if(row.tagTime)row.tagTime.disabled=false;
     }
     if(n.material_changes?.some(m=>!n.parts[m.index].end))drawMaterialChanges(n);
   };
@@ -996,8 +1030,12 @@ function paintPlayer(force){
   if(!row)return;
   const running=force!==false&&!a.paused;
   row.section.classList.toggle('playing',running);
-  row.play.querySelector('use').setAttribute('href',running?'#pauseIcon':'#go');
-  row.play.setAttribute('aria-label',running?t('一時停止'):timestamp(row.part.start)+t(' から再生'));
+  for(const b of [row.play,row.tagTime]){
+    if(!b)continue;
+    b.querySelector('use').setAttribute('href',running?'#pauseIcon':'#go');
+    b.setAttribute('aria-label',running?t('一時停止'):timestamp(row.part.start)+t(' から再生'));
+    b.classList.toggle('on',running);
+  }
 }
 function track(){
   const a=$('reviewAudio');
@@ -1030,10 +1068,11 @@ async function playPart(i){
 function chooseFormat(kind){
   const n=note,now=formatOf(kind);
   n.kind=kind;
+  showJudge(n);
   for(const b of $('kinds').querySelectorAll('[data-kind]'))b.setAttribute('aria-pressed',b.dataset.kind===kind);
   $('kindHint').textContent=formatHints()[kind]||'';
   const name=formatLabel(now);
-  $('generate').textContent=lang==='en'?'Create '+(now.own?name:name.toLowerCase()):name+'を作る';
+  $('generate').textContent=kind==='split'?t('仕分けを開始'):lang==='en'?'Create '+(now.own?name:name.toLowerCase()):name+'を作る';
   $('reportInfo').className='';
   $('reportInfo').textContent=onlyBusiness(n,now)?t('業務の発言だけから作り、作成済みの文書を置き換え'):n.job.outputs?.[madeAs(n,now)]?.edited?t('手直しした文書は置き換え'):n.job.outputs?.[madeAs(n,now)]||['workday','homeday'].includes(kind)&&n.job.outputs?.split?.stale?t('作成済みの文書は置き換え'):'';
 }
@@ -1042,7 +1081,10 @@ function showKinds(kind){
   $('kinds').replaceChildren(...formatList.map(f=>{
     const b=node('button','',formatLabel(f));
     b.dataset.kind=f.kind;b.insertAdjacentHTML('beforeend','<svg class="i check" aria-hidden="true"><use href="#checkIcon"/></svg>');
-    b.onclick=()=>chooseFormat(f.kind);
+    b.onclick=()=>{
+      chooseFormat(f.kind);
+      if(f.kind==='split')$('generate').scrollIntoView({block:'nearest'});
+    };
     return b;
   }),add);
   chooseFormat(formatOf(kind)?kind:'summary');
@@ -1059,11 +1101,15 @@ function showModels(){
 async function openFormats(){
   const n=note;
   await commitDrop();
-  try{await loadFormats()}catch(e){return message(problem(e))}
+  try{
+    await loadFormats();
+    if(n!==note)return;
+    n.judge=await initialJudge(n);
+  }catch(e){return message(problem(e))}
   if(n!==note)return;
   $('model').value=settings?.defaultModel||settings?.models[0]||'';
   showModels();
-  showKinds(n.page);
+  showKinds(PARTS.includes(n.page)&&hasTags(n)?'split':n.page);
   $('formatBox').showModal();
   $('formatBox').scrollTop=0;
 }
@@ -1080,6 +1126,7 @@ function onlyBusiness(n,now){
 async function generate(){
   const n=note,now=formatOf(n.kind),model=$('model').value;
   const data={kind:madeAs(n,now),template:now.templates[noteLanguage()],...now.own&&{name:now.name}};
+  if(data.kind==='split')data.judge=n.judge;
   $('generate').disabled=true;
   try{
     if(!await n.flush()){$('formatBox').close();return}
@@ -1289,7 +1336,7 @@ function setupNotes(){
   $('back').onclick=()=>closeNote();
   $('reader').oncancel=e=>{e.preventDefault();closeNote()};
   $('reader').onclose=()=>{
-    if(note)clearTimeout(note.timer);
+    if(note){clearTimeout(note.timer);clearTagUndo(note)}
     pickSections(false);note=null;releasePlayer();
     leaveSearch();
     $('overviewPane').replaceChildren();
@@ -1301,12 +1348,12 @@ function setupNotes(){
     $('instruction').value='';
   };
   $('retry').onclick=()=>{note.doc?.blocked?note.doc.retry():note.retry()};
-  window.addEventListener('beforeunload',e=>{if(note?.dirty.size||note?.doc?.dirty){e.preventDefault();e.returnValue=true}});
+  window.addEventListener('beforeunload',e=>{if(note?.dirty.size||note?.tagQueue.length||note?.saving||note?.doc?.dirty){e.preventDefault();e.returnValue=true}});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&note)note.flush()});
   $('sections').addEventListener('focusout',e=>{if(note&&e.target.tagName==='TEXTAREA')note.flush()});
   $('original').onchange=e=>relinkAudio(e.target.files[0]);
   $('relink').onclick=()=>$('original').click();
-  setupDock();setupRedo();setupDocuments();
+  setupDock();setupRedo();setupDocuments();setupTags();
   $('omittedMore').onclick=()=>{note.allOmitted=true;drawOmitted()};
   $('doubtMore').onclick=()=>{note.allDoubts=true;countDoubts()};
   let count=2;

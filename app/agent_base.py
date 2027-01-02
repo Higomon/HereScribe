@@ -123,6 +123,9 @@ def view(j):
     out["has_audio"] = bool(j.get("hasAudio"))
     if j.get("hasText"):
         out["saved_kinds"] = ["transcript", *(k for k in j["outputs"])]
+        excluded = {k: r["excluded"] for k, r in j["outputs"].items() if "excluded" in r}
+        if excluded:
+            out["excluded_private"] = excluded
     return out
 
 

@@ -61,6 +61,7 @@ PAGES = {
     "/app.js": "app.js",
     "/i18n.js": "i18n.js",
     "/notes.js": "notes.js",
+    "/tags.js": "tags.js",
     "/documents.js": "documents.js",
     "/redo.js": "redo.js",
     "/materials.js": "materials.js",
@@ -155,7 +156,7 @@ class Server(ThreadingHTTPServer):
             self.seats.release()
 
 
-NOTE_OPS = ("markdown", "note", "name", "doubts", "redo", "backup")
+NOTE_OPS = ("markdown", "note", "tag", "name", "doubts", "redo", "backup")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -321,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET":
                 response = self.route()
             else:
-                with jobs.gate.writing(self.command == "PUT" and self.path.endswith("/note")) as accepted:
+                with jobs.gate.writing(self.command == "PUT" and self.path.endswith(("/note", "/tag"))) as accepted:
                     response = self.route() if accepted else self.reply(409, {})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             return
@@ -946,6 +947,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {})
         if method == "PUT" and op == "note":
             return self.reply(200, note.edit(self.body(4_000_000)))
+        if method == "PUT" and op == "tag":
+            data = self.body(1024)
+            if "tag" not in data or not isinstance(data.get("ref"), str):
+                raise ValueError
+            with jobs.lock:
+                if j["state"] == "deleting":
+                    raise note_service.Gone
+                if jobs.busy(j) and j["kind"] == "minutes" and jobs.output_name(j) == reports.SPLIT:
+                    raise note_service.Stale
+                result = note.change_tag(data.get("version"), data["ref"], data["tag"])
+            return self.reply(200, result)
         if method == "POST" and op == "name":
             return self.reply(200, dict(name=note.rename(self.body(4096).get("name"))))
         if method == "POST" and op == "doubts":

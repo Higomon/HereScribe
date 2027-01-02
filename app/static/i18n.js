@@ -9,6 +9,9 @@ let lang=(()=>{
 })();
 let locale;
 const EN={
+  '会議':'Meeting','1日の録音':'Full day','仕分けの基準':'Sorting rules','仕分け中':'Sorting',
+  '印を変更':'Change label','手動':'Manual','AIの印に戻す':'Restore AI label','印を解除':'Clear label',
+  '業務':'Business','プライベート':'Private','プライベート {n}件を除外':'Private remarks excluded · {n}','仕分けを開始':'Start sorting',
   '会議資料':'Meeting materials','校正なし・会議資料は未使用':'Correction off · Meeting materials won’t be used',
   '使えない資料を外して開始':'Remove unusable files and start','開く':'Open','使用済み':'Used','元ファイルなし':'Original unavailable','文字と用語':'Text and terms',
   '会議資料を外しますか？':'Remove this meeting material?','ノート内の写し・文字・用語を削除':'Deletes the copy, text and terms in this note',
@@ -293,7 +296,7 @@ const EN={
   'ボイスレコーダー':'Voice recorder',
   'フォルダを選ぶ':'Choose folder',
   '業務の概要・振り返り・ToDo':'Business overview, review, to do','私用の概要・振り返り・ToDo':'Private overview, review, to do',
-  '次にすること・担当・期限':'Tasks, owners, deadlines','業務・私用・要確認に分ける':'Split into business, private, unsure',
+  '次にすること・担当・期限':'Tasks, owners, deadlines',
   '登録済み':'Registered','最新':'Latest:','録音':'Recordings:','登録':'Register','このレコーダーを登録しますか？':'Register this recorder?','登録する':'Register',
   // 画面の固定の文
   'HereScribe':'HereScribe','受付状況を確認中':'Checking status','このMac':'This Mac','このMacの中で処理':'Processed on this Mac','外部送信なし':'Nothing leaves it',

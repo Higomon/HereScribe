@@ -131,6 +131,14 @@ def complete(j):
     staged = folder / "work/sorted"
     if j["kind"] != "minutes" or not (staged / reports.SPLIT).is_file():
         return finish(j)
+    with publish_sort(folder):
+        finish(j)
+
+
+@contextlib.contextmanager
+def publish_sort(folder):
+    """仕分けの一覧・各タブと記録をまとめて入れ替える。"""
+    staged = folder / "work/sorted"
     undo_sort(folder)
     prior = folder / "work/prior"
     prior.mkdir(mode=system.PRIVATE)
@@ -145,10 +153,31 @@ def complete(j):
                 tmp = folder / "work/out"
                 shutil.copyfile(staged / name, tmp)
                 system.swap(tmp, path)
-        finish(j)
+        yield
     except BaseException:
         undo_sort(folder)
         raise
+
+
+def rebuild_split(j, note):
+    """手直し後、既存の仕分けだけを印から作り直す。"""
+    folder = directory(j)
+    records = dict(j["records"])
+    prior = records[reports.SPLIT]
+    files = reports.split_files(note["parts"], language=language(j))
+    for kind in reports.PARTS:
+        records.pop(kind, None)
+    finished = time.time()
+    staged = folder / "work/sorted"
+    staged.mkdir(mode=system.PRIVATE, parents=True)
+    try:
+        for kind, text in files.items():
+            (staged / kind).write_text(text)
+            records[kind] = dict(prior, name=reports.title(kind), version=note["version"], finished=finished)
+        with publish_sort(folder):
+            update(j, records=records)
+    finally:
+        tidy(j)
 
 
 def finish(j):
@@ -197,6 +226,9 @@ def finish(j):
                 finished=finished,
                 asked=wanted if kind == opt["kind"] else asked,  # None は、頼まれていない
             )
+        excluded = folder / "work/excluded"
+        if excluded.is_file():
+            records[opt["kind"]]["excluded"] = int(excluded.read_text())
     before = dict(j)
     if "playbackBytes" in changes and j.get("audioAt"):  # 元の WAV は、MP3 に替わったので消す
         changes.update(audioAt=None, audioSeen=None, audioDisk=None)
@@ -642,6 +674,7 @@ def info(j):
                 name=name_of(kind, record),
                 model=record["model"],
                 stale=outdated(j, kind, record),
+                **({"excluded": record["excluded"]} if "excluded" in record else {}),
                 finished=record["finished"],
                 edited=record.get("edited"),
                 mark=report_mark(record),

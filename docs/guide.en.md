@@ -91,6 +91,25 @@ Choose **Ask AI**, pick a local model and ask a question such as “What changes
 
 **Conversation** is where you listen and edit. **Overview** shows an existing summary and excerpts with words suggesting decisions or requests. Open minutes and reports under **Documents**. Use the button marked “…” beside a document to delete it.
 
+### Sorting business and private speech
+
+Open a note and choose **Create with AI → Business/private split**. Choose a mode and click **Start sorting**.
+
+- **Meeting** considers each remark separately. A remark counts as **Private** only if it deals entirely with personal matters. Mixed or unclear remarks are **Unclassified**.
+- **Full day** also considers the surrounding conversation. By default, conversations with family count as private even when discussing work. Edit the criteria under **Sorting rules**.
+
+The default is **Meeting**. Recordings of four hours or more and notes with edited sorting rules default to **Full day**. If you have sorted the note before, your previous choice takes priority.
+
+In **Conversation**, open **Business**, **Private** or **Unclassified** to see the counts and remarks. Click a time to listen. Click a label and choose another to move the remark. You can also change **Private** and **Unclassified** labels under **All**.
+
+Click **Undo** to reverse a change right away. Later, click a label marked with a pencil and choose **Restore AI label**. Sorting again keeps your changes. The file for **Unclassified** is called **Unsure**.
+
+For sorted notes, **Minutes** and **Meeting notes** exclude only **Private** remarks from the input. They keep **Unclassified** remarks and any later additions without labels, even with an edited template. Click **Private remarks excluded** to review them. After changing a label, create the document again to apply the change.
+
+For unsorted notes, both documents still use the full transcript. Creating either document adds no labels. If you sorted a note with an earlier version, sort it again to use labels.
+
+The AI makes mistakes. **Check the business file for private talk before sharing it.**
+
 ### Saving Markdown and citing a passage
 
 Open a note and choose **Save as file → Markdown (MD)**. The `.md` file contains **the entire edited transcript, even when viewing an excerpt**. Editing or deleting the note later leaves the saved file unchanged.
@@ -220,13 +239,13 @@ Set this up in **Settings → Automation → Transcribe recordings**, in order: 
 - **Voice recorder**: connect it by USB and register it once. After that, connecting it is enough to transcribe new recordings. Settings → Automation → Transcribe recordings → On the recorder shows which recordings were imported, and you can choose existing ones, or ones whose note you deleted, there. Registered recorders are listed on the first screen with their connection, import progress and free space. You can register as many as you like and connect several at once; they are imported one after another, and with two or more registered, notes show which recorder they came from. They are told apart by their volume ID, not by name, so several “NO NAME” devices are not mixed up; click a name in Settings to change how it is shown. By default, your recordings on the recorder are not changed. If you turn on deleting from the recorder, recordings imported automatically after that are removed once the transcript and audio are safely saved; ones you picked yourself stay. Setting the recorder's clock is on by default for models that take the time from `MRECSET.TXT`; only the date and time are written, once a minute while connected. How to apply the new time depends on the model. See the [instructions for the tested QZT recorder](recorder.md#この機種の録音日時を合わせるには) (in Japanese). The recorder must appear as a disk
 - **Clear import history**. Open **On the recorder → Clear import history**, choose entries or use **Select all**, then check the count and confirm. The recorder stays registered, and your audio and notes stay in place. Clearing history is permanent. HereScribe keeps an identifier for each recording to prevent automatic reimport. Files still on the recorder appear as **Manual import** and can be imported individually.
 - **New audio in a folder**: on a Mac, recordings that arrive in Downloads by AirDrop are transcribed (on by default). Other audio, such as music saved from a browser, is left alone. If you AirDrop a song (a file with artist and album tags), HereScribe asks first; if you say no, it stays in Downloads. Choose **All audio in the folder** to transcribe everything in a folder you pick. On Windows this is off until you choose a folder
-- **Document templates**: summary, minutes, meeting notes, report, next actions, business digest, private digest and your own templates. The two digests sort the recording first, then use only that side to write an overview, review, to-do list, next actions and notes. One is made per recording, without the parts the AI was unsure about. **Add a template** takes a name and a description. Templates are stored on this Mac, so documents you create by hand and connected phones use the same ones
-  - **What Minutes leaves out**: private talk and small talk unrelated to the meeting. The original speech stays in the transcript. Editing the template turns this check off
+- **Document templates**: summary, minutes, meeting notes, report, next actions, business digest, private digest and your own templates. The two digests sort the recording first, then use only that side to write an overview, review, to-do list, next actions and notes. One is made per recording, leaving out **Unclassified** remarks. **Add a template** takes a name and a description. Templates are stored on this Mac, so documents you create by hand and connected phones use the same ones
+  - With the standard **Minutes** template, HereScribe also removes private and unrelated small talk when reviewing the draft. Editing the template turns off this final check
   - **Talks with people outside your organization**: **Meeting notes** is a better fit. **Minutes** may list how work will be done or files handed over as decisions
 - **Notification**: when automatically imported recordings are finished, an email is sent through Gmail. It needs a Google app password. Choose a template and edit the subject and body; fields such as `{count}`, `{date}` and `{files}` are inserted with buttons. Audio and transcripts are never sent. Off by default
 - **Save transcripts as files**: finished transcripts and documents are saved to a folder as text
 
-**Business/private split** separates a day-long recording into business, private and unsure files, and the other documents created automatically then use only the business part, also when you make them again. The private digest is the exception: it uses only the private part. Brief replies with no content of their own follow the lines around them. By default, talk with family counts as private even when it is about work; you can edit the criteria with the pencil icon. The AI makes mistakes: check the business file for private talk before sharing it.
+**If you include Business/private split in Automation**, HereScribe uses **Full day**. Other automatic documents use only **Business**, even when you create them again. They leave out **Unclassified**. **Private digest** uses only **Private**.
 
 ## Using it from an AI agent (MCP)
 
@@ -280,6 +299,12 @@ Pass the returned `key` and the absolute path of an existing, non-synced local `
 
 For search without AI, call `search_notes` with a `query` (words or a citation ID) or `date`. It returns note IDs, versions (`version`), positions and citation IDs (`citation`). Include `folder` to save excerpts as well. To save a full Markdown transcript, call `save_markdown` with the note’s `id` and a destination `folder`. It returns only the file path. The MCP response omits answers and excerpts. Your editor may still send the question or any files it opens to a cloud AI.
 
+To sort a note, call `create_document` with `kind` set to `split`. Choose `meeting` or `day` for `judge`, or omit it to use the same default as the app. Choose `day` to supply sorting rules in `instructions`.
+
+`section_tags` lists counts and section numbers (starting at 1) by label. `manual` lists the sections you changed. `judge` shows the previous choice.
+
+Use `edit_section` with `action` set to `set_tag`. Give `section` or `at_seconds` and set `tag` to `business`, `private` or `unsure`. Use `ai` to remove the manual label and restore the AI label. In `status`, `excluded_private` gives the number of private sections excluded from each document.
+
 An agent can do almost everything you can do in the app.
 
 | You can ask for | Tools |
@@ -288,6 +313,7 @@ An agent can do almost everything you can do in the app.
 | Transcribing audio and video, progress, stopping and restarting | `transcribe`, `status`, `control_work` |
 | Attach files, list them and count corrections, add one later, or remove one | `transcribe` with `materials` (absolute paths), `meeting_materials` (give `path` to add a file), `remove_material` (give `number`, starting at 1) |
 | Creating documents, and saving transcripts and documents (only the business part, for example) | `create_document`, `save` |
+| Sorting, listing and changing labels, checking exclusion counts | `create_document`, `section_tags`, `edit_section`, `status` |
 | Correcting a document, deleting a single document | `edit_document`, `delete_document` |
 | Separating speakers again, renaming speakers and notes, replacing words, rewriting, splitting and joining sections | `separate_speakers`, `rename_speaker`, `rename_note`, `replace_text`, `edit_section` |
 | Transcribing again and using the result, checking and adding speech that may be missing | `retranscribe`, `resolve_retranscription`, `possible_gaps` |
@@ -303,8 +329,8 @@ An agent can do almost everything you can do in the app.
 | Turning phone and PC access on or off, unregistering devices | `phone_access` |
 | Opening, updating and quitting the app | `app` |
 
-- **Never given to the agent:** audio, the text of transcripts and documents, note titles and recording file names, glossary terms, meeting material names and contents, extracted terms, words before and after correction, and email addresses. For meeting materials, `material_changes` gives only the number of corrections. Replacing words returns only the number of changes and a fixed hint. The agent does see the contents of your templates and the names of recorders, devices and folders, which a cloud agent sends out. If you let it open the saved files, their contents are sent to an external AI
-- **Deleting:** removing meeting materials, deleting notes or audio, rewriting sections you edited by hand, making a document again, replacing templates, and restoring or resetting settings are refused at first, with a note of what would be lost and a code. The agent asks you and repeats the request with the code, which stops working if the text, documents or pending new transcription of the notes to delete, or the settings replaced by a restore or reset, have changed in the meantime. Replacing one word with another is done without asking. The app cannot tell whether the agent really asked you, so keep a **Note backup** of important recordings
+- **Never given to the agent:** audio, the text of transcripts and documents, note titles, recording file names, speaker names, glossary terms, meeting material names and contents, extracted terms, words before and after correction, and email addresses. For meeting materials, `material_changes` gives only the number of corrections. Replacing words returns only the number of changes and a fixed hint. The agent does see the contents of your templates and the names of recorders, devices and folders, which a cloud agent sends out. If you let it open the saved files, their contents are sent to an external AI
+- **Deleting:** removing meeting materials, deleting notes or audio, rewriting sections you edited by hand, changing or clearing manual labels, making a document again, replacing templates, and restoring or resetting settings are refused at first, with a note of what would be lost and a code. The agent asks you and repeats the request with the code, which stops working if the text, documents or pending new transcription of the notes to delete, or the settings replaced by a restore or reset, have changed in the meantime. Replacing one word with another is done without asking. The app cannot tell whether the agent really asked you, so keep a **Note backup** of important recordings
 - **Only you can do:** entering the Gmail app password and approving a new phone or PC
 
 The MCP server has no tool that returns audio, transcripts or documents, but it cannot stop an agent from opening files with its own tools. In Claude Code, add `"Read(~/Library/Application Support/HereScribe/**)"` (on Windows, `"Read(~/AppData/Local/HereScribe/**)"`) to `permissions.deny` in `~/.claude/settings.json`, along with your results and watched folders.

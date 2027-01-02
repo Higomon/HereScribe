@@ -615,7 +615,7 @@ h4.docLine{margin:24px 0 8px;font-size:16px;line-height:1.5}
 #kinds>button>.i:first-child{margin-right:-4px}
 .lead{margin-top:18px!important}
 #formatOpen+.pickRow{position:relative}
-#formatOpen+.pickRow::before{content:"";position:absolute;top:0;left:18px;right:18px;height:1px;background:var(--line)}
+#formatOpen:not([hidden])+.pickRow::before{content:"";position:absolute;top:0;left:18px;right:18px;height:1px;background:var(--line)}
 #formatOpen+.pickRow span{margin:0;color:var(--ink)}
 #customName,#instruction{background:none;padding:14px 18px;border-radius:0;font-size:16px}
 #customName:not([hidden]){border-bottom:1px solid var(--line)}
@@ -1044,4 +1044,50 @@ html:has(#results[open]){overflow:hidden}
 .typing #reader:has(#queryBar :focus) #dock,.typing #reader:has(.section textarea:focus) :is(#queryBar,#dock){display:none}
 @media(max-height:580px){
  #reader:has(#queryBar :focus) #dock,#reader:has(.section textarea:focus) #queryBar{display:none}
+}
+
+/* 発言の印 */
+#judge{margin-top:18px;background:var(--press);padding:4px}
+#judge button{flex:1;min-height:42px}
+#judge button[aria-pressed=false]{background:transparent}
+#judge:not([hidden])+.group{margin-top:12px}
+#excluded{margin:10px 0 20px;font-size:13px;gap:9px}
+#excluded::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+#minutesText:has(.tagRow){max-width:none}
+.tagRow{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:14px 0}
+.tagRow+.tagRow{border-top:1px solid var(--line)}
+.tagRow b{font-size:14px}
+.tagWords{grid-column:2;line-height:1.75}
+.tagTime{justify-self:start;font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;padding:5px 10px;min-height:36px}
+.tagTime .i{width:12px;height:12px}
+.tagTime.on{color:var(--pen-ink);background:var(--pen)}
+.tagTime:disabled{background:none;opacity:1}
+.tagTime:disabled .i{visibility:hidden}
+.partTag{min-height:36px;gap:6px;font-size:13px;padding:5px 10px}
+.partTag .i{width:14px;height:14px;stroke-width:2}
+.partTag .down{transform:rotate(90deg);width:12px}
+.partTag:disabled .down{display:none}
+.partTag:disabled::after{content:"";width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.partTag:disabled::after{animation:sorting 1s linear infinite}}
+@keyframes sorting{to{transform:rotate(360deg)}}
+.partTag[data-tag=private]{color:color-mix(in srgb,var(--t4) 75%,var(--ink));background:color-mix(in srgb,var(--t4) 11%,var(--bg))}
+.partTag[data-tag=unsure]{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--bg))}
+.partTag:hover{box-shadow:inset 0 0 0 1px currentColor}
+.edit .partTag{vertical-align:middle;margin-left:10px;font-size:12px;min-height:30px;padding:4px 8px}
+.edit:has(.partTag){display:flex;flex-wrap:wrap;align-items:center;flex-direction:row}
+.edit:has(.partTag) :is(.grow,.doubt,.joins){width:100%;min-width:0}
+.edit:has(.partTag) .joins{position:static;order:1;flex-wrap:wrap;margin-top:6px}
+.edit:has(.partTag) .speaker{max-width:100%}
+#tagMenu{margin:0;width:min(214px,100vw - 16px);padding:6px;border:1px solid var(--line);transition:none}
+#tagMenu::backdrop{background:transparent}
+#tagMenu button{display:flex;width:100%;min-height:44px;justify-content:space-between;text-align:left;background:transparent;padding-inline:12px}
+#tagMenu button[aria-pressed=true],#tagMenu button:hover{background:var(--soft)}
+#tagMenu button:focus-visible{outline-offset:-2px}
+#tagMenu .restoreTag{margin-top:5px;border-top:1px solid var(--line);border-radius:0;font-size:13px;color:var(--dim)}
+#reader:has(#subTabs.tagged) #undoBar{width:max-content}
+@media(max-width:640px){
+ .tagRow{grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px}
+ .tagWords{grid-column:1/-1}
+ .tagTime,.partTag,.edit .partTag{min-height:40px}
+ #subTabs.tagged button:not(.tabDrop){padding-inline:6px;font-size:13px}
 }

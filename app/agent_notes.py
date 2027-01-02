@@ -4,6 +4,7 @@
 """
 
 import json
+import reports
 import system
 
 from agent_base import CONFIRM, KEY, KEYS, TERMS, Failed, all_terms, agreed, ask, find, listing, tool, view
@@ -76,12 +77,22 @@ TOOLS = [
         destructive=True,
     ),
     tool(
+        "section_tags",
+        "Show counts and section numbers by label after a split. manual lists sections changed by hand. "
+        "Use edit_section to change a label.",
+        dict(id=KEY),
+        ["id"],
+        read_only=True,
+    ),
+    tool(
         "edit_section",
         "Change one section, chosen by at_seconds or section. split: in two at at_seconds, or after after_characters "
-        "characters. join: to the section before it. set_text: replace its text. revert: back to the text as it was transcribed.",
+        "characters. join: to the section before it. set_text: replace text. revert: restore original text. "
+        "set_tag: change a label after a split.",
         dict(
             id=KEY,
-            action=dict(type="string", enum=["split", "join", "set_text", "revert"]),
+            action=dict(type="string", enum=["split", "join", "set_text", "revert", "set_tag"]),
+            tag=dict(type="string", enum=[*reports.PARTS, "ai"], description="With set_tag. ai removes a manual label."),
             at_seconds=SECOND,
             section=SECTION,
             after_characters=dict(type="integer", minimum=1, maximum=100000),
@@ -137,7 +148,7 @@ TOOLS = [
 
 
 def note_of(cookie, key):
-    return dict(json.loads(ask(cookie, "GET", f"/jobs/{key}/note")), duration=find(cookie, key).get("duration"))
+    return json.loads(ask(cookie, "GET", f"/jobs/{key}/note"))
 
 
 def edit(cookie, key, note, **change):
@@ -270,13 +281,40 @@ def replace_text(cookie, id, find, replace, confirm=None):
     return dict(replaced=count, note="Documents made earlier do not change. Create them again if needed." if count else "Not found.")
 
 
-def edit_section(cookie, id, action, at_seconds=None, section=None, after_characters=None, text=None, speaker=None, confirm=None):
+def section_tags(cookie, id):
+    note = note_of(cookie, id)
+    groups = {key: [] for key in reports.PARTS}
+    manual = []
+    if any(p.get("tag") for p in note["parts"]):
+        for number, part in enumerate(note["parts"], 1):
+            groups[part.get("tag") or reports.UNSURE].append(number)
+            if part.get("handTag"):
+                manual.append(number)
+    return dict(judge=note.get("tagJudge"), manual=manual,
+                tags={k: dict(count=len(rows), sections=rows) for k, rows in groups.items()})
+
+
+def edit_section(cookie, id, action, at_seconds=None, section=None, after_characters=None, text=None, speaker=None, confirm=None, tag=None):
     note = note_of(cookie, id)
     if (at_seconds is None) == (section is None):
         raise Failed("Give either at_seconds or section.")
     i = section_at(note, at_seconds) if section is None else numbered(note, [section])[0]
+    part = note["parts"][i]
+    if action == "set_tag":
+        if tag is None:
+            raise Failed("tag is required.")
+        if not any(p.get("tag") for p in note["parts"]):
+            raise Failed("Use create_document with kind split first.")
+        hand = None if tag == "ai" else tag
+        changed = bool(part.get("handTag")) if hand is None else hand != part.get("tag")
+        if changed:
+            if part.get("handTag"):
+                agreed(confirm, "discard the manual label of this section", id, i, note["version"], part.get("aiTag"), tag)
+            ask(cookie, "PUT", f"/jobs/{id}/tag", dict(version=note["version"], ref=part["refs"][0], tag=hand))
+        return dict(changed=changed, section=i + 1, tag=hand or part.get("aiTag") or reports.UNSURE)
+    if tag is not None:
+        raise Failed("Use tag only with set_tag.")
     if action in ("set_text", "revert"):
-        part = note["parts"][i]
         new = part["original"] if action == "revert" else text
         if new is None:
             raise Failed("text is required.")
@@ -290,7 +328,7 @@ def edit_section(cookie, id, action, at_seconds=None, section=None, after_charac
             raise Failed("The first section has nothing before it.")
         edit(cookie, id, note, join=i)
         return dict(sections=len(note["parts"]) - 1)
-    part, before = note["parts"][i], 0
+    before = 0
     if after_characters:
         return split(cookie, id, note, i, after_characters, speaker)
     if at_seconds is None:

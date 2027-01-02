@@ -15,12 +15,14 @@ import agent_base
 import agent_files
 import auto
 import connect
+import formats
 import jobs
 import mail
 import mcp
 import note_store
 import recorder_watch
 import redo
+import reports
 import system
 import taking
 
@@ -218,6 +220,90 @@ class Notes(Base):
         self.bad("edit_section", id=self.key, action="join", at_seconds=0)
         self.bad("edit_section", id=self.key, action="split", at_seconds=0)
         self.bad("edit_section", id=self.key, action="split", at_seconds=25)  # 文字ごとの時刻がない
+
+    def tagged(self, judge):
+        note = note_store.read(self.folder)
+        # 仕分け後に足した最後の区間には、まだ印がない。
+        for p, tag in zip(note["parts"], ["business", "private"]):
+            note_store.set_tags(p, tag, None)
+        rule = reports.tag_rule(dict(judge=judge, template=reports.DEFAULTS["split"]), "ja")
+        self.assertTrue(note_store.save_tags(self.folder, note, rule))
+
+    def test_split_judge(self):
+        """画面と道具の初めの選択は同じ。受付に直接頼んで省いたときは一日用。"""
+        path = f"/jobs/{self.key}"
+        cookie = connect.enter()
+
+        def check(expected, **options):
+            if not options:
+                self.assertEqual(json.loads(agent_base.ask(cookie, "GET", path + "/note"))["defaultJudge"], expected)
+            self.good("create_document", id=self.key, kind="split", **options)
+            self.assertEqual(self.job["report"]["judge"], expected)
+            jobs.update(self.job, state="done", kind="speech")
+
+        self.bad("create_document", id=self.key, kind="minutes", judge="day")
+        self.bad("create_document", id=self.key, kind="split", judge="other")
+        jobs.update(self.job, duration=14399)
+        check("meeting")
+        check("day", judge="day")
+        check("day", instructions=WORD)
+        self.assertEqual(self.job["report"]["template"], WORD)
+        jobs.update(self.job, duration=14400)
+        check("day")
+        jobs.update(self.job, duration=30)
+        self.tagged("day")
+        check("day")
+        check("meeting", judge="meeting")
+        self.tagged("meeting")
+        jobs.update(self.job, duration=14400)
+        formats.save("split", WORD, "ja")
+        check("meeting")
+        agent_base.ask(cookie, "POST", path + "/minutes", dict(kind="split", model=support.MODEL))
+        self.assertEqual(self.job["report"]["judge"], "day")
+
+    def test_split_rules_and_confirmation(self):
+        formats.save("split", WORD, "ja")
+        (self.folder / "split").write_text(SECRET)
+        jobs.update(self.job, records=dict(split=dict(name=TITLE, model="m", version="0", finished=1)))
+        args = dict(id=self.key, kind="split")
+        code = re.search(r"confirm (\w{8})", self.bad("create_document", **args))[1]
+        self.bad("create_document", **args, judge="meeting", confirm=code)
+        self.good("create_document", **args, confirm=code)
+        self.assertEqual(self.job["report"]["judge"], "day")
+        self.assertEqual(self.job["report"]["template"], WORD)
+
+    def test_section_tags_never_return_text(self):
+        """返事に録音名、題名、本文、話者名を含めず、人の印を捨てるときは確かめる。"""
+        args = dict(id=self.key, action="set_tag")
+        self.bad("edit_section", **args, section=1, tag="private")
+        self.assertFalse(any(g["count"] for g in self.good("section_tags", id=self.key)["tags"].values()))
+        self.tagged("meeting")
+        for options in (dict(section=1), dict(section=1, tag="other"), dict(section=1, at_seconds=3, tag="ai")):
+            self.bad("edit_section", **args, **options)
+        self.assertFalse(self.good("edit_section", **args, section=1, tag="business")["changed"])
+        changed = self.good("edit_section", **args, at_seconds=3, tag="private")
+        self.assertEqual(changed, dict(changed=True, section=1, tag="private"))
+        shown = self.good("section_tags", id=self.key)
+        self.assertEqual(shown, dict(judge="meeting", manual=[1], tags=dict(
+            business=dict(count=0, sections=[]), private=dict(count=2, sections=[1, 2]), unsure=dict(count=1, sections=[3]))))
+        code = re.search(r"confirm (\w{8})", self.bad("edit_section", **args, section=1, tag="ai"))[1]
+        self.bad("edit_section", **args, section=1, tag="unsure", confirm=code)
+        self.agree("edit_section", **args, section=1, tag="unsure")
+        self.bad("edit_section", **args, section=1, tag="ai", confirm=code)
+        self.assertEqual(self.parts()[0]["handTag"], "unsure")
+        restored = self.agree("edit_section", **args, at_seconds=3, tag="ai")
+        self.assertEqual(restored, dict(changed=True, section=1, tag="business"))
+        self.assertEqual(self.good("section_tags", id=self.key)["manual"], [])
+        records = {}
+        for kind, count in (("minutes", 1), ("meeting", 0)):
+            (self.folder / kind).write_text(SECRET)
+            records[kind] = dict(name=TITLE, excluded=count, model="m", version="0", finished=1)
+        jobs.update(self.job, records=records)
+        status = self.good("status", id=self.key)
+        self.assertEqual(status["excluded_private"], dict(minutes=1, meeting=0))
+        for p in ROWS:
+            for secret in (p["speaker"], p["original"]):
+                self.assertNotIn(secret, json.dumps([shown, changed, restored, status], ensure_ascii=False))
 
     def test_sorting_again_is_not_a_surprise(self):
         for kind in ("split", "private"):
